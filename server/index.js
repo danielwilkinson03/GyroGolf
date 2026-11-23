@@ -12,7 +12,7 @@ import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { Rooms } from './rooms.js';
 import { getConditions } from './conditions.js';
-import { searchCourses, startImport, getJob } from './importer-api.js';
+import { courseMeta, proxyAllowed } from '../shared/course.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -44,12 +44,7 @@ async function listCourses() {
   const out = [];
   for (const f of files) {
     try {
-      const d = JSON.parse(await fsp.readFile(path.join(COURSES_DIR, f), 'utf8'));
-      out.push({
-        id: d.id, name: d.name, location: d.location, country: d.country, demo: !!d.demo,
-        holes: d.holes.length, par: d.holes.reduce((s, h) => s + h.par, 0),
-        lengthM: d.holes.reduce((s, h) => s + (h.lengthM ?? 0), 0), origin: d.origin,
-      });
+      out.push(courseMeta(JSON.parse(await fsp.readFile(path.join(COURSES_DIR, f), 'utf8'))));
     } catch (e) {
       console.warn(`Skipping course ${f}: ${e.message}`);
     }
@@ -57,10 +52,10 @@ async function listCourses() {
   return out.sort((a, b) => (a.demo - b.demo) || a.name.localeCompare(b.name));
 }
 
-function readJson(req) {
+function readJson(req, limit = 1e4) {
   return new Promise((resolve, reject) => {
     let b = '';
-    req.on('data', (c) => { b += c; if (b.length > 1e4) req.destroy(); });
+    req.on('data', (c) => { b += c; if (b.length > limit) req.destroy(); });
     req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
@@ -89,16 +84,19 @@ async function handle(req, res) {
       const lon = Number(url.searchParams.get('lon'));
       return send(res, 200, await getConditions(lat, lon));
     }
-    if (p === '/api/search-courses') {
-      return send(res, 200, await searchCourses(url.searchParams.get('q') ?? ''));
+    if (p === '/proxy') {
+      // Allow-listed fetch for the in-browser course importer and weather (sets a proper User-Agent).
+      const target = url.searchParams.get('url') ?? '';
+      if (!proxyAllowed(target)) return send(res, 403, { error: 'host not allowed' });
+      const r = await fetch(target, { headers: { 'user-agent': 'GyroGolf/0.2 (golf game)' }, signal: AbortSignal.timeout(180000) });
+      res.writeHead(r.status, { 'content-type': r.headers.get('content-type') ?? 'application/octet-stream' });
+      return res.end(Buffer.from(await r.arrayBuffer()));
     }
-    if (p === '/api/import' && req.method === 'POST') {
-      const body = await readJson(req);
-      return send(res, 202, startImport(body));
-    }
-    if (p.startsWith('/api/import/')) {
-      const job = getJob(p.slice('/api/import/'.length));
-      return job ? send(res, 200, job) : send(res, 404, { error: 'no such job' });
+    if (p === '/api/save-course' && req.method === 'POST') {
+      const course = await readJson(req, 60e6);
+      if (!/^[a-z0-9_-]{1,64}$/i.test(String(course?.id)) || !Array.isArray(course.holes)) return send(res, 400, { error: 'bad course' });
+      await fsp.writeFile(path.join(COURSES_DIR, `${course.id}.json`), JSON.stringify(course));
+      return send(res, 200, courseMeta(course));
     }
     if (p === '/api/join-info') {
       const code = (url.searchParams.get('room') ?? '').replace(/[^A-Z0-9]/gi, '').toUpperCase();

@@ -1,6 +1,6 @@
 // Phone controller: joins a room, reads the gyroscope, detects swings and sends them to the TV.
 
-import { Net } from '/common/net.js';
+import { platform, parseJoinLink } from './platform.js';
 import { SwingDetector } from '/shared/swing.js';
 import { CLUBS, CLUB_BY_ID } from '/shared/clubs.js';
 import { M_TO_YD } from '/shared/geo.js';
@@ -38,7 +38,7 @@ $('in-name').value = state.name;
 show('join');
 
 // ---------------- networking ----------------
-const net = new Net((n) => {
+const net = platform.createNet((n) => {
   if (state.joined || state.autoJoin) n.send({ t: 'join', code: state.code, name: state.name, playerId: state.playerId });
 });
 net.on('status', (s) => setStatus(s === 'open' ? null : 'Reconnecting…'));
@@ -111,11 +111,55 @@ $('btn-join').onclick = async () => {
   state.name = $('in-name').value.trim() || 'Player';
   localStorage.setItem('gg-name', state.name);
   if (state.code.length !== 4) { $('join-err').textContent = 'Enter the 4-letter code shown on the TV.'; return; }
+  // Re-use our player id only when rejoining the same room (e.g. after the app was reloaded).
+  state.playerId = sessionStorage.getItem('gg-code') === state.code ? sessionStorage.getItem('gg-pid') : null;
+  state.autoJoin = true; // the connection's open handler sends the join
+  if (platform.needsAddress) {
+    const addr = parseAddress($('in-host').value);
+    if (!addr) { state.autoJoin = false; $('join-err').textContent = 'Enter the TV address shown on screen, e.g. 192.168.1.20:8765 — or scan the QR code.'; return; }
+    localStorage.setItem('gg-host', `${addr.host}:${addr.port}`);
+    platform.stopDiscovery?.();
+    net.connectTo(addr.host, addr.port);
+  }
+  $('join-err').textContent = '';
+  // Already connected (web mode, or same TV): join now; otherwise the open handler does it once.
+  if (net.connected) net.send({ t: 'join', code: state.code, name: state.name, playerId: state.playerId });
   await enableSensors(); // must happen inside the tap for iOS
-  requestWakeLock();
-  state.autoJoin = true;
-  net.send({ t: 'join', code: state.code, name: state.name, playerId: sessionStorage.getItem('gg-code') === state.code ? state.playerId : null });
+  platform.keepAwake();
 };
+
+function parseAddress(v) {
+  const m = String(v).trim().match(/^([\w.-]+)(?::(\d{2,5}))?$/);
+  return m ? { host: m[1], port: Number(m[2] ?? 8765) } : null;
+}
+
+/** Fill the join form from a gyrogolf://join link (QR code or deep link) and join if we can. */
+function useJoinLink(text) {
+  const j = parseJoinLink(text);
+  if (!j) { $('join-err').textContent = 'That QR code is not a GyroGolf TV code.'; return; }
+  $('in-host').value = `${j.host}:${j.port}`;
+  if (j.room) $('in-code').value = j.room;
+  if (!$('in-name').value.trim()) { $('join-err').textContent = 'Enter your name, then tap Join.'; $('in-name').focus(); return; }
+  $('btn-join').click();
+}
+
+if (platform.needsAddress) {
+  $('native-join').classList.remove('hidden');
+  $('in-host').value = localStorage.getItem('gg-host') ?? '';
+  $('btn-scan').onclick = () => platform.scanQr();
+  platform.onQr((text) => { if (text) useJoinLink(text); });
+  platform.onLink((text) => useJoinLink(text));
+  const found = new Map();
+  platform.startDiscovery((tv) => {
+    found.set(`${tv.host}:${tv.port}`, tv);
+    $('found-tvs').innerHTML = [...found.values()].map((t) => `<button data-host="${esc(t.host)}:${t.port}" data-room="${esc(t.room ?? '')}">📺 ${esc(t.name)}<span>${esc(t.host)}:${t.port}${t.room ? ' · room ' + esc(t.room) : ''}</span></button>`).join('');
+    for (const b of $('found-tvs').querySelectorAll('button')) {
+      b.onclick = () => { $('in-host').value = b.dataset.host; if (b.dataset.room) $('in-code').value = b.dataset.room; vibrate(10); };
+    }
+  });
+  const link = platform.initialLink();
+  if (link) setTimeout(() => useJoinLink(link), 300);
+}
 
 // ---------------- lobby ----------------
 function renderLobby() {
@@ -130,6 +174,8 @@ function renderLobby() {
     const opts = m.courses.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} — ${c.holes} holes</option>`).join('');
     if (sel.innerHTML !== opts) sel.innerHTML = opts;
     sel.value = m.settings.courseId ?? '';
+    const cur = m.courses.find((c) => c.id === m.settings.courseId);
+    $('btn-del-course').classList.toggle('hidden', !(m.canDelete && cur && !cur.demo));
     $('sel-holes').value = m.settings.holes;
     $('sel-tee').value = String(m.settings.tee);
     $('sel-cond').value = m.settings.conditions;
@@ -147,45 +193,44 @@ $('sel-level').onchange = (e) => sendSettings({ level: e.target.value });
 $('sel-stimp').onchange = (e) => sendSettings({ stimp: e.target.value ? Number(e.target.value) : null });
 $('sel-units').onchange = (e) => sendSettings({ units: e.target.value });
 $('btn-start').onclick = () => net.send({ t: 'start' });
+$('btn-del-course').onclick = () => {
+  const id = $('sel-course').value;
+  if (confirm('Delete this course from the TV?')) net.send({ t: 'delete-course', courseId: id });
+};
 $('btn-continue').onclick = () => net.send({ t: 'next' });
 
 // ---------------- course import ----------------
 $('btn-add-course').onclick = () => { show('import'); $('in-search').focus(); };
 $('btn-import-back').onclick = () => show('lobby');
-$('btn-search').onclick = async () => {
+$('btn-search').onclick = () => {
   const q = $('in-search').value.trim();
   if (q.length < 3) return;
   $('search-results').innerHTML = '<p class="muted">Searching…</p>';
-  const r = await fetch(`/api/search-courses?q=${encodeURIComponent(q)}`).then((x) => x.json()).catch((e) => ({ results: [], error: e.message }));
+  net.send({ t: 'search', q });
+};
+net.on('search-results', (r) => {
   if (!r.results.length) { $('search-results').innerHTML = `<p class="muted">${r.error ? 'Search failed: ' + esc(r.error) : 'No golf courses found. Try adding the town name.'}</p>`; return; }
   $('search-results').innerHTML = '';
   for (const c of r.results) {
     const b = document.createElement('button');
     b.innerHTML = `${esc(c.name)}<span>${esc(c.place)} · ${esc(c.osm)}</span>`;
-    b.onclick = () => importCourse(c);
+    b.onclick = () => {
+      $('import-log').classList.remove('hidden');
+      $('import-log').textContent = `Importing ${c.name} on the TV…`;
+      $('search-results').innerHTML = '';
+      net.send({ t: 'import', ...c });
+    };
     $('search-results').appendChild(b);
   }
-};
-async function importCourse(c) {
-  const log = $('import-log');
-  log.classList.remove('hidden');
-  log.textContent = `Importing ${c.name}…`;
-  $('search-results').innerHTML = '';
-  const start = await fetch('/api/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c) }).then((x) => x.json());
-  if (start.error && !start.jobId) { log.textContent = start.error; return; }
-  for (;;) {
-    await new Promise((r) => setTimeout(r, 1000));
-    const job = await fetch(`/api/import/${start.jobId}`).then((x) => x.json());
-    log.innerHTML = job.log.slice(-6).map(esc).join('<br>');
-    if (job.status === 'done') {
-      log.innerHTML += '<br><b>Done! Course added.</b>';
-      net.send({ t: 'refresh-courses', select: job.courseId });
-      setTimeout(() => show('lobby'), 1500);
-      return;
-    }
-    if (job.status === 'error') { log.innerHTML += `<br><b>Import failed:</b> ${esc(job.error)}`; return; }
-  }
-}
+});
+const importLines = [];
+net.on('import-progress', (m) => {
+  importLines.push(m.line);
+  if (importLines.length > 6) importLines.shift();
+  $('import-log').classList.remove('hidden');
+  $('import-log').innerHTML = importLines.map(esc).join('<br>');
+  if (m.done) { vibrate(30); setTimeout(() => show('lobby'), 1500); }
+});
 
 // ---------------- turn ----------------
 function renderTurn() {
@@ -310,39 +355,14 @@ function sendSwing(sw) {
 
 // ---------------- sensors ----------------
 async function enableSensors() {
-  // iOS 13+: explicit permission from a user gesture.
-  try {
-    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-      const r = await DeviceMotionEvent.requestPermission();
-      if (r !== 'granted') { setStatus('Motion access denied — using touch swing'); return; }
-    }
-  } catch (e) { console.warn(e); }
-
-  // Prefer the Generic Sensor API (Android Chrome) for a higher sample rate.
-  if ('Gyroscope' in window) {
-    try {
-      const gyro = new window.Gyroscope({ frequency: 120 });
-      await new Promise((res, rej) => {
-        gyro.addEventListener('reading', () => {
-          if (state.sensor !== 'gyroscope') { state.sensor = 'gyroscope'; res(); }
-          onSample({ t: performance.now(), rx: gyro.x, ry: gyro.y, rz: gyro.z });
-        });
-        gyro.addEventListener('error', (e) => rej(e.error));
-        gyro.start();
-        setTimeout(() => rej(new Error('no gyro readings')), 1500);
-      });
-      updateSensorInfo();
-      return;
-    } catch (e) { console.warn('Gyroscope API unavailable:', e?.message ?? e); }
-  }
-  window.addEventListener('devicemotion', (e) => {
-    const r = e.rotationRate;
-    if (!r || r.alpha == null) return;
-    if (!state.sensor) { state.sensor = 'devicemotion'; updateSensorInfo(); }
-    // rotationRate is deg/s: beta = about x, gamma = about y, alpha = about z.
-    onSample({ t: performance.now(), rx: r.beta * DEG, ry: r.gamma * DEG, rz: r.alpha * DEG });
+  if (state.sensorPromise) return state.sensorPromise;
+  state.sensorPromise = platform.startSensors(onSample).then((name) => {
+    state.sensor = name;
+    if (!name) setStatus('No motion sensors — using touch swing');
+    updateSensorInfo();
+    return name;
   });
-  setTimeout(() => { if (!state.sensor) { setStatus('No motion sensors found — using touch swing'); updateSensorInfo(); } }, 2000);
+  return state.sensorPromise;
 }
 
 function updateSensorInfo() {
@@ -412,13 +432,9 @@ function loadPrefs() {
 function savePrefs() { localStorage.setItem('gg-prefs', JSON.stringify(prefs)); }
 
 // ---------------- misc ----------------
-let wakeLock;
-async function requestWakeLock() {
-  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
-}
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.joined) requestWakeLock(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.joined) platform.keepAwake(); });
 
-function vibrate(p) { try { navigator.vibrate?.(p); } catch { /* iOS has no vibration API */ } }
+function vibrate(p) { platform.vibrate(p); }
 function setStatus(t) { const el = $('status'); el.textContent = t ?? ''; el.classList.toggle('hidden', !t); }
 function fmtDist(m, units) { return units === 'm' ? `${Math.round(m)} m` : `${Math.round(m * M_TO_YD)} yd`; }
 function mph(v) { return `${Math.round(v * 2.237)} mph`; }
@@ -430,10 +446,13 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&am
 // Auto-join if we have a code and a name from a previous session (e.g. page reload mid-round).
 if (state.code && state.name && sessionStorage.getItem('gg-pid')) {
   state.autoJoin = true;
-  show('lobby');
+  if (platform.needsAddress) {
+    const addr = parseAddress(localStorage.getItem('gg-host') ?? '');
+    if (addr) { net.connectTo(addr.host, addr.port); show('lobby'); enableSensors(); } else state.autoJoin = false;
+  } else show('lobby');
 }
 
 // After a reload, sensors must be re-enabled from a tap (iOS rule).
 document.addEventListener('click', () => {
-  if (!state.sensor && !state.sensorTried) { state.sensorTried = true; enableSensors(); requestWakeLock(); }
+  if (!state.sensor && !state.sensorTried) { state.sensorTried = true; enableSensors(); platform.keepAwake(); }
 }, { capture: true });

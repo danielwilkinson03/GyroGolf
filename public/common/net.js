@@ -28,6 +28,8 @@ export class Net extends EventTarget {
     };
   }
 
+  get connected() { return this.ws.readyState === 1; }
+
   send(msg) {
     if (this.ws.readyState === 1) this.ws.send(JSON.stringify(msg));
     else this.queue.push(msg);

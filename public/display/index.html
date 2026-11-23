@@ -49,20 +49,51 @@
         <div class="join-box">
           <div id="qr" class="qr"></div>
           <div class="join-steps">
-            <div>Scan with your phone, or open</div>
-            <div class="join-url" id="join-url">…</div>
+            <div id="join-lines"></div>
             <div>Room code</div>
             <div class="room-code" id="room-code">····</div>
-            <div class="warn hidden" id="insecure-warn">Phones need HTTPS for motion sensors — see README.</div>
+            <div class="warn hidden" id="insecure-warn"></div>
           </div>
         </div>
         <div class="lobby-side">
           <h2>Players</h2>
           <ul id="player-list" class="player-list"><li class="empty">Waiting for phones…</li></ul>
-          <h2>Course</h2>
+          <div class="lobby-buttons">
+            <button id="btn-start" class="focusable primary">Start round</button>
+            <button id="btn-remote" class="focusable">Play with remote</button>
+            <button id="btn-add" class="focusable">＋ Add course</button>
+          </div>
           <div id="course-summary" class="course-summary">–</div>
-          <div class="lobby-hint" id="lobby-hint">The first player to join picks the course and starts the round.</div>
         </div>
+      </div>
+      <h2 class="courses-title">Courses</h2>
+      <ul id="course-list" class="course-list"></ul>
+      <div class="lobby-hint" id="lobby-hint">The first phone to join is the host and can change settings. Back exits.</div>
+    </div>
+  </div>
+
+  <!-- Add a course (TV remote) -->
+  <div id="import-panel" class="overlay modal hidden">
+    <div class="modal-inner">
+      <h2>Add a real course</h2>
+      <p class="sub">Search any golf course in the world. Layout from OpenStreetMap (© contributors, ODbL).</p>
+      <div class="search-row">
+        <input id="in-search" class="focusable" placeholder="e.g. St Andrews Old Course" autocomplete="off" />
+        <button id="btn-search" class="focusable primary">Search</button>
+      </div>
+      <div id="search-results" class="search-results"></div>
+      <div id="import-log" class="import-log hidden"></div>
+      <button id="btn-close-import" class="focusable">Close</button>
+    </div>
+  </div>
+
+  <!-- Pause (Back during a round) -->
+  <div id="pause" class="overlay modal hidden">
+    <div class="modal-inner">
+      <h2>Paused</h2>
+      <div class="lobby-buttons">
+        <button id="btn-resume" class="focusable primary">Resume</button>
+        <button id="btn-quit" class="focusable">Quit to lobby</button>
       </div>
     </div>
   </div>
@@ -73,6 +104,7 @@
       <h2 id="sc-title">Scorecard</h2>
       <table id="sc-table"></table>
       <p class="sc-hint" id="sc-hint">Next hole starting…</p>
+      <button id="btn-continue" class="focusable primary">Continue</button>
     </div>
   </div>
 

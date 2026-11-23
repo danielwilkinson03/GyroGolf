@@ -12,6 +12,11 @@
   <!-- Join -->
   <section id="screen-join" class="screen">
     <h1>⛳ GyroGolf</h1>
+    <div id="native-join" class="hidden">
+      <button id="btn-scan" class="big">📷 Scan the TV's QR code</button>
+      <div id="found-tvs" class="results"></div>
+      <label>TV address<input id="in-host" inputmode="url" autocomplete="off" placeholder="192.168.1.20:8765" /></label>
+    </div>
     <label>Room code<input id="in-code" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD" /></label>
     <label>Your name<input id="in-name" maxlength="16" placeholder="Name" /></label>
     <button id="btn-join" class="big">Join game</button>
@@ -24,6 +29,7 @@
     <div id="lobby-players" class="chips"></div>
     <div id="host-controls" class="hidden">
       <label>Course<select id="sel-course"></select></label>
+      <button id="btn-del-course" class="secondary hidden">Delete this course from the TV</button>
       <button id="btn-add-course" class="secondary">＋ Add a real course from OpenStreetMap</button>
       <div class="row">
         <label>Holes<select id="sel-holes"><option value="all">All</option><option value="front">Front 9</option><option value="back">Back 9</option></select></label>
@@ -97,7 +103,7 @@
   <!-- Import a course -->
   <section id="screen-import" class="screen hidden">
     <h2>Add a real course</h2>
-    <p class="muted small">Search any course in the world. Layout comes from OpenStreetMap (© contributors, ODbL); detail depends on how well it has been mapped.</p>
+    <p class="muted small">Search any course in the world. The TV downloads it from OpenStreetMap (© contributors, ODbL) and saves it; detail depends on how well it has been mapped.</p>
     <div class="row"><input id="in-search" placeholder="e.g. St Andrews Old Course" /><button id="btn-search">Search</button></div>
     <div id="search-results" class="results"></div>
     <div id="import-log" class="card small hidden"></div>

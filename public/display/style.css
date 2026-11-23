@@ -55,8 +55,8 @@ h1 { font-size: 9vh; margin: 0; display: flex; align-items: center; gap: 2vh; le
 .join-box { display: flex; gap: 3vh; background: rgba(255,255,255,0.06); padding: 3vh; border-radius: 2vh; }
 .qr { width: 32vh; height: 32vh; background: #fff; border-radius: 1.2vh; padding: 1vh; }
 .qr svg { width: 100%; height: 100%; }
-.join-steps { display: flex; flex-direction: column; gap: 0.8vh; font-size: 2.2vh; color: var(--muted); }
-.join-url { color: var(--text); font-weight: 600; font-size: 2.2vh; word-break: break-all; max-width: 40vh; margin-bottom: 2vh; }
+.join-steps { display: flex; flex-direction: column; gap: 1.2vh; font-size: 2.2vh; color: var(--muted); }
+.join-url { color: var(--text); font-weight: 700; font-size: 3vh; word-break: break-all; max-width: 44vh; margin-bottom: 2vh; }
 .room-code { font-size: 9vh; font-weight: 900; letter-spacing: 1vh; color: var(--accent); }
 .warn { color: var(--bad); font-size: 1.8vh; max-width: 36vh; }
 h2 { margin: 0 0 1.5vh; font-size: 3vh; }
@@ -84,3 +84,25 @@ h2 { margin: 0 0 1.5vh; font-size: 3vh; }
 .spinner { width: 8vh; height: 8vh; border: 1vh solid rgba(255,255,255,0.2); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
 #loading-text { margin-top: 2vh; font-size: 2.6vh; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Remote / D-pad controls */
+button.focusable, input.focusable { font: inherit; font-size: 2.4vh; color: var(--text); background: rgba(255,255,255,0.08); border: 0.3vh solid transparent; border-radius: 1.2vh; padding: 1.2vh 2.2vh; cursor: pointer; outline: none; transition: transform 0.08s, background 0.08s; }
+button.focusable.primary { background: var(--accent); color: var(--ink); font-weight: 800; }
+.focusable:focus { border-color: #fff; box-shadow: 0 0 0 0.6vh rgba(255, 210, 74, 0.55); transform: scale(1.04); }
+input.focusable { background: #fff; color: var(--ink); flex: 1; }
+.lobby-buttons { display: flex; gap: 1.5vh; flex-wrap: wrap; margin-bottom: 2.5vh; }
+.courses-title { margin-top: 3vh; }
+.course-list { list-style: none; padding: 0; margin: 0; display: flex; gap: 1.5vh; flex-wrap: wrap; max-height: 22vh; overflow-y: auto; padding: 0.8vh; }
+.course-list li { display: flex; gap: 0.6vh; }
+.course-btn { text-align: left; }
+.course-btn small, .result small { display: block; color: var(--muted); font-size: 1.7vh; font-weight: 400; }
+.course-btn.selected { background: rgba(255, 210, 74, 0.22); }
+.del-btn { padding: 1.2vh 1.4vh !important; }
+.modal { background: rgba(5, 20, 10, 0.85) !important; }
+.modal-inner { background: #133d20; border-radius: 2vh; padding: 4vh; width: min(90vw, 110vh); display: flex; flex-direction: column; gap: 2vh; }
+.search-row { display: flex; gap: 1.5vh; }
+.search-results { display: flex; flex-direction: column; gap: 1vh; max-height: 40vh; overflow-y: auto; padding: 0.8vh; }
+.result { text-align: left; }
+.import-log { font-size: 2.2vh; color: var(--accent); }
+#btn-continue { margin-top: 2vh; }
+.scorecard-inner button.focusable:not(.primary) { color: var(--ink); }

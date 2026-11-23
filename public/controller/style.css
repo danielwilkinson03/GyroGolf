@@ -45,3 +45,5 @@ body.swinging { background: #06180b; }
 .results button span { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
 #in-search { flex: 1; min-width: 0; }
 #host-controls { display: flex; flex-direction: column; gap: 14px; }
+#native-join { display: flex; flex-direction: column; gap: 14px; }
+#native-join.hidden { display: none; }

@@ -1,6 +1,6 @@
 // TV display: hosts the room, renders the course and runs the round.
 
-import { Net } from '/common/net.js';
+import { platform } from './platform.js';
 import { CourseScene } from './scene.js';
 import { Course } from '/shared/course.js';
 import { Round, headingTo, suggestClub } from '/shared/round.js';
@@ -8,6 +8,8 @@ import { CLUBS, CLUB_BY_ID, launchFromSwing } from '/shared/clubs.js';
 import { simulateShot, greenDecel } from '/shared/physics.js';
 import { clubSpeedFor } from '/shared/swing.js';
 import { M_TO_YD } from '/shared/geo.js';
+import { importCourse, searchCourses, slugify } from '/shared/importer.js';
+import { initRemoteNav } from './remote.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAYER_COLORS = [0xffffff, 0x4fc3ff, 0xff8a3d, 0xd58bff];
@@ -30,19 +32,20 @@ const state = {
   busy: false,
 };
 
-const scene = new CourseScene($('view'));
+const scene = new CourseScene($('view'), { lowPower: platform.lowPower || params.has('lowpower') });
 
 // ---------------- networking ----------------
-const net = new Net((n) => n.send({ t: 'host', code: state.room }));
+const net = platform.createNet((n) => n.send({ t: 'host', code: state.room }));
 net.on('room', async (m) => {
   state.room = m.code;
   sessionStorage.setItem('gg-room', m.code);
   $('room-code').textContent = m.code;
   for (const p of m.players) upsertPlayer(p);
-  const info = await fetch(`/api/join-info?room=${m.code}`).then((r) => r.json());
+  const info = await platform.joinInfo(m.code);
   $('qr').innerHTML = info.svg;
-  $('join-url').textContent = info.joinUrl;
-  $('insecure-warn').classList.toggle('hidden', info.secure);
+  $('join-lines').innerHTML = info.lines.map(([a, b]) => `<div>${esc(a)}</div>${b ? `<div class="join-url">${esc(b)}</div>` : ''}`).join('');
+  $('insecure-warn').textContent = info.warn ?? '';
+  $('insecure-warn').classList.toggle('hidden', !info.warn);
   broadcastLobby();
   if (state.round) sendTurn();
 });
@@ -94,6 +97,15 @@ net.on('message', (m) => {
         });
       }
       break;
+    case 'search':
+      if (isHost && state.phase === 'lobby') runSearch(m.q, m.from);
+      break;
+    case 'import':
+      if (isHost && state.phase === 'lobby') runImport(m, m.from);
+      break;
+    case 'delete-course':
+      if (isHost && state.phase === 'lobby') deleteCourse(m.courseId);
+      break;
     case 'hello':
       broadcastLobby();
       if (state.round) sendTurn();
@@ -126,7 +138,8 @@ function sanitizeSettings(p = {}) {
 
 // ---------------- lobby ----------------
 async function loadCourseList() {
-  state.courses = await fetch('/api/courses').then((r) => r.json());
+  state.courses = await platform.listCourses();
+  if (state.settings.courseId && !state.courses.some((c) => c.id === state.settings.courseId)) state.settings.courseId = null;
   if (!state.settings.courseId && state.courses.length) state.settings.courseId = state.courses[0].id;
   renderCourseSummary();
 }
@@ -141,7 +154,8 @@ function renderPlayers() {
 
 function renderCourseSummary() {
   const c = state.courses.find((x) => x.id === state.settings.courseId);
-  if (!c) { $('course-summary').textContent = 'No courses installed — see README to import one.'; return; }
+  renderCourseList();
+  if (!c) { $('course-summary').textContent = 'No courses installed — use Add course to import one.'; return; }
   const s = state.settings;
   $('course-summary').innerHTML = `<b>${esc(c.name)}</b>${c.demo ? '<span class="badge">DEMO</span>' : ''}
     <div class="sub">${esc([c.location, c.country].filter(Boolean).join(', '))}</div>
@@ -157,6 +171,7 @@ function broadcastLobby() {
     phase: state.phase,
     hostId: hostId(),
     courses: state.courses,
+    canDelete: platform.canDelete,
     settings: state.settings,
     players: state.players.map((p, i) => ({ id: p.id, name: p.name, connected: p.connected, color: PLAYER_CSS[i % 4] })),
   });
@@ -173,7 +188,7 @@ async function startRound() {
   $('loading-text').textContent = `Loading ${meta.name}…`;
   await nextFrame();
 
-  const data = await fetch(`/api/courses/${meta.id}`).then((r) => r.json());
+  const data = await platform.loadCourse(meta.id);
   $('loading-text').textContent = 'Building terrain…';
   await nextFrame();
   const course = new Course(data, { greenSpeed: state.settings.stimp ?? undefined });
@@ -203,7 +218,7 @@ async function getConditions(origin) {
   if (mode === 'windy') return { live: false, source: 'windy', tempC: 12, humidity: 70, windSpeed: 11, windGust: 16, windFromDeg: 250, weatherCode: 2, firmness: 0.7 };
   if (mode === 'wet') return { live: false, source: 'wet', tempC: 10, humidity: 95, windSpeed: 5, windFromDeg: 200, weatherCode: 63, firmness: 0.15 };
   try {
-    return await fetch(`/api/conditions?lat=${origin.lat}&lon=${origin.lon}`).then((r) => r.json());
+    return await platform.getConditions(origin.lat, origin.lon);
   } catch {
     return { live: false, source: 'default', tempC: 16, humidity: 60, windSpeed: 3, windFromDeg: 240, weatherCode: 1, firmness: 0.6 };
   }
@@ -407,8 +422,9 @@ function holeDone() {
   state.phase = 'scorecard';
   renderScorecard();
   $('scorecard').classList.remove('hidden');
+  refocus('#btn-continue');
   const last = state.round.holeIdx >= state.round.holeNumbers.length - 1;
-  $('sc-hint').textContent = last ? 'Round complete! Host: tap Continue on your phone.' : 'Tap Continue on any phone for the next hole.';
+  $('sc-hint').textContent = last ? 'Round complete!' : 'Continue on any phone or the remote for the next hole.';
   net.send({ t: 'phase', phase: 'scorecard', totals: state.round.totals(), last });
 }
 
@@ -420,7 +436,7 @@ function continueAfterScorecard() {
     $('sc-title').textContent = 'Final scores';
     renderScorecard();
     const best = [...r.totals()].sort((a, b) => a.strokes - b.strokes)[0];
-    $('sc-hint').textContent = `${best.name} wins! Host: Continue to return to the lobby.`;
+    $('sc-hint').textContent = `${best.name} wins! Continue returns to the lobby.`;
     net.send({ t: 'phase', phase: 'final', totals: r.totals() });
     return;
   }
@@ -435,6 +451,7 @@ function backToLobby() {
   $('hud').classList.add('hidden');
   $('lobby').classList.remove('hidden');
   $('sc-title').textContent = 'Scorecard';
+  refocus('#btn-start');
   broadcastLobby();
 }
 
@@ -543,18 +560,25 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&am
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
-// ---------------- local test mode ----------------
-// /display/?local — play on the TV/laptop alone with the keyboard (handy for testing without a phone):
-//   ←/→ aim, ↑/↓ change club, hold Space for power and release to swing, Enter to continue.
-if (params.has('local')) {
-  const me = { id: 'local', name: 'You', connected: true };
-  upsertPlayer(me);
+// ---------------- local / remote-control play ----------------
+// /display/?local, or "Play with remote" on the TV: one player, no phone needed.
+//   ←/→ aim (Shift for fine), ↑/↓ change club, hold Space or OK for power and release to swing,
+//   Enter / OK to start or continue.
+let localPlay = false;
+function enableLocalPlay() {
+  if (localPlay) return;
+  localPlay = true;
+  upsertPlayer({ id: 'local', name: 'You', connected: true });
   let powerStart = null;
+  const isSwingKey = (e) => e.key === ' ' || e.key === 'Enter';
   window.addEventListener('keydown', (e) => {
-    if (state.phase === 'lobby' && e.key === 'Enter') return startRound();
-    if (state.phase === 'scorecard' && e.key === 'Enter') return continueAfterScorecard();
-    if (state.phase === 'final' && e.key === 'Enter') return backToLobby();
-    if (!isActive('local')) return;
+    if (overlayOpen()) return;
+    if (!isActive('local')) {
+      if (e.key === 'Enter' && state.phase === 'scorecard') continueAfterScorecard();
+      else if (e.key === 'Enter' && state.phase === 'final') backToLobby();
+      return;
+    }
+    e.preventDefault();
     if (e.key === 'ArrowLeft') { state.aim -= e.shiftKey ? 0.25 : 1; updateAim(); }
     if (e.key === 'ArrowRight') { state.aim += e.shiftKey ? 0.25 : 1; updateAim(); }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -562,10 +586,10 @@ if (params.has('local')) {
       const j = Math.max(0, Math.min(CLUBS.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
       state.clubId = CLUBS[j].id; updateAim();
     }
-    if (e.key === ' ' && powerStart == null) { powerStart = performance.now(); prompt('Release Space to swing…'); }
+    if (isSwingKey(e) && powerStart == null && !e.repeat) { powerStart = performance.now(); prompt('Release to swing…'); }
   });
   window.addEventListener('keyup', (e) => {
-    if (e.key !== ' ' || powerStart == null || !isActive('local')) return;
+    if (!isSwingKey(e) || powerStart == null || !isActive('local')) return;
     const held = (performance.now() - powerStart) / 1000;
     powerStart = null;
     // Hold ~1 s for a full swing; a little random face/path like a real swing.
@@ -579,8 +603,139 @@ if (params.has('local')) {
   });
   window.__gg = state; // for automated tests
 }
+if (params.has('local')) enableLocalPlay();
+
+// ---------------- course search & import (runs on the display) ----------------
+let importing = false;
+async function runSearch(q, replyTo) {
+  const reply = (msg) => (replyTo ? net.send({ ...msg, to: replyTo }) : showImportResults(msg));
+  try {
+    const results = await searchCourses(q, platform.importerDeps(() => {}));
+    reply({ t: 'search-results', q, results });
+  } catch (e) {
+    reply({ t: 'search-results', q, results: [], error: e.message });
+  }
+}
+
+async function runImport(c, replyTo) {
+  const tell = (line, extra = {}) => {
+    if (replyTo) net.send({ t: 'import-progress', to: replyTo, line, ...extra });
+    importLog(line);
+  };
+  if (importing) return tell('Another import is already running.', { error: true });
+  if (!/^(way|relation)\/\d+$/.test(String(c.osm))) return tell('Bad OpenStreetMap id.', { error: true });
+  importing = true;
+  try {
+    const [town, country] = String(c.place ?? '').split(', ');
+    const course = await importCourse(
+      { id: slugify(c.name || c.osm), osm: c.osm, title: c.name, location: town || undefined, country: country || undefined },
+      platform.importerDeps((line) => tell(line)),
+    );
+    tell('Saving…');
+    await platform.saveCourse(course);
+    await loadCourseList();
+    state.settings.courseId = course.id;
+    broadcastLobby();
+    tell(`Added ${course.name}.`, { done: true, courseId: course.id });
+  } catch (e) {
+    tell(`Import failed: ${e.message}`, { error: true });
+  } finally {
+    importing = false;
+  }
+}
+
+async function deleteCourse(id) {
+  const meta = state.courses.find((c) => c.id === id);
+  if (!meta || meta.demo) return;
+  try {
+    await platform.deleteCourse(id);
+  } catch (e) {
+    banner(esc(e.message), 2500);
+  }
+  await loadCourseList();
+  if (!state.settings.courseId && state.courses.length) state.settings.courseId = state.courses[0].id;
+  broadcastLobby();
+}
+
+// ---------------- TV lobby controls (remote-friendly) ----------------
+function renderCourseList() {
+  const ul = $('course-list');
+  ul.innerHTML = state.courses.map((c) => `<li><button class="focusable course-btn${c.id === state.settings.courseId ? ' selected' : ''}" data-course="${esc(c.id)}">${esc(c.name)}${c.demo ? ' <span class="badge">DEMO</span>' : ''}<small>${c.holes} holes · par ${c.par}</small></button>${platform.canDelete && !c.demo ? `<button class="focusable del-btn" data-del="${esc(c.id)}" title="Delete">✕</button>` : ''}</li>`).join('');
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.dataset.course && state.phase === 'lobby') { state.settings.courseId = t.dataset.course; broadcastLobby(); refocus(`[data-course="${t.dataset.course}"]`); }
+  if (t.dataset.del && state.phase === 'lobby') { if (confirmDelete(t.dataset.del)) deleteCourse(t.dataset.del); }
+  if (t.dataset.osm) runImport(JSON.parse(t.dataset.osm));
+  if (t.id === 'btn-start' && state.phase === 'lobby') { if (state.players.length) startRound(); else banner('Join with a phone, or choose Play with remote', 2500); }
+  if (t.id === 'btn-remote' && state.phase === 'lobby') { enableLocalPlay(); startRound(); }
+  if (t.id === 'btn-add') openOverlay('import-panel', '#in-search');
+  if (t.id === 'btn-search') { const q = $('in-search').value.trim(); if (q.length >= 3) { $('search-results').innerHTML = '<p class="sub">Searching…</p>'; runSearch(q); } }
+  if (t.id === 'btn-close-import') closeOverlay();
+  if (t.id === 'btn-resume') closeOverlay();
+  if (t.id === 'btn-quit') { closeOverlay(); backToLobby(); }
+  if (t.id === 'btn-continue' && (state.phase === 'scorecard' || state.phase === 'final')) {
+    if (state.phase === 'scorecard') continueAfterScorecard(); else backToLobby();
+  }
+});
+$('in-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btn-search').click(); } });
+
+let pendingDelete = null;
+function confirmDelete(id) {
+  if (pendingDelete === id) { pendingDelete = null; return true; }
+  pendingDelete = id;
+  banner('Press ✕ again to delete this course', 2000);
+  setTimeout(() => { if (pendingDelete === id) pendingDelete = null; }, 3000);
+  return false;
+}
+
+function showImportResults(msg) {
+  const el = $('search-results');
+  if (!msg.results.length) { el.innerHTML = `<p class="sub">${msg.error ? 'Search failed: ' + esc(msg.error) : 'No golf courses found. Try adding the town name.'}</p>`; return; }
+  el.innerHTML = msg.results.map((c) => `<button class="focusable result" data-osm="${esc(JSON.stringify(c))}">${esc(c.name)}<small>${esc(c.place)}</small></button>`).join('');
+  refocus('.result');
+}
+
+function importLog(line) {
+  const el = $('import-log');
+  el.classList.remove('hidden');
+  el.textContent = line;
+}
+
+let currentOverlay = null;
+function openOverlay(id, focusSel) {
+  currentOverlay = id;
+  $(id).classList.remove('hidden');
+  refocus(focusSel);
+}
+function closeOverlay() {
+  if (currentOverlay) $(currentOverlay).classList.add('hidden');
+  currentOverlay = null;
+  refocus();
+}
+function overlayOpen() { return !!currentOverlay; }
+function refocus(sel) { setTimeout(() => nav.focusFirst(sel), 30); }
+
+const nav = initRemoteNav({
+  // The remote's arrows move focus except while a local player is aiming.
+  enabled: () => !(isActive('local') && !overlayOpen()),
+  scope: () => (currentOverlay ? $(currentOverlay) : state.phase === 'lobby' ? $('lobby') : ['scorecard', 'final'].includes(state.phase) ? $('scorecard') : null),
+});
+
+// Back button (TV remote) / Escape.
+function onBack() {
+  if (currentOverlay) { closeOverlay(); return true; }
+  if (state.phase === 'lobby') { platform.exit(); return true; }
+  if (state.round && !state.busy) { openOverlay('pause', '#btn-resume'); return true; }
+  return true;
+}
+(window.__ggNative = window.__ggNative ?? {}).onBack = onBack;
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'GoBack' || e.key === 'BrowserBack') { e.preventDefault(); onBack(); } });
 
 loadCourseList().then(() => {
   broadcastLobby();
+  refocus('#btn-start');
   if (params.has('autostart')) startRound();
 });

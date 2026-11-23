@@ -3,3 +3,9 @@ certs/
 .env
 *.log
 .DS_Store
+build/
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+android/.kotlin/

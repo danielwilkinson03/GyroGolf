@@ -147,3 +147,29 @@ export class Course {
   // ---------- holes ----------
   hole(n) { return this.holes.find((h) => h.number === n) ?? this.holes[n - 1]; }
 }
+
+/** Small summary of a course for menus (keep in sync with what the lobby shows). */
+export function courseMeta(d) {
+  return {
+    id: d.id, name: d.name, location: d.location ?? null, country: d.country ?? null, demo: !!d.demo,
+    holes: d.holes.length, par: d.holes.reduce((s, h) => s + h.par, 0),
+    lengthM: d.holes.reduce((s, h) => s + (h.lengthM ?? 0), 0), origin: d.origin,
+  };
+}
+
+/** Hosts the game may fetch from (used by the server proxy and the TV app's native fetch). */
+export const PROXY_ALLOW = [
+  { host: 'overpass-api.de', path: '/api/' },
+  { host: 'nominatim.openstreetmap.org', path: '/search' },
+  { host: 's3.amazonaws.com', path: '/elevation-tiles-prod/' },
+  { host: 'api.open-meteo.com', path: '/v1/' },
+];
+
+export function proxyAllowed(urlString) {
+  try {
+    const u = new URL(urlString);
+    return u.protocol === 'https:' && PROXY_ALLOW.some((a) => u.hostname === a.host && u.pathname.startsWith(a.path));
+  } catch {
+    return false;
+  }
+}

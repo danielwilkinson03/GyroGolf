@@ -10,7 +10,8 @@
     "test": "node --test test/*.test.js",
     "cert": "mkdir -p certs && openssl req -x509 -newkey rsa:2048 -nodes -keyout certs/key.pem -out certs/cert.pem -days 365 -subj /CN=gyrogolf.local",
     "import-course": "node scripts/import-course.js",
-    "demo-course": "node scripts/make-demo-course.js"
+    "demo-course": "node scripts/make-demo-course.js",
+    "build:web": "node scripts/build-web.mjs"
   },
   "repository": {
     "type": "git",
@@ -30,5 +31,8 @@
   "engines": {
     "node": ">=20"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
 }

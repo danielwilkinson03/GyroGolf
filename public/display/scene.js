@@ -22,9 +22,11 @@ const COLORS = {
 };
 
 export class CourseScene {
-  constructor(canvas) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  /** opts.lowPower: TV-class GPUs — 1x pixel ratio, no MSAA, smaller textures, fewer trees. */
+  constructor(canvas, opts = {}) {
+    this.lowPower = !!opts.lowPower;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.lowPower, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(this.lowPower ? 1 : Math.min(window.devicePixelRatio, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.scene = new THREE.Scene();
@@ -87,7 +89,7 @@ export class CourseScene {
   setRain(on) {
     if (this.rain) { this.scene.remove(this.rain); this.rain = null; }
     if (!on) return;
-    const n = 4000;
+    const n = this.lowPower ? 1500 : 4000;
     const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 200; pos[i * 3 + 1] = Math.random() * 80; pos[i * 3 + 2] = (Math.random() - 0.5) * 200; }
     const g = new THREE.BufferGeometry();
@@ -151,9 +153,9 @@ export class CourseScene {
 
   buildSurfaceTexture(course) {
     // Vector-draw the mapped polygons (anti-aliased edges) at up to 4 px per metre.
-    const maxTex = Math.min(this.renderer.capabilities.maxTextureSize, 8192);
+    const maxTex = Math.min(this.renderer.capabilities.maxTextureSize, this.lowPower ? 4096 : 8192);
     const wM = course.sCols * course.res, hM = course.sRows * course.res;
-    const ppm = Math.min(4, maxTex / Math.max(wM, hM));
+    const ppm = Math.min(this.lowPower ? 2.5 : 4, maxTex / Math.max(wM, hM));
     const W = Math.round(wM * ppm), H = Math.round(hM * ppm);
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
@@ -237,7 +239,7 @@ export class CourseScene {
         if (course.surfaceCodeAt(jx, jy) === SURF.woods && rng() < 0.75) spots.push([jx, jy, 10 + rng() * 9]);
       }
     }
-    const max = Math.min(spots.length, 12000);
+    const max = Math.min(spots.length, this.lowPower ? 4000 : 12000);
     const canopyGeo = new THREE.ConeGeometry(1, 1, 7);
     canopyGeo.translate(0, 0.5, 0);
     const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 1, 5);

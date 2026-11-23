@@ -46,14 +46,10 @@ function terrariumTile(tx) {
 test('imports a mapped course: holes, tees, pin, surfaces, water relation and elevation', async () => {
   const server = http.createServer((req, res) => {
     if (req.url.startsWith('/tiles/')) { const tx = Number(req.url.split('/')[3]); res.writeHead(200, { 'content-type': 'image/png' }); return res.end(terrariumTile(tx)); }
-    let body = '';
-    req.on('data', (c) => (body += c));
-    req.on('end', () => {
-      const q = decodeURIComponent(body.replace(/^data=/, '').replace(/\+/g, ' '));
-      const elements = q.includes('nwr["golf"]') ? features : [boundary];
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ elements }));
-    });
+    const q = new URL(req.url, 'http://x').searchParams.get('data') ?? '';
+    const elements = q.includes('nwr["golf"]') ? features : [boundary];
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ elements }));
   });
   await new Promise((r) => server.listen(0, r));
   const port = server.address().port;
