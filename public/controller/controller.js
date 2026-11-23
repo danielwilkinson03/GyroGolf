@@ -1,0 +1,439 @@
+// Phone controller: joins a room, reads the gyroscope, detects swings and sends them to the TV.
+
+import { Net } from '/common/net.js';
+import { SwingDetector } from '/shared/swing.js';
+import { CLUBS, CLUB_BY_ID } from '/shared/clubs.js';
+import { M_TO_YD } from '/shared/geo.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const DEG = Math.PI / 180;
+
+const prefs = loadPrefs();
+const state = {
+  code: (params.get('room') ?? sessionStorage.getItem('gg-code') ?? '').toUpperCase(),
+  playerId: sessionStorage.getItem('gg-pid'),
+  name: localStorage.getItem('gg-name') ?? '',
+  joined: false,
+  lobby: null,
+  turn: null,
+  phase: 'lobby',
+  swinging: false,
+  sensor: null, // 'gyroscope' | 'devicemotion' | null
+  lastSample: 0,
+};
+
+const detector = new SwingDetector({ leftHanded: prefs.lefty, refOmega: prefs.refOmega });
+
+// ---------------- screens ----------------
+const SCREENS = ['join', 'lobby', 'wait', 'turn', 'swing', 'cal', 'settings', 'import'];
+function show(name) {
+  for (const s of SCREENS) $(`screen-${s}`).classList.toggle('hidden', s !== name);
+  document.body.classList.toggle('swinging', name === 'swing');
+  state.screen = name;
+}
+
+$('in-code').value = state.code;
+$('in-name').value = state.name;
+show('join');
+
+// ---------------- networking ----------------
+const net = new Net((n) => {
+  if (state.joined || state.autoJoin) n.send({ t: 'join', code: state.code, name: state.name, playerId: state.playerId });
+});
+net.on('status', (s) => setStatus(s === 'open' ? null : 'Reconnecting…'));
+net.on('error', (m) => { $('join-err').textContent = m.error; show('join'); state.joined = false; });
+net.on('joined', (m) => {
+  state.joined = true;
+  state.playerId = m.playerId;
+  sessionStorage.setItem('gg-pid', m.playerId);
+  sessionStorage.setItem('gg-code', m.code);
+  if (!m.displayConnected) setStatus('TV not connected — open the display page');
+  net.send({ t: 'hello' });
+  if (state.screen === 'join') show('lobby');
+});
+net.on('display-disconnected', () => setStatus('TV disconnected — waiting…'));
+net.on('display-connected', () => { setStatus(null); net.send({ t: 'hello' }); });
+
+net.on('lobby', (m) => {
+  state.lobby = m;
+  if (m.phase === 'lobby' && !['cal', 'settings', 'import'].includes(state.screen)) show('lobby');
+  renderLobby();
+});
+
+net.on('phase', (m) => {
+  state.phase = m.phase;
+  if (m.phase === 'loading') { showWait('Loading course…', ''); }
+  if (m.phase === 'intro') { showWait(`Hole ${m.hole}`, 'Watch the TV for the flyover'); }
+  if (m.phase === 'flying') {
+    if (m.active !== state.playerId) showWait('Ball in the air…', '');
+  }
+  if (m.phase === 'scorecard' || m.phase === 'final') {
+    const totals = m.totals.map((t) => `${esc(t.name)}: ${t.strokes} (${fmtToPar(t.toPar)})`).join('<br>');
+    showWait(m.phase === 'final' ? 'Round complete' : 'Scorecard', totals, true);
+    const isHost = state.lobby?.hostId === state.playerId;
+    $('btn-continue').classList.toggle('hidden', m.phase === 'final' && !isHost);
+  }
+});
+
+net.on('turn', (m) => {
+  state.turn = m;
+  state.phase = 'aiming';
+  if (m.active === state.playerId) {
+    if (!['swing', 'cal', 'settings'].includes(state.screen)) show('turn');
+    renderTurn();
+  } else if (!['cal', 'settings'].includes(state.screen)) {
+    showWait(`${esc(m.name)} is up`, `Hole ${m.hole} · shot ${m.stroke} · ${fmtDist(m.dist, m.units)} to the pin`);
+  }
+});
+
+net.on('shot', (m) => {
+  const el = $('last-shot');
+  el.innerHTML = `<b>${esc(m.message)}</b><br><span class="muted small">Club ${mph(m.clubSpeed)} · Ball ${mph(m.ballSpeed)} · Carry ${fmtDist(m.carry, m.units)}</span>`;
+  el.classList.remove('hidden');
+  if (m.player === state.playerId) {
+    showWait(m.message, '');
+    vibrate(m.holed ? [60, 60, 120] : 30);
+  }
+});
+
+function showWait(title, sub, canContinue = false) {
+  if (['cal', 'settings'].includes(state.screen)) return;
+  $('wait-title').innerHTML = title;
+  $('wait-sub').innerHTML = sub;
+  $('btn-continue').classList.toggle('hidden', !canContinue);
+  show('wait');
+}
+
+// ---------------- join ----------------
+$('btn-join').onclick = async () => {
+  state.code = $('in-code').value.trim().toUpperCase();
+  state.name = $('in-name').value.trim() || 'Player';
+  localStorage.setItem('gg-name', state.name);
+  if (state.code.length !== 4) { $('join-err').textContent = 'Enter the 4-letter code shown on the TV.'; return; }
+  await enableSensors(); // must happen inside the tap for iOS
+  requestWakeLock();
+  state.autoJoin = true;
+  net.send({ t: 'join', code: state.code, name: state.name, playerId: sessionStorage.getItem('gg-code') === state.code ? state.playerId : null });
+};
+
+// ---------------- lobby ----------------
+function renderLobby() {
+  const m = state.lobby;
+  if (!m) return;
+  $('lobby-players').innerHTML = m.players.map((p) => `<span class="chip"><i style="background:${p.color}"></i>${esc(p.name)}${p.id === m.hostId ? ' (host)' : ''}</span>`).join('');
+  const isHost = m.hostId === state.playerId;
+  $('host-controls').classList.toggle('hidden', !isHost);
+  $('lobby-wait').classList.toggle('hidden', isHost);
+  if (isHost) {
+    const sel = $('sel-course');
+    const opts = m.courses.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} — ${c.holes} holes</option>`).join('');
+    if (sel.innerHTML !== opts) sel.innerHTML = opts;
+    sel.value = m.settings.courseId ?? '';
+    $('sel-holes').value = m.settings.holes;
+    $('sel-tee').value = String(m.settings.tee);
+    $('sel-cond').value = m.settings.conditions;
+    $('sel-level').value = m.settings.level;
+    $('sel-stimp').value = m.settings.stimp == null ? '' : String(m.settings.stimp);
+    $('sel-units').value = m.settings.units;
+  }
+}
+const sendSettings = (patch) => net.send({ t: 'settings', patch });
+$('sel-course').onchange = (e) => sendSettings({ courseId: e.target.value });
+$('sel-holes').onchange = (e) => sendSettings({ holes: e.target.value });
+$('sel-tee').onchange = (e) => sendSettings({ tee: Number(e.target.value) });
+$('sel-cond').onchange = (e) => sendSettings({ conditions: e.target.value });
+$('sel-level').onchange = (e) => sendSettings({ level: e.target.value });
+$('sel-stimp').onchange = (e) => sendSettings({ stimp: e.target.value ? Number(e.target.value) : null });
+$('sel-units').onchange = (e) => sendSettings({ units: e.target.value });
+$('btn-start').onclick = () => net.send({ t: 'start' });
+$('btn-continue').onclick = () => net.send({ t: 'next' });
+
+// ---------------- course import ----------------
+$('btn-add-course').onclick = () => { show('import'); $('in-search').focus(); };
+$('btn-import-back').onclick = () => show('lobby');
+$('btn-search').onclick = async () => {
+  const q = $('in-search').value.trim();
+  if (q.length < 3) return;
+  $('search-results').innerHTML = '<p class="muted">Searching…</p>';
+  const r = await fetch(`/api/search-courses?q=${encodeURIComponent(q)}`).then((x) => x.json()).catch((e) => ({ results: [], error: e.message }));
+  if (!r.results.length) { $('search-results').innerHTML = `<p class="muted">${r.error ? 'Search failed: ' + esc(r.error) : 'No golf courses found. Try adding the town name.'}</p>`; return; }
+  $('search-results').innerHTML = '';
+  for (const c of r.results) {
+    const b = document.createElement('button');
+    b.innerHTML = `${esc(c.name)}<span>${esc(c.place)} · ${esc(c.osm)}</span>`;
+    b.onclick = () => importCourse(c);
+    $('search-results').appendChild(b);
+  }
+};
+async function importCourse(c) {
+  const log = $('import-log');
+  log.classList.remove('hidden');
+  log.textContent = `Importing ${c.name}…`;
+  $('search-results').innerHTML = '';
+  const start = await fetch('/api/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c) }).then((x) => x.json());
+  if (start.error && !start.jobId) { log.textContent = start.error; return; }
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const job = await fetch(`/api/import/${start.jobId}`).then((x) => x.json());
+    log.innerHTML = job.log.slice(-6).map(esc).join('<br>');
+    if (job.status === 'done') {
+      log.innerHTML += '<br><b>Done! Course added.</b>';
+      net.send({ t: 'refresh-courses', select: job.courseId });
+      setTimeout(() => show('lobby'), 1500);
+      return;
+    }
+    if (job.status === 'error') { log.innerHTML += `<br><b>Import failed:</b> ${esc(job.error)}`; return; }
+  }
+}
+
+// ---------------- turn ----------------
+function renderTurn() {
+  const m = state.turn;
+  $('t-hole').textContent = m.hole;
+  $('t-par').textContent = m.par;
+  $('t-stroke').textContent = m.stroke;
+  $('t-dist').textContent = fmtDist(m.dist, m.units);
+  $('t-lie').textContent = lieName(m.lie);
+  $('t-club').textContent = CLUB_BY_ID[m.clubId].name;
+  const hint = m.powerHint && m.powerHint < 0.97 ? ` · ~${Math.round(m.powerHint * 100)}% swing` : '';
+  $('t-suggest').textContent = (m.clubId === m.suggested ? 'Caddie pick' : `Caddie: ${CLUB_BY_ID[m.suggested]?.name ?? ''}`) + hint;
+  const w = m.wind;
+  const kind = w.speed < 0.5 ? 'calm' : Math.abs(w.rel) < 45 ? 'helping' : Math.abs(w.rel) > 135 ? 'into you' : w.rel > 0 ? 'left → right' : 'right → left';
+  $('t-wind').textContent = `Wind ${m.units === 'yd' ? Math.round(w.speed * 2.237) + ' mph' : Math.round(w.speed * 3.6) + ' km/h'} ${kind} · Elev ${m.elev >= 0 ? '+' : ''}${m.units === 'yd' ? Math.round(m.elev * 3.281) + ' ft' : m.elev.toFixed(1) + ' m'}`;
+  $('btn-ready').textContent = m.putting ? 'Ready to putt' : 'Ready to swing';
+}
+
+function changeClub(dir) {
+  const i = CLUBS.findIndex((c) => c.id === state.turn.clubId);
+  const j = Math.max(0, Math.min(CLUBS.length - 1, i + dir));
+  net.send({ t: 'club', clubId: CLUBS[j].id });
+  vibrate(8);
+}
+$('club-prev').onclick = () => changeClub(-1);
+$('club-next').onclick = () => changeClub(1);
+for (const b of document.querySelectorAll('.aim[data-d]')) {
+  let timer;
+  const fire = () => { net.send({ t: 'aim', delta: Number(b.dataset.d) * (prefs.lefty ? 1 : 1) }); vibrate(5); };
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); fire(); timer = setInterval(fire, 140); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearInterval(timer));
+}
+$('aim-reset').onclick = () => net.send({ t: 'aim-reset' });
+
+$('btn-ready').onclick = () => startSwing();
+$('btn-cancel').onclick = () => { stopSwing(); show('turn'); };
+
+// ---------------- swinging ----------------
+let meterPeak = 0;
+function startSwing() {
+  const putting = state.turn?.putting;
+  show('swing');
+  $('swing-readout').classList.add('hidden');
+  meterPeak = 0;
+  $('meter-fill').style.width = '0%';
+  if (prefs.touch || !state.sensor) {
+    $('touch-pad').classList.remove('hidden');
+    $('swing-state').textContent = putting ? 'Swipe down, then push up gently' : 'Swipe down, then flick up';
+    state.swinging = 'touch';
+    return;
+  }
+  $('touch-pad').classList.add('hidden');
+  detector.setOptions({ putter: !!putting, leftHanded: prefs.lefty, refOmega: prefs.refOmega });
+  detector.arm();
+  state.swinging = 'motion';
+  $('swing-state').textContent = 'Hold still at address…';
+}
+
+function stopSwing() { state.swinging = false; detector.reset(); }
+
+function onSample(s) {
+  if (state.calibrating) return calibrationSample(s);
+  if (state.swinging !== 'motion') return;
+  const ev = detector.feed(s);
+  // Live meter of arc speed.
+  const arc = Math.hypot(s.rx, s.rz);
+  const ref = detector.opts.putter ? detector.opts.putterRefOmega : detector.opts.refOmega;
+  if (detector.state === 'downswing') meterPeak = Math.max(meterPeak, arc / ref);
+  $('meter-fill').style.width = `${Math.min(100, meterPeak * 85)}%`;
+  if (!ev) return;
+  if (ev.type === 'address') { $('swing-state').textContent = 'Swing when ready'; vibrate(15); }
+  if (ev.type === 'backswing') $('swing-state').textContent = 'Backswing…';
+  if (ev.type === 'top') $('swing-state').textContent = '…';
+  if (ev.type === 'timeout') $('swing-state').textContent = 'Hold still at address…';
+  if (ev.type === 'whiff') { $('swing-state').textContent = 'Too gentle — try again'; detector.arm(); }
+  if (ev.type === 'swing') sendSwing(ev.swing);
+}
+
+function sendSwing(sw) {
+  state.swinging = false;
+  if (prefs.flipFace) sw.faceAngle = -sw.faceAngle;
+  if (prefs.flipPath) sw.path = -sw.path;
+  vibrate(40);
+  $('swing-state').textContent = 'Shot!';
+  $('swing-readout').innerHTML = `Power <b>${Math.round(sw.power * 100)}%</b> · Face <b>${fmtAngle(sw.faceAngle, 'open', 'closed')}</b><br>Path <b>${fmtAngle(sw.path, 'in-out', 'out-in')}</b> · Tempo <b>${sw.tempo.toFixed(1)}:1</b>`;
+  $('swing-readout').classList.remove('hidden');
+  net.send({ t: 'swing', swing: sw });
+}
+
+// Touch fallback: drag down (backswing), then flick up (downswing). Speed of the flick = power,
+// sideways drift of the flick = face angle.
+(() => {
+  const pad = $('touch-pad');
+  let pts = [];
+  pad.addEventListener('pointerdown', (e) => { pts = [{ x: e.clientX, y: e.clientY, t: performance.now() }]; pad.setPointerCapture(e.pointerId); });
+  pad.addEventListener('pointermove', (e) => { if (pts.length) pts.push({ x: e.clientX, y: e.clientY, t: performance.now() }); });
+  pad.addEventListener('pointerup', () => {
+    if (pts.length < 4 || state.swinging !== 'touch') { pts = []; return; }
+    let lowest = 0;
+    for (let i = 0; i < pts.length; i++) if (pts[i].y > pts[lowest].y) lowest = i;
+    const up = pts.slice(lowest);
+    const back = pts.slice(0, lowest + 1);
+    if (up.length < 3) return;
+    // Peak upward speed over a short window.
+    let peak = 0;
+    for (let i = 2; i < up.length; i++) {
+      const dt = up[i].t - up[i - 2].t;
+      if (dt > 0) peak = Math.max(peak, (up[i - 2].y - up[i].y) / dt);
+    }
+    const putting = state.turn?.putting;
+    const dx = up[up.length - 1].x - up[0].x, dy = up[0].y - up[up.length - 1].y;
+    const face = Math.max(-15, Math.min(15, (Math.atan2(dx, Math.max(1, dy)) / DEG) * 0.5));
+    const backMs = back[back.length - 1].t - back[0].t;
+    const downMs = up[up.length - 1].t - up[0].t;
+    const sw = putting
+      ? { peakOmega: peak * 2.2, power: peak / 1, faceAngle: face * 0.3, path: 0, tempo: backMs / Math.max(1, downMs), strike: 1 }
+      : { peakOmega: peak * 10, power: Math.min(1.2, peak / 3.2), faceAngle: face, path: 0, tempo: backMs / Math.max(1, downMs), strike: 0.95 };
+    pts = [];
+    sendSwing(sw);
+  });
+})();
+
+// ---------------- sensors ----------------
+async function enableSensors() {
+  // iOS 13+: explicit permission from a user gesture.
+  try {
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      const r = await DeviceMotionEvent.requestPermission();
+      if (r !== 'granted') { setStatus('Motion access denied — using touch swing'); return; }
+    }
+  } catch (e) { console.warn(e); }
+
+  // Prefer the Generic Sensor API (Android Chrome) for a higher sample rate.
+  if ('Gyroscope' in window) {
+    try {
+      const gyro = new window.Gyroscope({ frequency: 120 });
+      await new Promise((res, rej) => {
+        gyro.addEventListener('reading', () => {
+          if (state.sensor !== 'gyroscope') { state.sensor = 'gyroscope'; res(); }
+          onSample({ t: performance.now(), rx: gyro.x, ry: gyro.y, rz: gyro.z });
+        });
+        gyro.addEventListener('error', (e) => rej(e.error));
+        gyro.start();
+        setTimeout(() => rej(new Error('no gyro readings')), 1500);
+      });
+      updateSensorInfo();
+      return;
+    } catch (e) { console.warn('Gyroscope API unavailable:', e?.message ?? e); }
+  }
+  window.addEventListener('devicemotion', (e) => {
+    const r = e.rotationRate;
+    if (!r || r.alpha == null) return;
+    if (!state.sensor) { state.sensor = 'devicemotion'; updateSensorInfo(); }
+    // rotationRate is deg/s: beta = about x, gamma = about y, alpha = about z.
+    onSample({ t: performance.now(), rx: r.beta * DEG, ry: r.gamma * DEG, rz: r.alpha * DEG });
+  });
+  setTimeout(() => { if (!state.sensor) { setStatus('No motion sensors found — using touch swing'); updateSensorInfo(); } }, 2000);
+}
+
+function updateSensorInfo() {
+  const secure = window.isSecureContext;
+  $('sensor-info').textContent = state.sensor
+    ? `Sensor: ${state.sensor}${secure ? '' : ' (insecure page!)'}`
+    : secure ? 'No motion sensor detected.' : 'Motion sensors need HTTPS. Open this page via https:// (see README).';
+}
+
+// ---------------- calibration ----------------
+const cal = { swings: [] };
+$('btn-calibrate').onclick = async () => { if (!state.sensor) await enableSensors(); show('cal'); renderCal(); };
+$('btn-cal-start').onclick = () => {
+  cal.swings = [];
+  state.calibrating = true;
+  detector.setOptions({ putter: false, refOmega: 26 });
+  detector.arm();
+  $('cal-state').textContent = 'Hold still at address…';
+};
+$('btn-cal-done').onclick = () => { state.calibrating = false; detector.reset(); show(state.turn?.active === state.playerId && state.phase === 'aiming' ? 'turn' : 'lobby'); };
+function calibrationSample(s) {
+  const ev = detector.feed(s);
+  if (!ev) return;
+  if (ev.type === 'address') { $('cal-state').textContent = `Swing ${cal.swings.length + 1} of 3`; vibrate(15); }
+  if (ev.type === 'whiff' || ev.type === 'timeout') { detector.arm(); }
+  if (ev.type === 'swing') {
+    cal.swings.push(ev.swing.peakOmega);
+    vibrate(40);
+    if (cal.swings.length >= 3) {
+      const avg = cal.swings.reduce((a, b) => a + b, 0) / cal.swings.length;
+      prefs.refOmega = Math.round(avg * 0.97 * 10) / 10;
+      savePrefs();
+      state.calibrating = false;
+      $('cal-state').textContent = 'Calibrated!';
+    } else detector.arm();
+    renderCal();
+  }
+}
+function renderCal() {
+  $('cal-results').textContent = `${cal.swings.map((w) => `${w.toFixed(1)} rad/s`).join(' · ')}  —  current full swing = ${prefs.refOmega} rad/s`;
+}
+
+// ---------------- settings ----------------
+$('btn-settings').onclick = () => {
+  $('opt-lefty').checked = prefs.lefty;
+  $('opt-touch').checked = prefs.touch;
+  $('opt-flip-face').checked = prefs.flipFace;
+  $('opt-flip-path').checked = prefs.flipPath;
+  $('opt-ref').value = prefs.refOmega;
+  updateSensorInfo();
+  show('settings');
+};
+$('btn-settings-done').onclick = () => {
+  prefs.lefty = $('opt-lefty').checked;
+  prefs.touch = $('opt-touch').checked;
+  prefs.flipFace = $('opt-flip-face').checked;
+  prefs.flipPath = $('opt-flip-path').checked;
+  prefs.refOmega = Math.max(8, Math.min(45, Number($('opt-ref').value) || 26));
+  savePrefs();
+  show(state.turn?.active === state.playerId && state.phase === 'aiming' ? 'turn' : 'lobby');
+};
+
+function loadPrefs() {
+  const d = { lefty: false, touch: false, flipFace: false, flipPath: false, refOmega: 26 };
+  try { return { ...d, ...JSON.parse(localStorage.getItem('gg-prefs') ?? '{}') }; } catch { return d; }
+}
+function savePrefs() { localStorage.setItem('gg-prefs', JSON.stringify(prefs)); }
+
+// ---------------- misc ----------------
+let wakeLock;
+async function requestWakeLock() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.joined) requestWakeLock(); });
+
+function vibrate(p) { try { navigator.vibrate?.(p); } catch { /* iOS has no vibration API */ } }
+function setStatus(t) { const el = $('status'); el.textContent = t ?? ''; el.classList.toggle('hidden', !t); }
+function fmtDist(m, units) { return units === 'm' ? `${Math.round(m)} m` : `${Math.round(m * M_TO_YD)} yd`; }
+function mph(v) { return `${Math.round(v * 2.237)} mph`; }
+function fmtToPar(v) { return v === 0 ? 'E' : v > 0 ? `+${v}` : `${v}`; }
+function fmtAngle(v, pos, neg) { return Math.abs(v) < 0.5 ? 'square' : `${Math.abs(v).toFixed(1)}° ${v > 0 ? pos : neg}`; }
+function lieName(l) { return ({ tee: 'Tee', fairway: 'Fairway', rough: 'Rough', deep_rough: 'Deep rough', bunker: 'Bunker', green: 'Green', fringe: 'Fringe', woods: 'Trees', path: 'Path' })[l] ?? l; }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+
+// Auto-join if we have a code and a name from a previous session (e.g. page reload mid-round).
+if (state.code && state.name && sessionStorage.getItem('gg-pid')) {
+  state.autoJoin = true;
+  show('lobby');
+}
+
+// After a reload, sensors must be re-enabled from a tap (iOS rule).
+document.addEventListener('click', () => {
+  if (!state.sensor && !state.sensorTried) { state.sensorTried = true; enableSensors(); requestWakeLock(); }
+}, { capture: true });

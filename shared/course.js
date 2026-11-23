@@ -1,0 +1,149 @@
+// Runtime course model built from an imported course JSON (see scripts/import-course.js).
+// Provides the terrain interface the physics needs: heightAt, normalAt, surfaceAt, treeHeightAt.
+
+export const SURF = {
+  out: 0, rough: 1, woods: 2, fairway: 3, tee: 4, fringe: 5, green: 6, bunker: 7, water: 8, path: 9, deep_rough: 10,
+};
+export const SURF_NAMES = Object.fromEntries(Object.entries(SURF).map(([k, v]) => [v, k]));
+
+// Painting order: later wins.
+const PAINT_ORDER = ['rough', 'deep_rough', 'woods', 'fairway', 'path', 'tee', 'green', 'bunker', 'water'];
+
+export class Course {
+  constructor(data, opts = {}) {
+    this.data = data;
+    this.name = data.name;
+    this.holes = data.holes;
+    this.baseAltitude = data.baseAltitude ?? 0;
+    this.greenSpeed = opts.greenSpeed ?? data.greenSpeed ?? 10;
+    const t = data.terrain;
+    this.t = t;
+    this.heights = t.heights instanceof Float32Array ? t.heights : Float32Array.from(t.heights);
+    this.res = opts.surfaceRes ?? 1; // metres per surface cell
+    this.buildSurfaceGrid();
+    this.buildTreeIndex();
+  }
+
+  // ---------- terrain height ----------
+  heightAt(x, y) {
+    const t = this.t;
+    let gx = (x - t.minX) / t.cellSize;
+    let gy = (y - t.minY) / t.cellSize;
+    gx = Math.max(0, Math.min(t.cols - 1.001, gx));
+    gy = Math.max(0, Math.min(t.rows - 1.001, gy));
+    const ix = Math.floor(gx), iy = Math.floor(gy);
+    const fx = gx - ix, fy = gy - iy;
+    const h = this.heights, c = t.cols;
+    const a = h[iy * c + ix], b = h[iy * c + ix + 1];
+    const d = h[(iy + 1) * c + ix], e = h[(iy + 1) * c + ix + 1];
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (d * (1 - fx) + e * fx) * fy;
+  }
+
+  normalAt(x, y) {
+    const e = 0.5;
+    const dzdx = (this.heightAt(x + e, y) - this.heightAt(x - e, y)) / (2 * e);
+    const dzdy = (this.heightAt(x, y + e) - this.heightAt(x, y - e)) / (2 * e);
+    const l = Math.hypot(dzdx, dzdy, 1);
+    return [-dzdx / l, -dzdy / l, 1 / l];
+  }
+
+  // ---------- surfaces ----------
+  buildSurfaceGrid() {
+    const b = this.data.bounds;
+    const res = this.res;
+    this.sMinX = b.minX; this.sMinY = b.minY;
+    this.sCols = Math.ceil((b.maxX - b.minX) / res) + 1;
+    this.sRows = Math.ceil((b.maxY - b.minY) / res) + 1;
+    const grid = new Uint8Array(this.sCols * this.sRows);
+    const feats = this.data.features;
+    const boundary = feats.filter((f) => f.type === 'boundary');
+    if (boundary.length) {
+      for (const f of boundary) this.fillRings(grid, f.rings, SURF.rough);
+    } else grid.fill(SURF.rough);
+    for (const type of PAINT_ORDER) {
+      for (const f of feats) if (f.type === type) this.fillRings(grid, f.rings, SURF[type]);
+    }
+    // Fringe: a 1.5 m collar of shorter grass around every green.
+    const collar = Math.max(1, Math.round(1.5 / res));
+    const g = grid;
+    const out = new Uint8Array(g);
+    for (let y = 0; y < this.sRows; y++) {
+      for (let x = 0; x < this.sCols; x++) {
+        const v = g[y * this.sCols + x];
+        if (v === SURF.green || v === SURF.bunker || v === SURF.water || v === SURF.out) continue;
+        search: for (let dy = -collar; dy <= collar; dy++) {
+          for (let dx = -collar; dx <= collar; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if (xx < 0 || yy < 0 || xx >= this.sCols || yy >= this.sRows) continue;
+            if (g[yy * this.sCols + xx] === SURF.green) { out[y * this.sCols + x] = SURF.fringe; break search; }
+          }
+        }
+      }
+    }
+    this.surface = out;
+  }
+
+  /** Even-odd scanline fill of a polygon (with holes) into the grid. */
+  fillRings(grid, rings, value) {
+    const res = this.res;
+    let minY = Infinity, maxY = -Infinity;
+    for (const r of rings) for (const p of r) { if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
+    const r0 = Math.max(0, Math.floor((minY - this.sMinY) / res));
+    const r1 = Math.min(this.sRows - 1, Math.ceil((maxY - this.sMinY) / res));
+    const xs = [];
+    for (let row = r0; row <= r1; row++) {
+      const y = this.sMinY + row * res + 1e-7;
+      xs.length = 0;
+      for (const ring of rings) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [xi, yi] = ring[i], [xj, yj] = ring[j];
+          if ((yi > y) !== (yj > y)) xs.push(xi + ((y - yi) * (xj - xi)) / (yj - yi));
+        }
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const c0 = Math.max(0, Math.ceil((xs[k] - this.sMinX) / res));
+        const c1 = Math.min(this.sCols - 1, Math.floor((xs[k + 1] - this.sMinX) / res));
+        grid.fill(value, row * this.sCols + c0, row * this.sCols + c1 + 1);
+      }
+    }
+  }
+
+  surfaceCodeAt(x, y) {
+    const c = Math.round((x - this.sMinX) / this.res);
+    const r = Math.round((y - this.sMinY) / this.res);
+    if (c < 0 || r < 0 || c >= this.sCols || r >= this.sRows) return SURF.out;
+    return this.surface[r * this.sCols + c];
+  }
+
+  surfaceAt(x, y) {
+    return SURF_NAMES[this.surfaceCodeAt(x, y)];
+  }
+
+  // ---------- trees ----------
+  buildTreeIndex() {
+    // Individual mapped trees plus woodland areas (canopy height).
+    this.trees = (this.data.trees ?? []).map(([x, y, h]) => ({ x, y, h: h ?? 12, r: (h ?? 12) * 0.3 }));
+    this.treeCell = 20;
+    this.treeBuckets = new Map();
+    for (const tr of this.trees) {
+      const k = `${Math.floor(tr.x / this.treeCell)},${Math.floor(tr.y / this.treeCell)}`;
+      if (!this.treeBuckets.has(k)) this.treeBuckets.set(k, []);
+      this.treeBuckets.get(k).push(tr);
+    }
+  }
+
+  treeHeightAt(x, y) {
+    if (this.surfaceCodeAt(x, y) === SURF.woods) return 14;
+    const cx = Math.floor(x / this.treeCell), cy = Math.floor(y / this.treeCell);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const b = this.treeBuckets.get(`${cx + dx},${cy + dy}`);
+      if (!b) continue;
+      for (const tr of b) if (Math.hypot(tr.x - x, tr.y - y) < tr.r) return tr.h;
+    }
+    return 0;
+  }
+
+  // ---------- holes ----------
+  hole(n) { return this.holes.find((h) => h.number === n) ?? this.holes[n - 1]; }
+}

@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { Course } from '../shared/course.js';
+import { Round, suggestClub, holedMessage } from '../shared/round.js';
+
+const data = JSON.parse(fs.readFileSync(new URL('../courses/gyrogolf-links-demo.json', import.meta.url)));
+const course = new Course(data);
+
+test('course surfaces: tees, greens, water and out of bounds are where they were mapped', () => {
+  for (const h of course.holes) {
+    assert.equal(course.surfaceAt(...h.tees[0]), 'tee', `hole ${h.number} tee`);
+    assert.equal(course.surfaceAt(...h.pin), 'green', `hole ${h.number} pin`);
+  }
+  assert.equal(course.surfaceAt(-175, 430), 'water');
+  assert.equal(course.surfaceAt(-555, -455), 'out');
+  const n = course.normalAt(0, 0);
+  assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-9);
+});
+
+const sim = (end, result = 'ok', path = null) => ({ end, result, path: path ?? [[...end, 0]], carry: 0, total: 0 });
+
+test('honour on the tee, then farthest from the hole plays', () => {
+  const r = new Round(course, [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  assert.equal(r.currentPlayerId(), 'a');
+  const pin = r.hole.pin;
+  r.applyShot('a', sim([pin[0], pin[1] - 150, 0]));
+  assert.equal(r.currentPlayerId(), 'b'); // b still on the tee
+  r.applyShot('b', sim([pin[0], pin[1] - 80, 0]));
+  assert.equal(r.currentPlayerId(), 'a'); // a is farther
+});
+
+test('water costs a stroke and drops on dry land; OB is stroke and distance', () => {
+  const r = new Round(course, [{ id: 'a', name: 'A' }]);
+  const tee = r.balls.a.pos;
+  const path = [[0, 300, 20, 0], [-100, 400, 15, 1], [-175, 430, 0, 2]];
+  const out = r.applyShot('a', sim([-175, 430, 0], 'water', path));
+  assert.equal(out.penalty, 1);
+  assert.equal(r.balls.a.strokes, 2);
+  assert.notEqual(course.surfaceAt(r.balls.a.pos[0], r.balls.a.pos[1]), 'water');
+  const before = [...r.balls.a.pos];
+  r.applyShot('a', sim([-555, -455, 0], 'out'));
+  assert.equal(r.balls.a.strokes, 4);
+  assert.deepEqual(r.balls.a.pos, before);
+  assert.notDeepEqual(before, tee);
+});
+
+test('holing out records the score and the round advances', () => {
+  const r = new Round(course, [{ id: 'a', name: 'A' }], { holes: [1, 2] });
+  r.applyShot('a', sim([0, 0, 0]));
+  r.applyShot('a', sim([0, 0, 0], 'holed'));
+  assert.ok(r.holeComplete());
+  assert.equal(r.scores.a[1], 2);
+  r.nextHole();
+  assert.equal(r.hole.number, 2);
+  r.applyShot('a', sim([0, 0, 0], 'holed'));
+  r.nextHole();
+  assert.ok(r.finished);
+  const t = r.totals()[0];
+  assert.equal(t.strokes, 3);
+  assert.equal(t.toPar, 3 - (course.hole(1).par + course.hole(2).par));
+  assert.equal(holedMessage(1, 3), 'HOLE IN ONE!');
+  assert.equal(holedMessage(3, 4), 'Birdie!');
+});
+
+test('the caddie picks the putter on the green and a long club off the tee', () => {
+  const env = { wind: { x: 0, y: 0 }, firmness: 0.6 };
+  const h = course.hole(1);
+  const pin = [...h.pin, course.heightAt(...h.pin)];
+  assert.equal(suggestClub(course, [pin[0] + 5, pin[1], pin[2]], pin, env, 'green').clubId, 'PT');
+  const tee = [...h.tees[0], course.heightAt(...h.tees[0])];
+  assert.equal(suggestClub(course, tee, h.pin, env, 'tee').clubId, 'DR');
+  const p150 = [pin[0], pin[1] - 150, course.heightAt(pin[0], pin[1] - 150)];
+  const mid = suggestClub(course, p150, pin, env, 'fairway').clubId;
+  assert.ok(['9I', '8I', '7I', '6I', '5I'].includes(mid), `150 m -> ${mid}`);
+});
