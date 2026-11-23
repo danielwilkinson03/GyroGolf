@@ -1,0 +1,156 @@
+# Installing GyroGolf on Google TV and Android phones
+
+Two sideloaded apps. During play there is no computer or server involved: the TV runs the
+whole game and the phones connect to it directly over your home Wi-Fi.
+
+| App | File | Package | Launch activity |
+|---|---|---|---|
+| TV (Google TV / Android TV) | `gyrogolf-tv.apk` | `app.gyrogolf.tv` | `app.gyrogolf.tv/.MainActivity` |
+| Phone controller (Android 8+) | `gyrogolf-phone.apk` | `app.gyrogolf.phone` | `app.gyrogolf.phone/.MainActivity` |
+
+## Download
+
+Every push to `claude/youthful-allen-nxqidz` builds both apps and replaces the files on the
+rolling **`latest`** release, so these URLs never change:
+
+- https://github.com/danielwilkinson03/GyroGolf/releases/download/latest/gyrogolf-tv.apk
+- https://github.com/danielwilkinson03/GyroGolf/releases/download/latest/gyrogolf-phone.apk
+- https://github.com/danielwilkinson03/GyroGolf/releases/download/latest/SHA256SUMS.txt
+
+The repo is private, so those links only work in a browser where you are signed in to GitHub.
+From a terminal, use the GitHub CLI (`gh auth login` once):
+
+```bash
+gh release download latest --repo danielwilkinson03/GyroGolf --pattern 'gyrogolf-*.apk' --pattern SHA256SUMS.txt --clobber
+```
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+## One-time device setup
+
+**Google TV**
+1. *Settings → System → About →* select *Android TV OS build* 7 times to unlock Developer options.
+2. *Settings → System → Developer options →* turn on **USB debugging**. On newer Google TV
+   devices, also turn on **Wireless debugging**.
+3. Find the TV's IP address: *Settings → Network & Internet →* your network.
+
+**Phone**
+1. *Settings → About phone →* tap *Build number* 7 times.
+2. *Settings → System → Developer options →* turn on **USB debugging** (plug in via USB) or
+   **Wireless debugging** (to pair over Wi-Fi).
+
+## Connect adb
+
+TV, on devices that use the classic network adb on port 5555 (e.g. Chromecast with Google TV):
+
+```bash
+adb connect <TV_IP>:5555
+```
+
+Accept the "Allow USB debugging?" prompt on the TV (tick *Always allow*).
+
+TV or phone with **Wireless debugging** (Android 11+): open *Wireless debugging → Pair device
+with pairing code*, then run these with the IP, ports and code it shows:
+
+```bash
+adb pair <IP>:<PAIRING_PORT> <PAIRING_CODE>
+```
+
+```bash
+adb connect <IP>:<CONNECT_PORT>
+```
+
+Phone over USB needs no connect step. Check what's attached (the first column is the serial used with `-s`):
+
+```bash
+adb devices -l
+```
+
+## Install
+
+```bash
+adb -s <TV_SERIAL> install -r gyrogolf-tv.apk
+```
+
+```bash
+adb -s <PHONE_SERIAL> install -r gyrogolf-phone.apk
+```
+
+If Play Protect warns about an unknown app, choose *Install anyway*.
+
+## Update
+
+Download the new APKs (see above) and run the same commands. `-r` replaces the app in place and
+keeps its data, including imported courses on the TV and calibration on the phone:
+
+```bash
+adb -s <TV_SERIAL> install -r gyrogolf-tv.apk
+```
+
+```bash
+adb -s <PHONE_SERIAL> install -r gyrogolf-phone.apk
+```
+
+Each CI build has a higher version code, so updates always install over the top. Reinstalling an
+older build needs `-r -d` (allow downgrade).
+
+## Launch
+
+```bash
+adb -s <TV_SERIAL> shell am start -n app.gyrogolf.tv/.MainActivity
+```
+
+```bash
+adb -s <PHONE_SERIAL> shell am start -n app.gyrogolf.phone/.MainActivity
+```
+
+GyroGolf also appears in the Google TV *Apps* row (with its banner) and in the phone's app
+drawer. On the phone, tap **Scan the TV's QR code**, pick the TV from the discovered list, or type
+the address shown on the TV (e.g. `192.168.1.20:8765`). Phone and TV must be on the same network.
+Guest networks and "AP/client isolation" block devices from reaching each other.
+
+## Check versions, logs and debugging
+
+```bash
+adb -s <TV_SERIAL> shell dumpsys package app.gyrogolf.tv | grep versionName
+```
+
+```bash
+adb -s <TV_SERIAL> logcat -s GyroGolfServer GyroGolfApi GyroGolfNsd chromium
+```
+
+```bash
+adb -s <PHONE_SERIAL> logcat -s GyroGolfPhone chromium
+```
+
+Both apps allow WebView debugging: with the device connected over adb, open `chrome://inspect`
+in desktop Chrome to see the game's console, network requests and frame rate.
+
+## Uninstall
+
+Uninstalling the TV app deletes imported courses.
+
+```bash
+adb -s <TV_SERIAL> uninstall app.gyrogolf.tv
+```
+
+```bash
+adb -s <PHONE_SERIAL> uninstall app.gyrogolf.phone
+```
+
+## Signing
+
+Both apps are signed with one RSA-3072 key in `android/keystore/gyrogolf.jks`, committed to this
+private repo with its passwords in `android/keystore/keystore.properties`. Every CI build signs
+the same way, so updates install over the top.
+
+Certificate SHA-256: `20:FC:39:0A:91:9C:1A:5C:3F:2F:0B:E7:42:96:8B:3A:3C:0E:A0:EF:7B:F9:1C:04:33:61:53:9A:1C:8E:E6:ED`
+
+Trade-off: anyone with read access to the repo can sign an APK that Android accepts as an update
+to these apps. That only matters if they can also get it onto your devices, which still requires
+adb access to them. If the repo ever becomes public or gains collaborators you don't fully trust,
+move the keystore into GitHub Actions secrets and rotate it. Rotating means one uninstall and
+reinstall, which loses the TV's imported courses. Keep a backup of the keystore: if it's lost,
+the same applies.

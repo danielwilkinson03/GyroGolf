@@ -17,7 +17,29 @@ real courses from around the world, played in the course's real, live weather.
 - **Up to 4 players**, each on their own phone. Stroke play with honours, farthest-from-the-hole
   order, penalties (water: drop + 1, out of bounds: stroke and distance) and a scorecard.
 
-## Quick start
+## Android apps (no computer needed)
+
+The main way to play: a **TV app** for Google TV / Android TV and a **phone app** for the club,
+built for free by GitHub Actions on every push. See **[INSTALL.md](INSTALL.md)** for downloads and
+`adb` commands.
+
+- **TV (`app.gyrogolf.tv`):** a small Kotlin shell that runs the same three.js display and `shared/`
+  game code in a WebView, which is the most reliable 3D path on Google TV (Chrome's WebView has
+  WebGL2 and updates through the Play Store). Natively it adds a LAN WebSocket server for up to 4
+  phones, network discovery (`_gyrogolf._tcp`), on-device course storage and an allow-listed fetch
+  proxy for OpenStreetMap, terrain tiles and Open-Meteo. Remote: D-pad to move, OK to select,
+  Back to pause or exit. "Play with remote" lets one person play without a phone.
+- **Phone (`app.gyrogolf.phone`):** a Kotlin shell around the controller UI. It reads the gyroscope
+  natively at about 200 Hz into the same `SwingDetector`, and handles the socket to the TV,
+  vibration, keep-awake, portrait lock, QR scanning (ZXing) and discovery.
+- **Build:** `npm run build:web` bundles the JS with esbuild into `build/web/{tv,phone}`. Gradle runs
+  it automatically, so you can just run `cd android && ./gradlew assembleRelease`.
+  `node scripts/e2e-android-web.cjs` drives both bundles end to end in headless Chromium with
+  stand-ins for the native bridges.
+
+The Node server below is still there for development and browser play.
+
+## Quick start (browser + Node server)
 
 ```bash
 npm install
