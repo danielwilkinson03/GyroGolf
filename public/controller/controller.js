@@ -120,6 +120,7 @@ function showWait(title, sub, canContinue = false) {
 
 // ---------------- join ----------------
 $('btn-join').onclick = async () => {
+  if (platform.needsAddress && !$('in-code').value.trim() && state.found?.size) $('in-code').value = [...state.found.values()][0].room ?? '';
   state.code = $('in-code').value.trim().toUpperCase();
   state.name = $('in-name').value.trim() || 'Player';
   localStorage.setItem('gg-name', state.name);
@@ -128,6 +129,12 @@ $('btn-join').onclick = async () => {
   state.playerId = sessionStorage.getItem('gg-code') === state.code ? sessionStorage.getItem('gg-pid') : null;
   state.autoJoin = true; // the connection's open handler sends the join
   if (platform.needsAddress) {
+    // No address typed? Use the TV we found on the network.
+    if (!$('in-host').value.trim() && state.found?.size) {
+      const tv = [...state.found.values()][0];
+      $('in-host').value = `${tv.host}:${tv.port}`;
+      if (!$('in-code').value.trim() && tv.room) { $('in-code').value = tv.room; state.code = tv.room; }
+    }
     const addr = parseAddress($('in-host').value);
     if (!addr) { state.autoJoin = false; $('join-err').textContent = 'Enter the TV address shown on screen, e.g. 192.168.1.20:8765 — or scan the QR code.'; return; }
     localStorage.setItem('gg-host', `${addr.host}:${addr.port}`);
@@ -163,8 +170,12 @@ if (platform.needsAddress) {
   platform.onQr((text) => { if (text) useJoinLink(text); });
   platform.onLink((text) => useJoinLink(text));
   const found = new Map();
+  state.found = found;
   platform.startDiscovery((tv) => {
     found.set(`${tv.host}:${tv.port}`, tv);
+    // First TV found and nothing typed yet: fill it in so "Join game" just works.
+    if (!$('in-host').value.trim()) $('in-host').value = `${tv.host}:${tv.port}`;
+    if (!$('in-code').value.trim() && tv.room) $('in-code').value = tv.room;
     $('found-tvs').innerHTML = [...found.values()].map((t) => `<button data-host="${esc(t.host)}:${t.port}" data-room="${esc(t.room ?? '')}">📺 ${esc(t.name)}<span>${esc(t.host)}:${t.port}${t.room ? ' · room ' + esc(t.room) : ''}</span></button>`).join('');
     for (const b of $('found-tvs').querySelectorAll('button')) {
       b.onclick = () => { $('in-host').value = b.dataset.host; if (b.dataset.room) $('in-code').value = b.dataset.room; vibrate(10); };
@@ -198,6 +209,12 @@ function renderLobby() {
     $('sel-stimp').value = m.settings.stimp == null ? '' : String(m.settings.stimp);
     $('sel-units').value = m.settings.units;
     $('sel-quality').value = m.settings.quality ?? 'auto';
+    // The TV caps graphics to what it can sustain; show that here.
+    const order = ['low', 'medium', 'high'];
+    for (const o of $('sel-quality').options) {
+      const over = order.indexOf(o.value) > order.indexOf(m.tierCap ?? 'high');
+      o.textContent = o.textContent.replace(/ \(TV max: \w+\)$/, '') + (over ? ` (TV max: ${m.tierCap})` : '');
+    }
   }
 }
 // Only real taps change settings; the TV is the source of truth and is never overwritten by
@@ -389,6 +406,7 @@ function startSwing(practice = false) {
 function stopSwing() { state.swinging = false; detector.reset(); }
 
 function onSample(s) {
+  if (rec.on) recordSample(s);
   if (state.calibrating) return calibrationSample(s);
   if (state.swinging !== 'motion') return;
   const ev = detector.feed(s);
@@ -491,7 +509,9 @@ function calibrationSample(s) {
   const ev = detector.feed(s);
   if (!ev) return;
   if (ev.type === 'address') { $('cal-state').textContent = `Swing ${cal.swings.length + 1} of 3`; vibrate(15); }
-  if (ev.type === 'whiff' || ev.type === 'timeout') { detector.arm(); }
+  if (ev.type === 'backswing') $('cal-state').textContent = `Swing ${cal.swings.length + 1} of 3 — swinging…`;
+  if (ev.type === 'whiff') { $('cal-state').textContent = `Didn't register — hold still, then swing ${cal.swings.length + 1} again`; vibrate([30, 60, 30]); detector.arm(); }
+  if (ev.type === 'timeout') { $('cal-state').textContent = `Hold still at address for swing ${cal.swings.length + 1}`; detector.arm(); }
   if (ev.type === 'swing') {
     cal.swings.push(ev.swing.peakOmega);
     vibrate(40);
@@ -508,6 +528,50 @@ function calibrationSample(s) {
 function renderCal() {
   $('cal-results').textContent = `${cal.swings.map((w) => `${w.toFixed(1)} rad/s`).join(' · ')}  —  current full swing = ${prefs.refOmega} rad/s`;
 }
+
+// ---------------- swing recording (debug) ----------------
+// Records raw gyro samples so testers can send real swings for the replay tests
+// (test/fixtures/swings/<kind>-<count>-<device>.json, rows [t_ms, rx, ry, rz]).
+const rec = { on: false, rows: [], t0: 0 };
+const REC_MAX = 200 * 180; // 3 minutes at 200 Hz
+function recordSample(s) {
+  if (rec.rows.length >= REC_MAX) { stopRecording(); return; }
+  rec.rows.push([Math.round((s.t - rec.t0) * 100) / 100, round4(s.rx), round4(s.ry), round4(s.rz)]);
+  if (rec.rows.length % 200 === 0) $('rec-status').textContent = `Recording… ${Math.round(rec.rows.length / 200)} s, ${rec.rows.length} samples`;
+}
+const round4 = (v) => Math.round(v * 1e4) / 1e4;
+async function startRecording() {
+  if (!state.sensor) await enableSensors();
+  rec.rows = []; rec.t0 = performance.now(); rec.on = true;
+  if (state.sensor?.startsWith('native')) rec.t0 = 0; // native timestamps are already ms since the gyro started
+  $('rec-status').textContent = 'Recording… swing now (stand still between swings)';
+  $('btn-rec').textContent = 'Stop recording';
+}
+function stopRecording() {
+  rec.on = false;
+  $('btn-rec').textContent = 'Start recording';
+  $('rec-status').textContent = `${rec.rows.length} samples recorded`;
+  $('rec-save').classList.toggle('hidden', !rec.rows.length);
+}
+$('btn-rec').onclick = () => (rec.on ? stopRecording() : startRecording());
+$('btn-rec-save').onclick = () => {
+  if (!rec.rows.length) return;
+  const t0 = rec.rows[0][0];
+  const rows = rec.rows.map(([t, a, b, c]) => [Math.round((t - t0) * 100) / 100, a, b, c]);
+  const kind = $('rec-kind').value, count = Math.max(0, Number($('rec-count').value) || 0);
+  const name = `${kind}-${kind === 'waggle' ? 0 : count}-${(platform.deviceName?.() ?? 'phone').toLowerCase().replace(/[^a-z0-9]+/g, '')}-${Date.now().toString(36)}.json`;
+  const json = JSON.stringify(rows);
+  if (platform.saveRecording) {
+    const where = platform.saveRecording(name, json);
+    $('rec-status').textContent = where ? `Saved ${name} — ${where}` : 'Save failed';
+  } else {
+    // Browser: download it.
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = name; a.click();
+    $('rec-status').textContent = `Downloaded ${name}`;
+  }
+};
 
 // ---------------- settings ----------------
 $('btn-settings').onclick = () => {

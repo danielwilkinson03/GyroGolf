@@ -103,7 +103,7 @@ export class Round {
       message = 'Out of bounds — 2-stroke penalty, dropped back in play';
     } else {
       b.pos = [...sim.end];
-      if (this.course.surfaceAt(b.pos[0], b.pos[1]) === 'woods') {
+      if (this.course.inTrees(b.pos[0], b.pos[1])) {
         const drop = this.course.findDrop(b.pos[0], b.pos[1], pin, 80);
         if (drop) {
           penalty = 1;

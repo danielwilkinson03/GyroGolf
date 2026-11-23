@@ -135,3 +135,16 @@ test('a round can be saved and resumed exactly where it was', () => {
   back.applyShot('b', sim([0, 0, 0], 'holed'));
   assert.equal(back.scores.b[1], 1);
 });
+
+test('a ball resting among a cluster of mapped trees (no woods polygon) is unplayable too', () => {
+  // A copy of the demo course with a small grove of individually mapped trees in open rough.
+  const grove = [[-300, 150], [-304, 154], [-297, 156], [-302, 147], [-306, 150]].map(([x, y]) => [x, y, 15]);
+  const c2 = new Course({ ...data, trees: [...data.trees, ...grove] });
+  assert.notEqual(c2.surfaceAt(-302, 151), 'woods');
+  assert.ok(c2.inTrees(-302, 151));
+  const r = new Round(c2, [{ id: 'a', name: 'A' }]);
+  const out = r.applyShot('a', sim([-302, 151, 0]));
+  assert.equal(out.penalty, 1);
+  assert.match(out.message, /Unplayable/);
+  assert.ok(!c2.inTrees(r.balls.a.pos[0], r.balls.a.pos[1]));
+});

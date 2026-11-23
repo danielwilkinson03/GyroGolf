@@ -97,7 +97,8 @@ function classify(tags) {
   if (g === 'driving_range') return null;
   if (g === 'cartpath' || g === 'path') return 'path';
   if (tags.natural === 'water' || tags.water || tags.waterway === 'riverbank') return 'water';
-  if (tags.natural === 'wood' || tags.landuse === 'forest') return 'woods';
+  // Golf courses often map tree areas as landcover=trees rather than natural=wood.
+  if (tags.natural === 'wood' || tags.landuse === 'forest' || tags.landcover === 'trees') return 'woods';
   if (tags.natural === 'scrub' || tags.natural === 'heath') return 'deep_rough';
   if (tags.natural === 'sand' || tags.natural === 'beach') return 'bunker';
   return null;
@@ -203,6 +204,8 @@ export async function importCourse(args, deps) {
     way["landuse"="forest"](${bbox});
     relation["landuse"="forest"](${bbox});
     node["natural"="tree"](${bbox});
+    way["natural"="tree_row"](${bbox});
+    nwr["landcover"="trees"](${bbox});
   );out geom;`;
   const fRes = await overpass(deps, fq);
 
@@ -226,6 +229,17 @@ export async function importCourse(args, deps) {
     if (tags.natural === 'tree' && el.type === 'node') {
       const h = parseFloat(tags.height) || 12;
       trees.push([...proj.toLocal(el.lat, el.lon).map((v) => Math.round(v * 10) / 10), h]);
+      continue;
+    }
+    if (tags.natural === 'tree_row' && el.type === 'way' && el.geometry) {
+      // A line of trees: one every ~7 m along it.
+      const pts = toXY(el.geometry);
+      const h = parseFloat(tags.height) || 13;
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+        const L = Math.hypot(bx - ax, by - ay);
+        for (let d = i === 1 ? 0 : 7; d < L; d += 7) trees.push([Math.round((ax + ((bx - ax) * d) / L) * 10) / 10, Math.round((ay + ((by - ay) * d) / L) * 10) / 10, h]);
+      }
       continue;
     }
     const type = classify(tags);

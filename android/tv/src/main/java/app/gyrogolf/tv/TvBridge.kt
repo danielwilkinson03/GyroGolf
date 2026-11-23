@@ -36,6 +36,28 @@ class TvBridge(
     @JavascriptInterface
     fun deleteCourse(id: String): String = api.deleteCourse(id)
 
+    /** Frame stats from the page -> logcat (adb logcat -s GyroGolfPerf). Adds the app's memory use. */
+    @JavascriptInterface
+    fun logPerf(json: String) {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return
+        val mi = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+        o.put("pssMb", mi.totalPss / 1024)
+        android.util.Log.i("GyroGolfPerf", o.toString())
+    }
+
+    /** Hardware facts for picking a graphics tier the TV can sustain. */
+    @JavascriptInterface
+    fun deviceInfo(): String {
+        val am = activity.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        return JSONObject()
+            .put("totalRamMb", mi.totalMem / (1024 * 1024))
+            .put("lowRamDevice", am.isLowRamDevice)
+            .put("model", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+            .put("sdk", android.os.Build.VERSION.SDK_INT)
+            .toString()
+    }
+
     @JavascriptInterface
     fun exit() = activity.runOnUiThread { activity.finish() }
 }

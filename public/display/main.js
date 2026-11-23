@@ -40,12 +40,42 @@ const state = {
   busy: false,
 };
 
-const scene = new CourseScene($('view'), { tv: platform.lowPower || params.has('lowpower'), quality: params.get('quality') || state.settings.quality });
+// ---- graphics tier: the TV decides the most it can sustain; settings are a preference within that.
+const TIERS = ['low', 'medium', 'high'];
+function deviceTierCap() {
+  const learned = store.get('gg-tier-cap');
+  if (TIERS.includes(learned)) return learned;
+  const ramMb = platform.deviceInfo?.().totalRamMb ?? (navigator.deviceMemory ? navigator.deviceMemory * 1024 : 8192);
+  if (!platform.lowPower) return 'high';
+  return ramMb < 3000 ? 'low' : ramMb < 5000 ? 'medium' : 'high';
+}
+state.tierCap = deviceTierCap();
+/** Preference ('auto' | tier) -> tier actually used on this device. */
+function effectiveTier(pref) {
+  const cap = TIERS.indexOf(state.tierCap);
+  if (pref === 'auto' || !TIERS.includes(pref)) return state.tierCap;
+  return TIERS[Math.min(cap, TIERS.indexOf(pref))];
+}
+const scene = new CourseScene($('view'), { tv: platform.lowPower || params.has('lowpower'), quality: params.get('quality') || effectiveTier(state.settings.quality) });
+// If a tier can't hold its frame rate even at the lowest resolution, lower the cap for next time.
+scene.onStruggle = () => {
+  const i = TIERS.indexOf(scene.effectiveQuality);
+  if (i <= 0 || params.get('quality')) return;
+  state.tierCap = TIERS[i - 1];
+  store.set('gg-tier-cap', state.tierCap);
+  banner(`<small>Graphics will use ${state.tierCap} from the next hole load for smoother play</small>`, 3500);
+};
 const minimap = new Minimap($('minimap'));
 const meter = new PowerMeter($('meter'));
 window.__ggPerf = scene.perf; // frame stats for debugging (read via chrome://inspect)
 window.__ggState = state;
 if (params.has('perf')) $('perf').classList.remove('hidden');
+// Perf stats to logcat (tag GyroGolfPerf) every 5 s during a round: adb logcat -s GyroGolfPerf
+setInterval(() => {
+  if (!state.round || !platform.logPerf) return;
+  const p = scene.perf;
+  platform.logPerf({ fps: p.fps, p50: p.p50, p95: p.p95, cpuMs: p.cpuMs, tier: p.quality, cap: state.tierCap, scale: p.scale, calls: p.drawCalls, tris: p.triangles, jsHeapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, hole: state.round.hole.number });
+}, 5000);
 {
   setInterval(() => { const p = scene.perf; $('perf').textContent = `${p.fps} fps · p50 ${p.p50} · p95 ${p.p95} ms · cpu ${p.cpuMs} ms · ${p.quality} · scale ${p.scale} · ${p.drawCalls} calls`; }, 1000);
 }
@@ -198,7 +228,7 @@ function sanitizeSettings(p = {}) {
 
 function applySettings(patch) {
   Object.assign(state.settings, patch);
-  if (patch.quality) { store.set('gg-quality', patch.quality); scene.applyQuality(patch.quality); }
+  if (patch.quality) { store.set('gg-quality', patch.quality); scene.applyQuality(effectiveTier(patch.quality)); }
   broadcastLobby();
 }
 
@@ -253,7 +283,9 @@ function renderCourseSummary() {
   const sv = state.phase === 'lobby' ? savedRound() : null;
   $('btn-resume-round').classList.toggle('hidden', !sv);
   if (sv) $('btn-resume-round').textContent = `Resume round · hole ${sv.round.holeNumbers[sv.round.holeIdx]}`;
-  $('btn-quality').textContent = `Graphics: ${s.quality === 'auto' ? `Auto (${scene.effectiveQuality})` : s.quality[0].toUpperCase() + s.quality.slice(1)}`;
+  const used = effectiveTier(s.quality);
+  const capped = s.quality !== 'auto' && used !== s.quality;
+  $('btn-quality').textContent = `Graphics: ${s.quality === 'auto' ? `Auto (${used})` : s.quality[0].toUpperCase() + s.quality.slice(1)}${capped ? ` → ${used} (TV max)` : ''}`;
 }
 
 function broadcastLobby() {
@@ -269,6 +301,7 @@ function broadcastLobby() {
     players: state.players.map((p, i) => ({ id: p.id, name: p.name, connected: p.connected, color: PLAYER_CSS[i % 4] })),
     inRound: !!state.round,
     canResume: state.phase === 'lobby' && !!savedRound(),
+    tierCap: state.tierCap,
   });
 }
 
@@ -311,6 +344,7 @@ async function prepareCourse(meta) {
 }
 
 function enterRound() {
+  state.practiceGhosts = new Set();
   scene.removeBalls();
   state.players.forEach((p, i) => scene.ball(p.id, PLAYER_COLORS[i % 4]));
   broadcastLobby(); // phones learn a round is on (host menu)
@@ -589,6 +623,7 @@ async function takeShot(pid, swing) {
   prompt(null);
   net.send({ t: 'phase', phase: 'flying', active: pid });
   const clubSpeed = clubSpeedFor(club, swing, LEVELS[state.settings.level]);
+  state.lastSwing = swing;
   meter.result(swing, club.putter);
   const launch = launchFromSwing(club, { clubSpeed, faceAngle: swing.faceAngle, path: swing.path, strike: swing.strike, shape: state.shape }, b.lie);
   const hole = r.hole;
@@ -619,21 +654,31 @@ async function takeShot(pid, swing) {
   else beginTurn();
 }
 
-/** Practice swing: simulate the shot in the current conditions and show its ghost flight — no stroke. */
+/**
+ * Practice swing. Full shots and chips: meter only (power vs the caddie's target), so the player
+ * can feel the swing length without a preview of the result. Putts: the first practice putt on each
+ * green also shows the ghost roll (to read the green once); after that, meter only.
+ */
 function practiceShot(pid, swing) {
   const r = state.round;
   const b = r.balls[pid];
   const club = CLUB_BY_ID[state.clubId];
-  const clubSpeed = clubSpeedFor(club, swing, LEVELS[state.settings.level]);
-  const launch = launchFromSwing(club, { clubSpeed, faceAngle: swing.faceAngle, path: swing.path, strike: swing.strike, shape: state.shape }, b.lie);
-  const sim = simulateShot(b.pos, launch, state.aim, state.course, shotEnv(), { hole: { x: r.hole.pin[0], y: r.hole.pin[1] }, seed: 7 });
-  scene.showGhost(sim.path);
   meter.result(swing, club.putter);
-  const txt = club.putter
-    ? `Practice putt · would finish ${fmtShort(Math.hypot(sim.end[0] - r.hole.pin[0], sim.end[1] - r.hole.pin[1]))} from the hole`
-    : `Practice · ${Math.round((swing.power ?? 0) * 100)}% · carry ${fmtDist(sim.carry)} · total ${fmtDist(sim.total)}`;
-  banner(`<small>${txt}</small>`, 3500);
-  net.send({ t: 'practice-result', to: pid, text: txt, carry: sim.carry, total: sim.total, units: state.settings.units });
+  const pct = Math.round((swing.power ?? 0) * 100);
+  const target = swing.target ? Math.round(swing.target * 100) : null;
+  let txt = `Practice swing · ${pct}%${target ? ` (target ${target}%)` : ''}`;
+  state.practiceGhosts = state.practiceGhosts ?? new Set();
+  const key = `${pid}:${r.hole.number}`;
+  if (club.putter && !state.practiceGhosts.has(key)) {
+    state.practiceGhosts.add(key);
+    const clubSpeed = clubSpeedFor(club, swing, LEVELS[state.settings.level]);
+    const launch = launchFromSwing(club, { clubSpeed, faceAngle: swing.faceAngle, path: swing.path, strike: swing.strike }, b.lie);
+    const sim = simulateShot(b.pos, launch, state.aim, state.course, shotEnv(), { hole: { x: r.hole.pin[0], y: r.hole.pin[1] }, seed: 7 });
+    scene.showGhost(sim.path);
+    txt = `Practice putt · would finish ${fmtShort(Math.hypot(sim.end[0] - r.hole.pin[0], sim.end[1] - r.hole.pin[1]))} from the hole (shown once per green)`;
+  }
+  banner(`<small>${txt}</small>`, 3000);
+  net.send({ t: 'practice-result', to: pid, text: txt, units: state.settings.units });
   setTimeout(() => meter.hide(), 3500);
 }
 
@@ -767,6 +812,9 @@ function showShotStats(clubSpeed, launch, sim) {
     ['Spin', `${Math.round(launch.spinRpm)} rpm`],
     ['Carry', sim ? fmtDist(sim.carry) : '…'],
     ['Total', sim ? fmtDist(sim.total) : '…'],
+    ['Face', fmtAngle(state.lastSwing?.faceAngle, 'open', 'closed')],
+    ['Path', fmtAngle(state.lastSwing?.path, 'in-out', 'out-in')],
+    ['Tempo', state.lastSwing?.tempo ? `${state.lastSwing.tempo.toFixed(1)}:1` : '–'],
   ];
   el.innerHTML = cells.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
   el.classList.remove('hidden');
@@ -797,6 +845,7 @@ function fmtDist(m) {
 function fmtShort(m) {
   return state.settings.units === 'yd' ? `${Math.round(m * 3.281)} ft` : `${m.toFixed(1)} m`;
 }
+function fmtAngle(v, pos, neg) { if (v == null || !Number.isFinite(v)) return '–'; return Math.abs(v) < 0.5 ? 'square' : `${Math.abs(v).toFixed(1)}° ${v > 0 ? pos : neg}`; }
 function fmtToPar(v) { return v === 0 ? 'E' : v > 0 ? `+${v}` : `${v}`; }
 function lieName(l) { return ({ tee: 'Tee', fairway: 'Fairway', rough: 'Rough', deep_rough: 'Deep rough', bunker: 'Bunker', green: 'Green', fringe: 'Fringe', woods: 'Trees', path: 'Path', out: 'Out' })[l] ?? l; }
 function firmLabel(f) { return f > 0.7 ? 'firm & fast' : f > 0.45 ? 'medium' : f > 0.25 ? 'soft' : 'soggy'; }

@@ -22,8 +22,8 @@ const toThree = (x, y, z) => new THREE.Vector3(x, z, -y);
  */
 export const QUALITY = {
   low: { pixelRatio: 1, lod: [2, 4, 8], lodDist: [240, 650], trees: 2500, nearTrees: 0, ppm: 1.5, maxTex: 2048, detail: false, normals: false, tufts: 0, shadows: false, scale: 1 },
-  medium: { pixelRatio: 1, lod: [1, 2, 4], lodDist: [280, 750], trees: 6000, nearTrees: 220, ppm: 2.5, maxTex: 3072, detail: true, normals: true, tufts: 350, shadows: false, scale: 1 },
-  high: { pixelRatio: 1.5, lod: [1, 1, 2], lodDist: [380, 950], trees: 12000, nearTrees: 600, ppm: 4, maxTex: 4096, detail: true, normals: true, tufts: 900, shadows: true, scale: 0.9 },
+  medium: { pixelRatio: 1, lod: [1, 2, 4], lodDist: [280, 750], trees: 6000, nearTrees: 0, ppm: 2.5, maxTex: 3072, detail: true, normals: true, tufts: 0, shadows: false, scale: 1 },
+  high: { pixelRatio: 1.5, lod: [1, 1, 2], lodDist: [380, 950], trees: 12000, nearTrees: 0, ppm: 4, maxTex: 4096, detail: true, normals: true, tufts: 0, shadows: true, scale: 0.9 },
 };
 const CHUNK = 64; // terrain cells per chunk side (192 m)
 
@@ -84,6 +84,7 @@ export class CourseScene {
     this.perf.quality = this.qualityName === 'auto' ? `auto (${this.effectiveQuality})` : this.effectiveQuality;
     this.renderScale = this.q.scale; // fresh start for adaptive resolution
     this.goodWindows = 0;
+    this.struggles = 0;
     this.perf.scale = this.renderScale;
     this.renderer.shadowMap.enabled = this.q.shadows;
     this.resize();
@@ -126,6 +127,9 @@ export class CourseScene {
           float s = max(dot(d, sunDir), 0.0);
           col += sunColor * (pow(s, 600.0) * 2.0 + pow(s, 24.0) * 0.22 + pow(s, 4.0) * 0.06);
           gl_FragColor = vec4(col, 1.0);
+          // Same tone mapping + colour conversion as the fogged ground, so the horizon matches exactly.
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }`,
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 16), m);
@@ -185,7 +189,6 @@ export class CourseScene {
     grp.add(this.buildTerrain(course, trees));
     grp.add(this.buildTrees(course, trees));
     grp.add(this.buildWater(course));
-    if (this.q.tufts) grp.add(this.buildTufts());
     this.flag = this.buildFlag();
     grp.add(this.flag);
     // Sun shadows (High): a shadow camera that follows the action.
@@ -217,8 +220,6 @@ export class CourseScene {
   focus(x, y) {
     if (!this.course) return;
     this.focusPt = [x, y];
-    this.updateNearTrees(x, y);
-    this.updateTufts(x, y);
     if (this.q.shadows) {
       const gz = this.course.heightAt(x, y);
       this.sun.target.position.set(x, gz, -y);
@@ -489,138 +490,42 @@ export class CourseScene {
   }
 
   /**
-   * Trees: every tree is a cheap crossed-card impostor; the ones near the ball (see focus()) swap
-   * to a fuller model — a real trunk and several layers of foliage — for close-up shots.
+   * Trees: camera-facing billboards (rotate about their trunk to face the viewer, so a card is never
+   * seen edge-on), drawn from high-resolution procedural sprites of three species. On High they
+   * cast real shadows (the depth pass turns them to face the sun).
    */
   buildTrees(course, spots) {
     const rng = mulberry32(5);
     const g = new THREE.Group();
-    const kinds = ['round', 'conifer', 'tall'];
-    const quad = (rot, y0 = 0, hgt = 1, w = 1) => {
-      const p = new THREE.PlaneGeometry(w, hgt);
-      p.translate(0, y0 + hgt / 2, 0);
-      p.rotateY(rot);
-      return p;
-    };
-    const farGeo = mergeGeometries([quad(0), quad(Math.PI / 2)]);
-    // Near model foliage: three vertical cards at 60° plus a horizontal one through the canopy.
-    const top = new THREE.PlaneGeometry(0.9, 0.9); top.rotateX(-Math.PI / 2); top.translate(0, 0.62, 0);
-    const nearGeo = mergeGeometries([quad(0, 0.22, 0.8), quad(Math.PI / 3, 0.22, 0.8), quad((2 * Math.PI) / 3, 0.22, 0.8), top]);
-    const trunkGeo = new THREE.CylinderGeometry(0.018, 0.03, 0.5, 6); trunkGeo.translate(0, 0.25, 0);
-    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a4231 });
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    this.treeData = [];
+    const kinds = ['oak', 'pine', 'tall'];
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.translate(0, 0.5, 0);
+    const res = this.effectiveQuality === 'low' ? 1 : 2;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     for (let ti = 0; ti < 3; ti++) {
       const list = spots.filter((sp) => sp[3] === ti);
       if (!list.length) continue;
-      const tex = treeTexture(kinds[ti]);
-      const farMat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide });
-      const far = new THREE.InstancedMesh(farGeo, farMat, list.length);
-      const mats = [], colors = [];
+      const tex = treeSprite(kinds[ti], res);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
+      billboard(mat);
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      mesh.frustumCulled = false; // instances are spread over the whole course
       list.forEach(([x, y, h], i) => {
         const gz = this.course.heightAt(x, y);
-        const width = h * (ti === 1 ? 0.55 : ti === 2 ? 0.5 : 0.8) * (0.85 + rng() * 0.3);
-        p.set(x, gz - 0.2, -y); sc.set(width, h, width);
-        q.setFromAxisAngle(up, rng() * Math.PI);
-        const mm = new THREE.Matrix4().compose(p, q, sc);
-        mats.push(mm);
-        far.setMatrixAt(i, mm);
-        const col = new THREE.Color().setHSL(0.25 + rng() * 0.06, 0.2 + rng() * 0.2, 0.62 + rng() * 0.2);
-        colors.push(col);
-        far.setColorAt(i, col);
+        const width = h * (ti === 1 ? 0.5 : ti === 2 ? 0.55 : 0.85) * (0.85 + rng() * 0.3);
+        p.set(x, gz - 0.25, -y); sc.set(width, h * (0.9 + rng() * 0.2), 1);
+        mesh.setMatrixAt(i, m.compose(p, q, sc));
+        mesh.setColorAt(i, new THREE.Color().setHSL(0.25 + rng() * 0.05, 0.1 + rng() * 0.15, 0.82 + rng() * 0.18));
       });
-      g.add(far);
-      const td = { list, far, mats, colors, hidden: [], nearCount: 0 };
-      if (this.q.nearTrees) {
-        const cap = Math.min(list.length, this.q.nearTrees);
-        const canopy = canopyTexture(kinds[ti]);
-        td.nearFol = new THREE.InstancedMesh(nearGeo, new THREE.MeshBasicMaterial({ map: canopy, alphaTest: 0.4, side: THREE.DoubleSide }), cap);
-        td.nearTrunk = new THREE.InstancedMesh(trunkGeo, trunkMat, cap);
-        for (const n of [td.nearFol, td.nearTrunk]) { n.count = 0; n.visible = false; g.add(n); }
-        if (this.q.shadows) {
-          td.nearFol.castShadow = td.nearTrunk.castShadow = true;
-          td.nearFol.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: canopy, alphaTest: 0.4 });
-        }
-      }
       if (this.q.shadows) {
-        far.castShadow = true;
-        far.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.45 });
+        mesh.castShadow = true;
+        const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5 });
+        billboard(depth);
+        mesh.customDepthMaterial = depth;
       }
-      this.treeData.push(td);
+      g.add(mesh);
     }
     return g;
-  }
-
-  updateNearTrees(x, y) {
-    if (!this.treeData || !this.q.nearTrees) return;
-    const R2 = 170 * 170;
-    const cand = [];
-    for (const td of this.treeData) {
-      td.list.forEach((sp, i) => { const d = (sp[0] - x) ** 2 + (sp[1] - y) ** 2; if (d < R2) cand.push([d, td, i]); });
-    }
-    cand.sort((a, b) => a[0] - b[0]);
-    for (const td of this.treeData) {
-      for (const i of td.hidden) td.far.setMatrixAt(i, td.mats[i]);
-      td.hidden = [];
-      td.nearCount = 0;
-    }
-    for (const [, td, i] of cand) {
-      if (!td.nearFol || td.nearCount >= td.nearFol.instanceMatrix.count) continue;
-      td.far.setMatrixAt(i, ZERO_MATRIX);
-      td.hidden.push(i);
-      const k = td.nearCount++;
-      td.nearFol.setMatrixAt(k, td.mats[i]);
-      td.nearTrunk.setMatrixAt(k, td.mats[i]);
-      td.nearFol.setColorAt(k, td.colors[i]);
-    }
-    for (const td of this.treeData) {
-      td.far.instanceMatrix.needsUpdate = true;
-      if (!td.nearFol) continue;
-      td.nearFol.count = td.nearTrunk.count = td.nearCount;
-      td.nearFol.visible = td.nearTrunk.visible = td.nearCount > 0; // never draw zero instances
-      td.nearFol.instanceMatrix.needsUpdate = td.nearTrunk.instanceMatrix.needsUpdate = true;
-      if (td.nearFol.instanceColor) td.nearFol.instanceColor.needsUpdate = true;
-      td.nearFol.computeBoundingSphere?.(); td.nearTrunk.computeBoundingSphere?.();
-    }
-    for (const td of this.treeData) td.far.computeBoundingSphere?.();
-  }
-
-  /** Grass clumps around the ball in the rough (Medium/High). */
-  buildTufts() {
-    const quad = (rot) => { const p = new THREE.PlaneGeometry(1, 1); p.translate(0, 0.5, 0); p.rotateY(rot); return p; };
-    const geo = mergeGeometries([quad(0), quad(Math.PI / 3), quad((2 * Math.PI) / 3)]);
-    this.tufts = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: tuftTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), this.q.tufts);
-    this.tufts.count = 0;
-    this.tufts.visible = false;
-    this.tufts.frustumCulled = false;
-    return this.tufts;
-  }
-
-  updateTufts(x, y) {
-    if (!this.tufts) return;
-    const rng = mulberry32(Math.floor(x * 7 + y * 13) >>> 0);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    const col = new THREE.Color();
-    let n = 0;
-    const max = this.tufts.instanceMatrix.count;
-    for (let tries = 0; tries < max * 4 && n < max; tries++) {
-      const a = rng() * Math.PI * 2, r = 1.2 + Math.sqrt(rng()) * 11;
-      const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
-      const code = this.course.surfaceCodeAt(px, py);
-      if (code !== SURF.rough && code !== SURF.deep_rough && code !== SURF.woods && code !== SURF.out) continue;
-      const hgt = (code === SURF.deep_rough ? 0.2 : 0.1) * (0.6 + rng() * 0.8);
-      p.set(px, this.course.heightAt(px, py) - 0.02, -py); sc.set(hgt * 1.6, hgt, hgt * 1.6);
-      q.setFromAxisAngle(up, rng() * Math.PI);
-      this.tufts.setMatrixAt(n, m.compose(p, q, sc));
-      // Unlit sprites: match the lit rough so clumps read as texture, not confetti.
-      col.setHSL(0.26 + rng() * 0.03, 0.32 + rng() * 0.12, 0.42 + rng() * 0.08);
-      this.tufts.setColorAt(n, col);
-      n++;
-    }
-    this.tufts.count = n;
-    this.tufts.visible = n > 0;
-    this.tufts.instanceMatrix.needsUpdate = true;
-    if (this.tufts.instanceColor) this.tufts.instanceColor.needsUpdate = true;
   }
 
   buildWater(course) {
@@ -642,6 +547,7 @@ export class CourseScene {
       const shape = new THREE.Shape(outer.map(([x, y]) => new THREE.Vector2(x, y)));
       for (const h of holes) shape.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
       const geo = new THREE.ShapeGeometry(shape);
+      if (!geo.index || geo.index.count === 0) continue; // degenerate polygon: nothing to draw
       geo.rotateX(-Math.PI / 2); // (x, y) -> (x, 0, -y)
       // World-scale UVs so ripples are the same size on every pond.
       const pos = geo.attributes.position, uv = geo.attributes.uv;
@@ -693,6 +599,7 @@ export class CourseScene {
       tg.setDrawRange(0, 0);
       const trail = new THREE.Line(tg, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 }));
       trail.frustumCulled = false;
+      trail.visible = false; // empty lines are never drawn (avoids zero-count GL draws)
       this.scene.add(mesh, marker, shadow, trail);
       this.balls.set(id, { mesh, marker, shadow, trail, pos: [0, 0, 0], trailN: 0 });
     }
@@ -718,6 +625,7 @@ export class CourseScene {
     const b = this.ball(id);
     b.trailN = 0;
     b.trail.geometry.setDrawRange(0, 0);
+    b.trail.visible = false;
   }
 
   pushTrail(b, x, y, z) {
@@ -727,6 +635,7 @@ export class CourseScene {
     b.trailN++;
     attr.needsUpdate = true;
     b.trail.geometry.setDrawRange(0, b.trailN);
+    b.trail.visible = b.trailN > 1;
   }
 
   /** Animate a simulated path. Resolves when the ball stops. */
@@ -778,8 +687,8 @@ export class CourseScene {
       this.ghost.frustumCulled = false;
       this.scene.add(this.ghost);
     }
-    this.ghost.visible = !!path;
-    if (!path) return;
+    this.ghost.visible = !!path && path.length > 1;
+    if (!this.ghost.visible) return;
     const attr = this.ghost.geometry.attributes.position;
     const n = Math.min(path.length, TRAIL_MAX);
     for (let i = 0; i < n; i++) attr.setXYZ(i, path[i][0], path[i][2] + 0.05, -path[i][1]);
@@ -802,9 +711,12 @@ export class CourseScene {
       }
     }
     if (!spots.length) return; // never draw an empty instanced mesh
-    const geo = new THREE.ConeGeometry(0.12, 0.6, 4);
-    geo.rotateX(Math.PI / 2); // point along +z
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, depthWrite: false }), spots.length);
+    // Flat chevrons lying on the green, pointing downhill: white = gentle, yellow/red = steep.
+    const shape = new THREE.Shape([new THREE.Vector2(-0.16, -0.12), new THREE.Vector2(0, 0.18), new THREE.Vector2(0.16, -0.12), new THREE.Vector2(0, -0.02)]);
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2); // lie flat, pointing along -z
+    geo.rotateY(Math.PI);      // point along +z (then yawed per arrow)
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }), spots.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     const col = new THREE.Color();
     spots.forEach(([x, y], i) => {
@@ -812,11 +724,11 @@ export class CourseScene {
       const slope = Math.hypot(n[0], n[1]) / n[2]; // rise over run
       const yaw = Math.atan2(n[0], -n[1]);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-      const k = Math.min(1, slope / 0.04);
-      sc.set(1, 1, 0.4 + k * 1.2);
-      p.copy(toThree(x, y, this.course.heightAt(x, y) + 0.06));
+      const k = Math.min(1, slope / 0.035);
+      sc.setScalar(0.7 + k * 0.8);
+      p.copy(toThree(x, y, this.course.heightAt(x, y) + 0.04));
       mesh.setMatrixAt(i, m.compose(p, q, sc));
-      col.setHSL(0.33 - 0.33 * k, 0.9, 0.55);
+      col.setHSL(0.15 - 0.15 * k, k * 0.95, 0.95 - 0.4 * k);
       mesh.setColorAt(i, col);
     });
     this.greenGrid = mesh;
@@ -944,7 +856,10 @@ export class CourseScene {
         // Adaptive resolution on every preset: step down quickly when frames run long, back up
         // slowly once they've been comfortably fast for a while (60 Hz -> 16.7 ms frames).
         const old = this.renderScale;
-        if (p95 > 26) { this.renderScale = Math.max(0.6, this.renderScale - 0.1); this.goodWindows = 0; }
+        if (p95 > 26) {
+          if (this.renderScale <= 0.6 && p95 > 30 && ++this.struggles >= 3) { this.struggles = 0; this.onStruggle?.(); }
+          this.renderScale = Math.max(0.6, this.renderScale - 0.1); this.goodWindows = 0;
+        }
         else if (p95 < 19.5) { if (++this.goodWindows >= 2) { this.renderScale = Math.min(1, this.renderScale + 0.05); this.goodWindows = 0; } }
         else this.goodWindows = 0;
         if (old !== this.renderScale) { this.perf.scale = Math.round(this.renderScale * 100) / 100; this.resize(); }
@@ -991,46 +906,71 @@ export class CourseScene {
 const TRAIL_MAX = 2048;
 const ZERO_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0);
 
-/** Pixel bounding box of a world ring. */
-function ringBox(ring, tx, ty) {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const [x, y] of ring) { const px = tx(x), py = ty(y); x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
-  return [x0, y0, x1, y1];
+/**
+ * Turn an instanced quad into a cylindrical billboard: it keeps its position and size from the
+ * instance matrix but always faces the current camera (for shadow maps, the sun).
+ */
+function billboard(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      vec3 bbCenter = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      float bbW = length(instanceMatrix[0].xyz), bbH = length(instanceMatrix[1].xyz);
+      vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+      vec3 bbRight = normalize(vec3(camRight.x, 0.0, camRight.z) + vec3(1e-5, 0.0, 0.0));
+      vec3 bbWorld = bbCenter + bbRight * position.x * bbW + vec3(0.0, position.y * bbH, 0.0);
+      vec4 mvPosition = viewMatrix * vec4(bbWorld, 1.0);
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
 }
 
-/** Canopy-only foliage sprite (no trunk) for near 3D trees. */
-function canopyTexture(kind) {
-  const W = 256, H = 256;
+/**
+ * Procedural tree sprite: thousands of small shaded leaves in lumps (lit from the sun's side, darker
+ * underneath and inside), branches showing through gaps, a trunk with bark shading.
+ * kind: 'oak' (broad), 'pine' (tall conifer), 'tall' (high-canopy pine like Augusta's).
+ */
+function treeSprite(kind, res = 2) {
+  const W = 128 * res, H = 256 * res, u = res;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
-  const rng = mulberry32(kind.length * 131);
-  const leaf = (x, y, r, shade) => {
-    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
-    g.addColorStop(0, `hsl(98, 48%, ${50 + shade}%)`);
-    g.addColorStop(0.6, `hsl(104, 52%, ${32 + shade}%)`);
-    g.addColorStop(1, `hsl(112, 58%, ${18 + shade}%)`);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill();
-  };
-  if (kind === 'conifer') {
-    for (let layer = 0; layer < 12; layer++) {
-      const y = 12 + layer * 19, w = 12 + layer * 9;
-      for (let k = 0; k < 4; k++) {
-        ctx.fillStyle = `hsl(${118 + rng() * 14}, 42%, ${16 + rng() * 14}%)`;
-        ctx.beginPath(); ctx.moveTo(W / 2 + (rng() - 0.5) * 8, y - 16); ctx.lineTo(W / 2 + w * (0.8 + rng() * 0.3), y + 26); ctx.lineTo(W / 2 - w * (0.8 + rng() * 0.3), y + 26); ctx.closePath(); ctx.fill();
-      }
-    }
+  const rng = mulberry32(kind.length * 977 + res);
+  const trunkTop = kind === 'tall' ? 0.32 : kind === 'oak' ? 0.62 : 0.85;
+  // Trunk with bark shading.
+  const tw = (kind === 'oak' ? 9 : 6) * u;
+  const tg = ctx.createLinearGradient(W / 2 - tw, 0, W / 2 + tw, 0);
+  tg.addColorStop(0, '#3b2a1e'); tg.addColorStop(0.4, '#6a4d36'); tg.addColorStop(1, '#2c1f16');
+  ctx.fillStyle = tg;
+  ctx.beginPath(); ctx.moveTo(W / 2 - tw, H); ctx.lineTo(W / 2 - tw * 0.55, H * trunkTop * 0.9); ctx.lineTo(W / 2 + tw * 0.55, H * trunkTop * 0.9); ctx.lineTo(W / 2 + tw, H); ctx.fill();
+  // Branches.
+  ctx.strokeStyle = '#4a3526';
+  for (let i = 0; i < 9; i++) {
+    const y0 = H * (trunkTop + (1 - trunkTop) * rng() * 0.3);
+    ctx.lineWidth = (1 + rng() * 2) * u;
+    ctx.beginPath(); ctx.moveTo(W / 2, y0); ctx.quadraticCurveTo(W / 2 + (rng() - 0.5) * W * 0.5, y0 - H * 0.1, W / 2 + (rng() - 0.5) * W * 0.8, y0 - H * (0.1 + rng() * 0.25)); ctx.stroke();
+  }
+  // Canopy lumps.
+  const lumps = [];
+  if (kind === 'pine') {
+    for (let k = 0; k < 9; k++) { const t = k / 8; lumps.push([W / 2 + (rng() - 0.5) * 6 * u, H * (0.06 + t * 0.74), W * (0.1 + t * 0.32), H * 0.07]); }
+  } else if (kind === 'tall') {
+    for (let k = 0; k < 7; k++) lumps.push([W / 2 + (rng() - 0.5) * W * 0.45, H * (0.06 + rng() * 0.24), W * (0.14 + rng() * 0.12), H * (0.05 + rng() * 0.04)]);
   } else {
-    const n = kind === 'round' ? 140 : 90;
+    for (let k = 0; k < 11; k++) lumps.push([W / 2 + (rng() - 0.5) * W * 0.6, H * (0.12 + rng() * 0.42), W * (0.16 + rng() * 0.14), H * (0.08 + rng() * 0.06)]);
+  }
+  const hue = kind === 'oak' ? 92 : 118;
+  const leafSize = (kind === 'oak' ? 2.6 : 2) * u;
+  for (const [cx, cy, rx, ry] of lumps) {
+    const n = Math.round((rx * ry) / (u * u) * 1.1);
     for (let i = 0; i < n; i++) {
-      const a = rng() * 6.3, d = Math.sqrt(rng()) * (kind === 'round' ? 100 : 80);
-      const cy = kind === 'round' ? 120 : 90;
-      leaf(W / 2 + Math.cos(a) * d, cy + Math.sin(a) * d * (kind === 'round' ? 0.9 : 0.6), 8 + rng() * 16, (rng() - 0.5) * 14);
+      const a = rng() * Math.PI * 2, r = Math.sqrt(rng());
+      const x = cx + Math.cos(a) * r * rx, y = cy + Math.sin(a) * r * ry;
+      // Sphere-ish normal within the lump: lit from upper left (the sun), dark underneath/inside.
+      const nx = (x - cx) / rx, ny = (y - cy) / ry;
+      const light = Math.max(0, -0.55 * nx - 0.75 * ny + 0.35 * Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)));
+      const l = 12 + light * 30 + (rng() - 0.5) * 8 - (r < 0.5 ? 4 : 0);
+      ctx.fillStyle = `hsl(${hue + (rng() - 0.5) * 18}, ${38 + rng() * 22}%, ${l}%)`;
+      ctx.beginPath(); ctx.ellipse(x, y, leafSize * (0.6 + rng() * 0.8), leafSize * (0.4 + rng() * 0.5), rng() * 3, 0, 6.3); ctx.fill();
     }
-    // Small branches showing through gaps.
-    ctx.strokeStyle = 'rgba(70,52,38,0.8)'; ctx.lineWidth = 2;
-    for (let i = 0; i < 10; i++) { ctx.beginPath(); ctx.moveTo(W / 2, H); ctx.lineTo(W / 2 + (rng() - 0.5) * 160, 60 + rng() * 120); ctx.stroke(); }
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1039,22 +979,11 @@ function canopyTexture(kind) {
   return tex;
 }
 
-/** A clump of grass blades with alpha. */
-function tuftTexture() {
-  const S = 128;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const ctx = cv.getContext('2d');
-  const rng = mulberry32(77);
-  for (let i = 0; i < 70; i++) {
-    const x = S / 2 + (rng() - 0.5) * S * 0.7, lean = (rng() - 0.5) * 40, hgt = S * (0.5 + rng() * 0.5);
-    ctx.strokeStyle = `hsl(${85 + rng() * 25}, ${40 + rng() * 20}%, ${25 + rng() * 25}%)`;
-    ctx.lineWidth = 1.5 + rng() * 2;
-    ctx.beginPath(); ctx.moveTo(x, S); ctx.quadraticCurveTo(x + lean * 0.3, S - hgt * 0.6, x + lean, S - hgt); ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+/** Pixel bounding box of a world ring. */
+function ringBox(ring, tx, ty) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of ring) { const px = tx(x), py = ty(y); x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+  return [x0, y0, x1, y1];
 }
 
 /** Tileable ripple normal map for water. */
@@ -1156,49 +1085,6 @@ function addGrassDetail(material, renderer, normals = false) {
           normal = normalize(normal + ((d1 - hx) * tx + (d1 - hz) * tz) * 2.5 * near);
         }` : '#include <normal_fragment_maps>');
   };
-}
-
-/** Painted tree sprite with alpha: 'round' deciduous, 'conifer', or 'tall' (pine-like). */
-function treeTexture(kind) {
-  const W = 128, H = 256;
-  const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d');
-  const rng = mulberry32(kind.length * 97);
-  // trunk
-  ctx.fillStyle = '#5b4330';
-  const trunkTop = kind === 'tall' ? 70 : kind === 'round' ? 150 : 200;
-  ctx.fillRect(W / 2 - (kind === 'round' ? 6 : 4), trunkTop, kind === 'round' ? 12 : 8, H - trunkTop);
-  const leaf = (x, y, r, shade) => {
-    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
-    g.addColorStop(0, `hsl(100, 45%, ${46 + shade}%)`);
-    g.addColorStop(0.7, `hsl(105, 50%, ${30 + shade}%)`);
-    g.addColorStop(1, `hsl(110, 55%, ${20 + shade}%)`);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill();
-  };
-  if (kind === 'round') {
-    for (let i = 0; i < 46; i++) {
-      const a = rng() * 6.3, d = Math.sqrt(rng()) * 44;
-      leaf(W / 2 + Math.cos(a) * d, 92 + Math.sin(a) * d * 1.15, 14 + rng() * 14, (rng() - 0.5) * 10);
-    }
-  } else if (kind === 'conifer') {
-    for (let layer = 0; layer < 9; layer++) {
-      const y = 18 + layer * 22, w = 10 + layer * 6.5;
-      ctx.fillStyle = `hsl(${120 + rng() * 10}, 40%, ${18 + rng() * 10}%)`;
-      ctx.beginPath(); ctx.moveTo(W / 2, y - 14); ctx.lineTo(W / 2 + w, y + 22); ctx.lineTo(W / 2 - w, y + 22); ctx.closePath(); ctx.fill();
-    }
-  } else {
-    for (let i = 0; i < 26; i++) {
-      const a = rng() * 6.3, d = Math.sqrt(rng()) * 34;
-      leaf(W / 2 + Math.cos(a) * d * 1.2, 40 + Math.sin(a) * d * 0.7, 10 + rng() * 10, (rng() - 0.5) * 12 - 6);
-    }
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  return tex;
 }
 
 /** Soft cumulus clouds painted on an equirectangular strip (alpha), for the upper sky dome. */

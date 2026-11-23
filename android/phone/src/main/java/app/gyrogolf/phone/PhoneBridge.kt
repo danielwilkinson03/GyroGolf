@@ -170,6 +170,33 @@ class PhoneBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun appVersion(): String = BuildConfig.VERSION_NAME
 
+    @JavascriptInterface
+    fun deviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    /**
+     * Save a swing recording (JSON) to the app's external files dir — pull with
+     * adb pull /sdcard/Android/data/app.gyrogolf.phone/files/recordings/ — and open the share sheet.
+     */
+    @JavascriptInterface
+    fun saveRecording(name: String, json: String): String {
+        if (!Regex("^[A-Za-z0-9._-]{1,120}$").matches(name)) return ""
+        val dir = java.io.File(activity.getExternalFilesDir(null), "recordings").apply { mkdirs() }
+        val f = java.io.File(dir, name)
+        f.writeText(json)
+        activity.runOnUiThread {
+            try {
+                val uri = androidx.core.content.FileProvider.getUriForFile(activity, "${activity.packageName}.files", f)
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("application/json")
+                    .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "GyroGolf swing recording $name")
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                activity.startActivity(android.content.Intent.createChooser(send, "Share swing recording"))
+            } catch (e: Exception) { Log.w(TAG, "share failed", e) }
+        }
+        return "Android/data/${activity.packageName}/files/recordings/$name"
+    }
+
     // ---------------- LAN discovery of TVs ----------------
     private val nsd = activity.getSystemService(Context.NSD_SERVICE) as NsdManager
     private var discovery: NsdManager.DiscoveryListener? = null

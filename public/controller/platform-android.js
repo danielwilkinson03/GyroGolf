@@ -81,6 +81,9 @@ export const platform = {
   initialLink() { return N.initialLink() || null; },
   onLink(fn) { hooks.onLink = fn; },
   version: () => N.appVersion(),
+  deviceName: () => N.deviceName?.() ?? 'android',
+  /** Save a recording to the app's files (adb-pullable) and open the share sheet. Returns where. */
+  saveRecording: (name, json) => N.saveRecording?.(name, json) || null,
 };
 
 /** Parse gyrogolf://join?h=IP&p=PORT&r=ROOM */

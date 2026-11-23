@@ -25,6 +25,9 @@ const features = [
   { type: 'way', id: 14, tags: { golf: 'bunker' }, geometry: box(25, 315, 8, 8) },
   { type: 'node', id: 15, tags: { golf: 'pin' }, ...pt(3, 322) },
   { type: 'node', id: 16, tags: { natural: 'tree', height: '15' }, ...pt(-60, 100) },
+  // Trees mapped the way many golf courses do it.
+  { type: 'way', id: 18, tags: { landcover: 'trees' }, geometry: box(90, 100, 40, 60) },
+  { type: 'way', id: 19, tags: { natural: 'tree_row' }, geometry: [pt(-100, 260), pt(-100, 330)] },
   // Pond as a multipolygon relation whose outer ring is split across two ways.
   { type: 'relation', id: 17, tags: { natural: 'water', type: 'multipolygon' }, members: [
     { type: 'way', role: 'outer', geometry: [pt(-80, 200), pt(-40, 200), pt(-40, 240)] },
@@ -82,6 +85,9 @@ test('imports a mapped course: holes, tees, pin, surfaces, water relation and el
   assert.equal(c.surfaceAt(...off(-130, 100)), 'rough');
   assert.equal(c.surfaceAt(...off(-200, 100)), 'out');
   assert.ok(c.treeHeightAt(...off(-60, 100)) >= 15);
+  assert.equal(c.surfaceAt(...off(90, 100)), 'woods', 'landcover=trees becomes woods');
+  assert.ok(c.inTrees(...off(90, 100)));
+  assert.ok(c.treesNear(...off(-100, 295), 10) >= 2, 'tree_row becomes a line of trees');
   // Elevation rises to the east.
   assert.ok(c.heightAt(...off(100, 150)) > c.heightAt(...off(-100, 150)) + 0.5);
 });

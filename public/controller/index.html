@@ -133,6 +133,19 @@
     <label class="check"><input type="checkbox" id="opt-flip-path" /> Invert swing path</label>
     <label>Full-swing speed (rad/s)<input type="number" id="opt-ref" min="8" max="45" step="0.5" /></label>
     <p class="muted small" id="sensor-info"></p>
+    <div class="card rec">
+      <b>Record swings (for testing)</b>
+      <p class="muted small">Records raw gyro data. Hold still between swings. Saved files can be sent to the developers to tune swing detection.</p>
+      <button id="btn-rec">Start recording</button>
+      <p class="muted small" id="rec-status"></p>
+      <div id="rec-save" class="hidden rec-save">
+        <div class="row">
+          <label>Kind<select id="rec-kind"><option value="full">Full swings</option><option value="half">Half swings</option><option value="chip">Chips</option><option value="putt">Putts</option><option value="waggle">Waggles only</option></select></label>
+          <label>How many<input type="number" id="rec-count" min="0" max="20" value="3" /></label>
+        </div>
+        <button id="btn-rec-save" class="big">Save &amp; share</button>
+      </div>
+    </div>
     <button id="btn-settings-done" class="big">Done</button>
   </section>
 

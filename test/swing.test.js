@@ -1,139 +1,214 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SwingDetector, clubSpeedFor } from '../shared/swing.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { SwingDetector, clubSpeedFor, qmul, qaxis, qnorm } from '../shared/swing.js';
 import { CLUB_BY_ID } from '../shared/clubs.js';
+import { mulberry32 } from '../shared/physics.js';
+
+const DEG = Math.PI / 180;
 
 /**
- * Synthetic swing with consistent geometry: a backswing of `backAngle` rad, then a downswing that
- * accelerates (speed ∝ t²) so the club returns to the address angle exactly at `impact` rad/s, then a
- * follow-through. Rotation is about device x (+ = backswing). Options add real-world mess.
+ * Synthetic swing as a real 3D rotation, sampled like the phone's gyro (body-frame rad/s).
+ * The shaft (phone y) swings through a plane by angle φ(t) while the phone rolls about the shaft
+ * by ρ(t): open on the way back, back to `faceDeg` at impact, rolled over in the follow-through —
+ * which is what moves real data from rz in the backswing to rx through impact.
  */
-export function synthSwing({ impact = 26, backAngle = 2.3, backMs = 900, roll = 0, sideways = 0, hz = 200, dip = 0, wobble = 0, followMs = 350 } = {}) {
-  const out = [];
-  let t = 0;
-  const dt = 1000 / hz;
-  const push = (rx, ry, rz) => { out.push({ t, rx, ry, rz }); t += dt; };
-  for (let i = 0; i < Math.round(600 / dt); i++) push(0, 0, 0); // still at address
-  // Backswing: half-sine speed profile with the requested total angle.
-  const A = (backAngle * Math.PI) / (2 * backMs / 1000);
-  for (let k = 0; k < backMs / dt; k++) {
-    let w = A * Math.sin((Math.PI * k * dt) / backMs);
-    if (wobble && k > (backMs / dt) * 0.5 && k < (backMs / dt) * 0.55) w = -wobble; // brief reversal (wrist hinge)
-    push(w, 0, 0);
+export function synth3D({
+  impact = 23.6, backAngle = 2.6, backMs = 900, rollBack = 1.4, faceDeg = 0, rollFollow = -1.5,
+  pathDeg = 0, followMs = 350, dip = 0, hz = 200, noise = 0.03, bias = [0.012, -0.006, 0.009],
+  preWaggle = false, seed = 1, gripDeg = 0,
+} = {}) {
+  const rng = mulberry32(seed);
+  const dt = 1 / hz;
+  // Backswing moves the head away from the target (-z), so the plane normal is -x. A path other than
+  // square means the downswing comes down a plane turned from the backswing's (e.g. over the top).
+  const planeN = (yawDeg) => [-Math.cos(yawDeg * DEG), 0, Math.sin(yawDeg * DEG)];
+  const rollImpact = faceDeg * DEG;
+  const frames = []; // [phi, rho, planeYawDeg]
+  const hold = (ms, phi = 0, rho = 0, yw = 0) => { for (let i = 0; i < ms / 1000 / dt; i++) frames.push([phi, rho, yw]); };
+  hold(700);
+  if (preWaggle) {
+    // A fidget in the opposite direction to the takeaway (the "wrong sign" lock in build 4).
+    for (let t = 0; t < 1.0; t += dt) frames.push([-0.13 * Math.sin((2 * Math.PI * t) / 0.5), 0, 0]);
+    hold(250);
   }
-  // Downswing: w = impact·(τ/T)², angle = impact·T/3 = backAngle.
+  // Backswing: half-sine speed profile.
+  const Tb = backMs / 1000;
+  for (let t = 0; t < Tb; t += dt) {
+    const phi = (backAngle / 2) * (1 - Math.cos((Math.PI * t) / Tb));
+    frames.push([phi, rollBack * (phi / backAngle), 0]);
+  }
+  // Downswing: speed ∝ τ² so the club comes back through the ball at `impact` rad/s.
   const T = (3 * backAngle) / impact;
-  const n = Math.round((T * 1000) / dt);
-  for (let k = 1; k <= n; k++) {
-    let w = impact * (k / n) ** 2;
-    if (dip && k > n * 0.45 && k < n * 0.6) w *= 1 - dip; // speed dip mid-downswing
-    push(-w * Math.cos(sideways), ((roll * Math.PI) / 180) / T, -w * Math.sin(sideways));
+  let phi = backAngle;
+  for (let t = dt; t <= T + 1e-9; t += dt) {
+    let w = impact * (t / T) ** 2;
+    if (dip && t > T * 0.45 && t < T * 0.6) w *= 1 - dip;
+    phi -= w * dt;
+    // The plane turns to the downswing plane early in the downswing (slowly, where the club is high).
+    const yw = pathDeg * Math.min(1, t / (T * 0.4));
+    // Roll flows smoothly through impact (square at the ball, still rolling over after it).
+    frames.push([phi, rollImpact + ((rollBack - rollImpact) * phi) / backAngle, yw]);
   }
-  // Follow-through: decelerate to a stop.
-  const m = Math.round(followMs / dt);
-  for (let k = 1; k <= m; k++) { const w = impact * (1 - k / m); push(-w * Math.cos(sideways), 0, -w * Math.sin(sideways)); }
-  for (let i = 0; i < 20; i++) push(0, 0, 0);
+  // Follow-through: decelerate; the phone rolls over.
+  const Tf = followMs / 1000;
+  let followAngle = 0;
+  for (let t = dt; t <= Tf; t += dt) {
+    const w = impact * (1 - t / Tf);
+    phi -= w * dt;
+    followAngle += w * dt;
+    // Keep rolling at the same rate per radian of swing, easing out by `rollFollow`.
+    const rho = rollImpact + ((rollBack - rollImpact) * phi) / backAngle;
+    frames.push([phi, Math.max(rollImpact + rollFollow, rho), pathDeg]);
+  }
+  hold(150, phi, frames.at(-1)[1], pathDeg);
+  // Orientation -> body-frame angular velocity.
+  // gripDeg: how the phone is turned about the shaft in the hands (0 = screen to target).
+  const qGrip = qaxis([0, 1, 0], gripDeg * DEG);
+  const qOf = ([p, r, yw]) => qnorm(qmul(qmul(qaxis(planeN(yw), p), qaxis([0, 1, 0], r)), qGrip));
+  const out = [];
+  for (let i = 0; i < frames.length - 1; i++) {
+    const a = qOf(frames[i]), b = qOf(frames[i + 1]);
+    const d = qmul([a[0], -a[1], -a[2], -a[3]], b);
+    const sgn = d[0] < 0 ? -1 : 1;
+    const k = (2 * sgn) / dt;
+    out.push({ t: i * dt * 1000, rx: d[1] * k + bias[0] + (rng() - 0.5) * noise, ry: d[2] * k + bias[1] + (rng() - 0.5) * noise, rz: d[3] * k + bias[2] + (rng() - 0.5) * noise });
+  }
   return out;
 }
 
-function run(det, samples) {
+/** Feed samples, re-arming after every swing/whiff/timeout like calibration does. */
+function replay(det, samples) {
   det.arm();
   const events = [];
-  for (const s of samples) { const e = det.feed(s); if (e) events.push({ ...e, t: s.t }); }
+  for (const s of samples) {
+    const e = det.feed(s);
+    if (!e) continue;
+    events.push({ ...e, t: s.t });
+    if (e.type === 'swing' || e.type === 'whiff' || e.type === 'timeout') det.arm();
+  }
   return events;
 }
+const swings = (ev) => ev.filter((e) => e.type === 'swing').map((e) => e.swing);
 
-test('detects a full swing; impact speed vs calibration gives power', () => {
+test('full swing with the forearm rolling the phone over registers (build 4 blocker)', () => {
+  const det = new SwingDetector({ refOmega: 18.9 });
+  const ev = replay(det, synth3D({ impact: 23.6 }));
+  const sw = swings(ev);
+  assert.equal(sw.length, 1, ev.map((e) => e.type).join(','));
+  assert.ok(Math.abs(sw[0].peakOmega - 23.6) < 1.5, `impact speed ${sw[0].peakOmega}`);
+  assert.ok(Math.abs(sw[0].faceAngle) < 2, `face ${sw[0].faceAngle}`);
+  assert.ok(Math.abs(sw[0].path) < 2, `path ${sw[0].path}`);
+  assert.ok(Math.abs(sw[0].backAngle - 2.6) < 0.15, `backswing ${sw[0].backAngle}`);
+});
+
+test('fires at impact time, in the follow-through, never mid-swing', () => {
+  const det = new SwingDetector({ refOmega: 18.9 });
+  const samples = synth3D({ impact: 20, dip: 0.5 });
+  const ev = replay(det, samples);
+  const shot = ev.find((e) => e.type === 'swing');
+  assert.ok(shot, ev.map((e) => e.type).join(','));
+  // Impact in the synthetic data is the end of the downswing ramp.
+  const impactT = (0.7 + 0.9 + (3 * 2.6) / 20) * 1000;
+  assert.ok(shot.t >= impactT - 10 && shot.t <= impactT + 450, `fired at ${shot.t.toFixed(0)} ms, impact ${impactT.toFixed(0)} ms`);
+});
+
+test('face and path come from the 3D pose, not clamped garbage', () => {
+  const det = new SwingDetector({ refOmega: 18.9 });
+  const open = swings(replay(det, synth3D({ faceDeg: 6 })))[0];
+  assert.ok(open.faceAngle > 4.5 && open.faceAngle < 7.5, `face ${open.faceAngle}`);
+  const closed = swings(replay(det, synth3D({ faceDeg: -5 })))[0];
+  assert.ok(closed.faceAngle < -3.5 && closed.faceAngle > -6.5, `face ${closed.faceAngle}`);
+  const inOut = swings(replay(det, synth3D({ pathDeg: 5 })))[0];
+  assert.ok(inOut.path > 3.5 && inOut.path < 6.5, `path ${inOut.path}`);
+  const outIn = swings(replay(det, synth3D({ pathDeg: -4 })))[0];
+  assert.ok(outIn.path < -2.5 && outIn.path > -5.5, `path ${outIn.path}`);
+  const lefty = new SwingDetector({ refOmega: 18.9, leftHanded: true });
+  assert.ok(swings(replay(lefty, synth3D({ faceDeg: 6 })))[0].faceAngle < -4.5);
+});
+
+test('works however the phone is turned in the hands (screen to target, to the body, anything)', () => {
+  for (const gripDeg of [0, 90, -90, 180, 37]) {
+    const sw = swings(replay(new SwingDetector({ refOmega: 18.9 }), synth3D({ gripDeg, impact: 22, faceDeg: 4, pathDeg: -3 })));
+    assert.equal(sw.length, 1, `grip ${gripDeg}`);
+    assert.ok(Math.abs(sw[0].peakOmega - 22) < 1.5, `grip ${gripDeg}: speed ${sw[0].peakOmega}`);
+    assert.ok(Math.abs(sw[0].faceAngle - 4) < 1.5, `grip ${gripDeg}: face ${sw[0].faceAngle}`);
+    assert.ok(Math.abs(sw[0].path + 3) < 1.5, `grip ${gripDeg}: path ${sw[0].path}`);
+  }
+});
+
+test('a fidget the other way before the takeaway does not lock the wrong direction', () => {
+  const det = new SwingDetector({ refOmega: 18.9 });
+  const sw = swings(replay(det, synth3D({ preWaggle: true, impact: 21 })));
+  assert.equal(sw.length, 1);
+  assert.ok(Math.abs(sw[0].peakOmega - 21) < 1.5, `impact ${sw[0].peakOmega}`);
+});
+
+test('half swings, chips and putts all register with sensible power', () => {
+  const cal = 18.9;
+  const half = swings(replay(new SwingDetector({ refOmega: cal }), synth3D({ impact: 11, backAngle: 1.5, backMs: 750, rollBack: 0.9 })));
+  assert.equal(half.length, 1);
+  assert.ok(Math.abs(half[0].power - 11 / cal) < 0.06, `half ${half[0].power}`);
+  const chip = swings(replay(new SwingDetector({ refOmega: cal }), synth3D({ impact: 3.6, backAngle: 0.6, backMs: 650, rollBack: 0.3, rollFollow: -0.3, followMs: 300 })));
+  assert.equal(chip.length, 1, 'chip registers');
+  assert.ok(Math.abs(chip[0].power - 0.19) < 0.04, `chip ${chip[0].power}`);
+  assert.ok(clubSpeedFor(CLUB_BY_ID.SW, chip[0]) < CLUB_BY_ID.SW.clubSpeed * 0.25);
+  const putt = swings(replay(new SwingDetector({ putter: true }), synth3D({ impact: 1.6, backAngle: 0.14, backMs: 500, rollBack: 0, rollFollow: 0, followMs: 250, noise: 0.01, bias: [0.004, 0, 0.003] })));
+  assert.equal(putt.length, 1, 'putt registers');
+  const v = clubSpeedFor(CLUB_BY_ID.PT, putt[0]);
+  assert.ok(v > 1.2 && v < 1.7, `putter head ${v}`);
+});
+
+test('three swings in a row (calibration flow) all register', () => {
   const det = new SwingDetector({ refOmega: 26 });
-  const ev = run(det, synthSwing({ impact: 26 }));
-  assert.deepEqual(ev.map((e) => e.type), ['address', 'backswing', 'top', 'swing']);
-  const sw = ev.at(-1).swing;
-  assert.ok(Math.abs(sw.power - 1) < 0.05, `power ${sw.power}`);
-  assert.ok(Math.abs(sw.faceAngle) < 1, `face ${sw.faceAngle}`);
-  assert.ok(sw.tempo > 2.5 && sw.tempo < 4, `tempo ${sw.tempo}`);
-  assert.ok(Math.abs(sw.backAngle - 2.3) < 0.1, `backswing ${sw.backAngle}`);
+  const s = [];
+  for (const [i, imp] of [22, 23.6, 21].entries()) {
+    const off = s.length ? s.at(-1).t + 5 : 0;
+    for (const x of synth3D({ impact: imp, seed: i + 3 })) s.push({ ...x, t: x.t + off });
+  }
+  assert.equal(swings(replay(det, s)).length, 3);
 });
 
-test('the swing is not finished until the follow-through (not at a speed dip)', () => {
-  const det = new SwingDetector({ refOmega: 26 });
-  const samples = synthSwing({ impact: 22, dip: 0.6 });
-  const ev = run(det, samples);
-  assert.equal(ev.at(-1).type, 'swing');
-  // Impact is when the club passes the address angle — near the end of the downswing ramp.
-  const sw = ev.at(-1).swing;
-  assert.ok(Math.abs(sw.power * 26 - 22) < 2, `impact speed ${sw.power * 26}`);
-  // And the event fires once the downswing is over (in the follow-through), not mid-downswing.
-  const rampEnd = 600 + 900 + ((3 * 2.3) / 22) * 1000;
-  assert.ok(ev.at(-1).t >= rampEnd, `reported at ${ev.at(-1).t} ms, downswing ends ${rampEnd.toFixed(0)} ms`);
-});
-
-test('a brief reversal during the backswing does not start the downswing', () => {
-  const det = new SwingDetector({ refOmega: 26 });
-  const ev = run(det, synthSwing({ impact: 24, wobble: 1.5 }));
-  assert.deepEqual(ev.map((e) => e.type), ['address', 'backswing', 'top', 'swing']);
-  assert.ok(Math.abs(ev.at(-1).swing.power * 26 - 24) < 2);
-});
-
-test('a slow 20% chip registers as a chip (not as a backswing or a whiff)', () => {
-  const det = new SwingDetector({ refOmega: 19 });
-  const ev = run(det, synthSwing({ impact: 3.8, backAngle: 0.7, backMs: 700 }));
-  assert.equal(ev.at(-1).type, 'swing', ev.map((e) => e.type).join(','));
-  const sw = ev.at(-1).swing;
-  assert.ok(Math.abs(sw.power - 0.2) < 0.03, `power ${sw.power}`);
-  const full = clubSpeedFor(CLUB_BY_ID.SW, { power: 1 });
-  assert.ok(clubSpeedFor(CLUB_BY_ID.SW, sw) < full * 0.25);
-});
-
-test('a softer swing gives proportionally less club speed', () => {
-  const det = new SwingDetector({ refOmega: 26 });
-  const sw = run(det, synthSwing({ impact: 13, backAngle: 1.6 })).at(-1).swing;
-  const full = clubSpeedFor(CLUB_BY_ID['7I'], { power: 1 });
-  const half = clubSpeedFor(CLUB_BY_ID['7I'], sw);
-  assert.ok(Math.abs(half / full - 0.5) < 0.06, `${half} / ${full}`);
-});
-
-test('rolling the phone during the downswing opens the face', () => {
-  const det = new SwingDetector({ refOmega: 26 });
-  const open = run(det, synthSwing({ roll: 6 })).at(-1).swing;
-  assert.ok(open.faceAngle > 4 && open.faceAngle < 8, `face ${open.faceAngle}`);
-  const lefty = new SwingDetector({ refOmega: 26, leftHanded: true });
-  assert.ok(run(lefty, synthSwing({ roll: 6 })).at(-1).swing.faceAngle < -4);
-});
-
-test('swinging off-plane registers a path', () => {
-  const det = new SwingDetector({ refOmega: 26 });
-  const sw = run(det, synthSwing({ sideways: 0.12 })).at(-1).swing;
-  assert.ok(Math.abs(sw.path) > 4, `path ${sw.path}`);
-});
-
-test('putter mode detects a short pendulum stroke', () => {
-  const det = new SwingDetector({ putter: true });
-  const ev = run(det, synthSwing({ impact: 1.8, backAngle: 0.15, backMs: 500, followMs: 250 }));
-  assert.equal(ev.at(-1).type, 'swing', ev.map((e) => e.type).join(','));
-  const v = clubSpeedFor(CLUB_BY_ID.PT, ev.at(-1).swing);
-  assert.ok(v > 1.4 && v < 1.9, `putter head speed ${v}`);
-});
-
-test('waggles at address do not trigger a swing', () => {
-  const det = new SwingDetector();
-  det.arm();
+test('waggles and fidgets at address never fire a swing', () => {
+  const det = new SwingDetector({ refOmega: 18.9 });
+  const rng = mulberry32(9);
+  const s = [];
   let t = 0;
-  const events = [];
-  for (let i = 0; i < 100; i++) { const e = det.feed({ t: (t += 10), rx: 0, ry: 0, rz: 0 }); if (e) events.push(e.type); }
-  // Small back-and-forth waggles (±0.1 rad).
-  for (let i = 0; i < 200; i++) { const e = det.feed({ t: (t += 10), rx: 1.2 * Math.sin(i / 8), ry: 0, rz: 0 }); if (e) events.push(e.type); }
-  assert.ok(!events.includes('swing') && !events.includes('top'), events.join(','));
+  for (let i = 0; i < 200; i++) s.push({ t: (t += 5), rx: 0.01, ry: 0, rz: 0.01 });
+  // 6 s of club waggles, re-grips and small shuffles.
+  for (let i = 0; i < 1200; i++) {
+    const k = i * 0.005;
+    s.push({ t: (t += 5), rx: 1.6 * Math.sin(k * 9) + (rng() - 0.5) * 0.3, ry: 0.8 * Math.sin(k * 3), rz: 1.1 * Math.cos(k * 7) + (rng() - 0.5) * 0.3 });
+  }
+  const ev = replay(det, s);
+  assert.equal(swings(ev).length, 0, ev.map((e) => e.type).join(','));
 });
 
 test('stopping short of the ball is a whiff, not a shot', () => {
-  const det = new SwingDetector({ refOmega: 26 });
-  const s = synthSwing({ impact: 20 });
-  // Cut the swing off well into the downswing (club half-way back down) and hold still.
-  const downStart = s.findIndex((x, i) => i > 150 && x.rx < 0);
-  const n = Math.round(((3 * 2.3) / 20) * 1000 / 5);
-  const cut = s.slice(0, downStart + Math.round(n * 0.8));
+  const det = new SwingDetector({ refOmega: 18.9 });
+  const s = synth3D({ impact: 20 });
+  // Cut it off half-way down and hold still.
+  const cut = s.slice(0, Math.round((0.7 + 0.9 + 0.32) * 200));
   let t = cut.at(-1).t;
-  for (let i = 0; i < 600; i++) cut.push({ t: (t += 5), rx: 0, ry: 0, rz: 0 });
-  const ev = run(det, cut);
-  assert.equal(ev.at(-1).type, 'whiff');
+  for (let i = 0; i < 600; i++) cut.push({ t: (t += 5), rx: 0.01, ry: 0, rz: 0.01 });
+  const ev = replay(det, cut);
+  assert.equal(swings(ev).length, 0);
 });
+
+// Real recordings: test/fixtures/swings/<kind>-<count>-<device>.json, rows [t_ms, rx, ry, rz].
+// kind = full | half | chip | putt | waggle; count = swings expected (0 for waggle).
+const FIXTURES = path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures', 'swings');
+for (const file of fs.existsSync(FIXTURES) ? fs.readdirSync(FIXTURES).filter((f) => f.endsWith('.json')) : []) {
+  test(`real recording ${file}`, () => {
+    const [kind, count] = file.split('-');
+    const rows = JSON.parse(fs.readFileSync(path.join(FIXTURES, file), 'utf8'));
+    const samples = (Array.isArray(rows[0]) ? rows : rows.samples).map(([t, rx, ry, rz]) => ({ t, rx, ry, rz }));
+    const det = new SwingDetector({ putter: kind === 'putt', refOmega: 18.9 });
+    const got = swings(replay(det, samples));
+    assert.equal(got.length, Number(count), `${got.length} swings: ${got.map((g) => g.peakOmega.toFixed(1)).join(', ')}`);
+    for (const g of got) {
+      assert.ok(Math.abs(g.faceAngle) < 25 && Math.abs(g.path) < 15, `unclamped face/path: ${g.faceAngle}, ${g.path}`);
+    }
+  });
+}

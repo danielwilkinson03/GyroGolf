@@ -217,10 +217,26 @@ export class Course {
     return 0;
   }
 
-  /** In-bounds, playable ground (not water, woods or out of bounds) — where a drop may be taken. */
+  /** Number of mapped trees whose trunk is within r metres. */
+  treesNear(x, y, r) {
+    const cx = Math.floor(x / this.treeCell), cy = Math.floor(y / this.treeCell);
+    const span = Math.ceil(r / this.treeCell);
+    let n = 0;
+    for (let dx = -span; dx <= span; dx++) for (let dy = -span; dy <= span; dy++) {
+      for (const tr of this.treeBuckets.get(`${cx + dx},${cy + dy}`) ?? []) if (Math.hypot(tr.x - x, tr.y - y) < r) n++;
+    }
+    return n;
+  }
+
+  /** In the trees: inside a mapped wood, or among a cluster of mapped trees (3+ within 8 m). */
+  inTrees(x, y) {
+    return this.surfaceCodeAt(x, y) === SURF.woods || this.treesNear(x, y, 8) >= 3;
+  }
+
+  /** In-bounds, playable ground (not water, the trees or out of bounds) — where a drop may be taken. */
   isDropSpot(x, y) {
     const c = this.surfaceCodeAt(x, y);
-    return c !== SURF.out && c !== SURF.water && c !== SURF.woods && c !== SURF.bunker && c !== SURF.green;
+    return c !== SURF.out && c !== SURF.water && c !== SURF.woods && c !== SURF.bunker && c !== SURF.green && this.treesNear(x, y, 8) < 3;
   }
 
   /**

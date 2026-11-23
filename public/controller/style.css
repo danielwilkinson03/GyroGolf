@@ -60,3 +60,6 @@ body.swinging { background: #06180b; }
 .swing-row { margin-top: auto; display: flex; gap: 10px; align-items: stretch; }
 .swing-row #btn-practice { flex: 0 0 32%; font-size: 15px; }
 .confirm-text { font-size: 18px; margin: 4px 0 8px; }
+.rec { display: flex; flex-direction: column; gap: 10px; }
+.rec-save { display: flex; flex-direction: column; gap: 10px; }
+.rec-save.hidden { display: none; }

@@ -90,4 +90,6 @@ export const platform = {
   },
   canDelete: true,
   exit: () => N.exit(),
+  logPerf: (o) => N.logPerf?.(JSON.stringify(o)),
+  deviceInfo: () => { try { return JSON.parse(N.deviceInfo()); } catch { return {}; } },
 };

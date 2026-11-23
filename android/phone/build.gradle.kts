@@ -71,6 +71,7 @@ tasks.named("preBuild") { dependsOn(buildWeb) }
 dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core-ktx:1.13.1")
     implementation("org.java-websocket:Java-WebSocket:1.5.7")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }
