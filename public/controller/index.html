@@ -43,7 +43,9 @@
         <label>Greens<select id="sel-stimp"><option value="">Course default</option><option value="8">Slow (8)</option><option value="10">Medium (10)</option><option value="12">Fast (12)</option><option value="13">Major (13)</option></select></label>
         <label>Units<select id="sel-units"><option value="yd">Yards</option><option value="m">Metres</option></select></label>
       </div>
+      <label>TV graphics<select id="sel-quality"><option value="auto">Auto (adapts to the TV)</option><option value="low">Low — smoothest</option><option value="medium">Medium</option><option value="high">High — best looking</option></select></label>
       <button id="btn-start" class="big">Start round</button>
+      <button id="btn-clear" class="secondary">Clear all players</button>
     </div>
     <p id="lobby-wait" class="muted">Waiting for the host to start…</p>
     <button id="btn-calibrate" class="secondary">Calibrate swing</button>
@@ -56,6 +58,7 @@
     <p id="wait-sub" class="muted"></p>
     <div id="last-shot" class="card hidden"></div>
     <button id="btn-continue" class="big hidden">Continue</button>
+    <button id="btn-menu-wait" class="secondary hidden">Round menu</button>
   </section>
 
   <!-- My turn -->
@@ -78,13 +81,14 @@
       <button class="aim" data-d="5">»</button>
     </div>
     <button id="btn-ready" class="swing-btn">Ready to swing</button>
+    <button id="btn-menu-turn" class="secondary hidden">Round menu</button>
     <p class="muted small center" id="grip-help">Grip the phone like a club: top of the phone pointing at the ball, screen facing the target.</p>
   </section>
 
   <!-- Swinging -->
   <section id="screen-swing" class="screen hidden">
     <div id="swing-state" class="swing-state">Hold still at address…</div>
-    <div id="swing-meter" class="meter"><div id="meter-fill"></div></div>
+    <div id="swing-meter" class="meter"><div id="meter-fill"></div><div id="meter-target" class="hidden"></div></div>
     <div id="swing-readout" class="card small hidden"></div>
     <div id="touch-pad" class="touch-pad hidden">Swipe down, then flick up</div>
     <button id="btn-cancel" class="secondary">Cancel</button>
@@ -121,6 +125,17 @@
     <p class="muted small" id="sensor-info"></p>
     <button id="btn-settings-done" class="big">Done</button>
   </section>
+
+  <!-- Host-only round controls -->
+  <div id="host-menu" class="sheet hidden">
+    <div class="sheet-inner">
+      <h2>Round menu</h2>
+      <button id="btn-restart">Restart round</button>
+      <button id="btn-remove-dc">Remove disconnected players</button>
+      <button id="btn-quit">Quit to lobby</button>
+      <button id="btn-menu-close" class="big">Close</button>
+    </div>
+  </div>
 
   <div id="status" class="status hidden"></div>
   <script type="module" src="./controller.js"></script>

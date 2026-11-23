@@ -2,7 +2,9 @@ package app.gyrogolf.tv
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.util.Log
 import android.view.View
+import android.webkit.RenderProcessGoneDetail
 import android.view.WindowManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -21,10 +23,14 @@ import org.json.JSONObject
  * allow-listed fetch proxy (no CORS limits, proper User-Agent for OpenStreetMap).
  */
 class MainActivity : ComponentActivity() {
+    companion object { private const val TAG = "GyroGolfTv" }
+
     lateinit var web: WebView
     private lateinit var server: GameServer
     private lateinit var discovery: TvDiscovery
     private lateinit var api: LocalApi
+    private lateinit var bridge: TvBridge
+    private lateinit var assetLoader: WebViewAssetLoader
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,7 +44,25 @@ class MainActivity : ComponentActivity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
-        web = WebView(this)
+        server = GameServer(this)
+        server.startOnFreePort()
+        discovery = TvDiscovery(this, server.port)
+        bridge = TvBridge(this, server, discovery, api)
+        assetLoader = assets
+        createWebView()
+        hideSystemUi()
+        Log.i(TAG, "onCreate: server on ${server.port}")
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                js("window.__ggNative && window.__ggNative.onBack ? window.__ggNative.onBack() : null")
+            }
+        })
+    }
+
+    private fun createWebView() {
+        val web = WebView(this)
+        this.web = web
         web.setBackgroundColor(0xFF0B2A14.toInt())
         with(web.settings) {
             javaScriptEnabled = true
@@ -52,29 +76,28 @@ class MainActivity : ComponentActivity() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url
                 if (url.host != WebViewAssetLoader.DEFAULT_DOMAIN) return null
-                return api.handle(url) ?: assets.shouldInterceptRequest(url)
+                return api.handle(url) ?: assetLoader.shouldInterceptRequest(url)
             }
 
             // Never navigate away from the bundled game.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                 request.url.host != WebViewAssetLoader.DEFAULT_DOMAIN
+
+            // A crashed or killed renderer (e.g. low memory) must not take the whole app down:
+            // rebuild the page; the native server keeps running and phones rejoin the same room.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Log.w(TAG, "WebView renderer gone (crashed=${detail.didCrash()}, priority=${detail.rendererPriorityAtExit()}); rebuilding")
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                view.destroy()
+                createWebView()
+                return true
+            }
         }
 
-        server = GameServer(this)
-        server.startOnFreePort()
-        discovery = TvDiscovery(this, server.port)
-        web.addJavascriptInterface(TvBridge(this, server, discovery, api), "GyroNative")
-
+        web.addJavascriptInterface(bridge, "GyroNative")
         setContentView(web)
-        hideSystemUi()
         web.loadUrl("https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/display/index.html")
         web.requestFocus()
-
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                js("window.__ggNative && window.__ggNative.onBack ? window.__ggNative.onBack() : null")
-            }
-        })
     }
 
     /** Run JavaScript in the page from any thread. */
@@ -97,6 +120,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() { web.onPause(); super.onPause() }
 
     override fun onDestroy() {
+        Log.i(TAG, "onDestroy (finishing=$isFinishing)")
         discovery.stop()
         server.shutdown()
         web.destroy()

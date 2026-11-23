@@ -18,10 +18,82 @@ export class Course {
     this.greenSpeed = opts.greenSpeed ?? data.greenSpeed ?? 10;
     const t = data.terrain;
     this.t = t;
-    this.heights = t.heights instanceof Float32Array ? t.heights : Float32Array.from(t.heights);
+    // Always a private copy: sculpting must not leak into the source data.
+    this.heights = Float32Array.from(t.heights);
     this.res = opts.surfaceRes ?? 1; // metres per surface cell
     this.buildSurfaceGrid();
+    if (opts.sculpt !== false) this.sculpt();
     this.buildTreeIndex();
+  }
+
+  // ---------- generated detail ----------
+  /**
+   * Open elevation data (10–30 m) is too coarse to show how a golf course is shaped, so add the
+   * shaping every course has, guided by the mapped features: sunken bunkers with a raised lip,
+   * greens lifted and smoothed with gentle undulation, flattened raised tee boxes and water sitting
+   * below its banks. Deterministic per course, and physics uses the same heights as the renderer.
+   */
+  sculpt() {
+    const t = this.t, cs = t.cellSize, cols = t.cols, rows = t.rows, n = cols * rows;
+    const bunker = new Float32Array(n), green = new Float32Array(n), tee = new Float32Array(n), water = new Float32Array(n);
+    const offs = [-cs / 3, 0, cs / 3];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = t.minX + c * cs, y = t.minY + r * cs;
+        let b = 0, g = 0, te = 0, w = 0;
+        for (const dy of offs) for (const dx of offs) {
+          const code = this.surfaceCodeAt(x + dx, y + dy);
+          if (code === SURF.bunker) b++;
+          else if (code === SURF.green || code === SURF.fringe) g++;
+          else if (code === SURF.tee) te++;
+          else if (code === SURF.water) w++;
+        }
+        const i = r * cols + c;
+        bunker[i] = b / 9; green[i] = g / 9; tee[i] = te / 9; water[i] = w / 9;
+      }
+    }
+    const blur = (m) => {
+      const o = new Float32Array(n);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        let s = 0, k = 0;
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+          const rr = r + dr, cc = c + dc;
+          if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
+          s += m[rr * cols + cc]; k++;
+        }
+        o[r * cols + c] = s / k;
+      }
+      return o;
+    };
+    const h = this.heights;
+    // Smooth the DEM under greens and tees (removes data noise) before shaping them.
+    const smoothWhere = (mask, passes, strength) => {
+      for (let p = 0; p < passes; p++) {
+        const avg = blur(h);
+        for (let i = 0; i < n; i++) if (mask[i] > 0) h[i] += (avg[i] - h[i]) * Math.min(1, mask[i] * strength);
+      }
+    };
+    const gB = blur(green), tB = blur(tee), bB = blur(bunker), wB = blur(water);
+    smoothWhere(gB, 3, 1.5);
+    smoothWhere(tB, 5, 2);
+    let seed = 0;
+    for (const ch of String(this.data.id ?? this.name ?? '')) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const p1 = (seed % 628) / 100, p2 = ((seed >> 10) % 628) / 100;
+    const ss = (v) => v * v * (3 - 2 * v);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        const x = t.minX + c * cs, y = t.minY + r * cs;
+        const und = 0.06 * Math.sin(x / 6.3 + p1) * Math.cos(y / 7.1 + p2) + 0.02 * Math.sin((x + y) / 4.7 + p2); // ≤ ~1.5% slope
+        let d = 0;
+        d += gB[i] * (0.3 + und);                              // raised, gently rolling greens
+        d += ss(Math.min(1, tB[i] * 1.4)) * 0.4;               // tee boxes stand proud
+        d -= ss(Math.min(1, bB[i] * 1.6)) * 0.8;               // sunken bunkers…
+        if (bunker[i] === 0 && bB[i] > 0.05) d += 0.18 * Math.min(1, bB[i] * 3); // …with a lip
+        d -= ss(Math.min(1, wB[i] * 1.5)) * 0.7;               // water below its banks
+        h[i] += d;
+      }
+    }
   }
 
   // ---------- terrain height ----------

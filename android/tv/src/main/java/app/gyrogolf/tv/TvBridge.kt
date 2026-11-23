@@ -17,6 +17,10 @@ class TvBridge(
         .put("version", BuildConfig.VERSION_NAME)
         .toString()
 
+    /** The page (re)loaded: drop old phone sockets so they reconnect and rejoin this page. */
+    @JavascriptInterface
+    fun ready() = server.closeAll()
+
     @JavascriptInterface
     fun send(cid: Int, text: String) = server.send(cid, text)
 

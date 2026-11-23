@@ -74,3 +74,38 @@ test('the caddie picks the putter on the green and a long club off the tee', () 
   const mid = suggestClub(course, p150, pin, env, 'fairway').clubId;
   assert.ok(['9I', '8I', '7I', '6I', '5I'].includes(mid), `150 m -> ${mid}`);
 });
+
+test('a player can be removed mid-hole and play continues', () => {
+  const r = new Round(course, [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  assert.equal(r.currentPlayerId(), 'a');
+  assert.ok(r.removePlayer('a'));
+  assert.equal(r.currentPlayerId(), 'b');
+  assert.equal(r.removePlayer('b'), false, 'never removes the last player');
+  r.applyShot('b', sim([0, 0, 0], 'holed'));
+  assert.ok(r.holeComplete());
+});
+
+test('generated detail: bunkers sit below their surroundings, greens and tees above', () => {
+  const flatC = new Course(data, { sculpt: false });
+  const avg = (c, type) => {
+    let s = 0, n = 0;
+    for (const f of data.features.filter((f) => f.type === type)) {
+      const [cx, cy] = f.rings[0].reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]).map((v) => v / f.rings[0].length);
+      s += c.heightAt(cx, cy) - flatC.heightAt(cx, cy); n++;
+    }
+    return s / n;
+  };
+  assert.ok(avg(course, 'bunker') < -0.2, `bunkers ${avg(course, 'bunker')}`);
+  assert.ok(avg(course, 'green') > 0.05, `greens ${avg(course, 'green')}`);
+  assert.ok(avg(course, 'tee') > 0.1, `tees ${avg(course, 'tee')}`);
+  assert.ok(Math.abs(data.terrain.heights[0] - flatC.heights[0]) < 1e-5, 'source data untouched');
+});
+
+test('a late joiner starts the current hole from the tee', () => {
+  const r = new Round(course, [{ id: 'a', name: 'A' }], { holes: [1, 2] });
+  r.applyShot('a', sim([r.hole.pin[0], r.hole.pin[1] - 100, 0]));
+  assert.ok(r.addPlayer({ id: 'b', name: 'B' }));
+  assert.equal(r.addPlayer({ id: 'b', name: 'B' }), false);
+  assert.equal(r.currentPlayerId(), 'b', 'b tees off');
+  assert.equal(r.balls.b.lie, 'tee');
+});

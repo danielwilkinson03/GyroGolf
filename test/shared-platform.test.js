@@ -51,3 +51,35 @@ test('Open-Meteo parsing, firmness and wind vectors', async () => {
   assert.equal(bad.live, false);
   assert.equal(courseMeta({ id: 'a', name: 'A', holes: [{ par: 4, lengthM: 300 }, { par: 3 }], origin: {} }).par, 7);
 });
+
+test('a restarted TV keeps its room code and returning phones keep their player id', () => {
+  const rooms = new Rooms({ canHost: (c) => c.local === true });
+  const tv = conn({ local: true });
+  rooms.receive(tv, JSON.stringify({ t: 'host', code: 'AB3D' }));
+  assert.equal(tv.out[0].code, 'AB3D', 'previous code reused');
+  const phone = conn();
+  rooms.receive(phone, JSON.stringify({ t: 'join', code: 'AB3D', name: 'Ana', playerId: 'k3j9x2ab' }));
+  assert.equal(phone.out[0].playerId, 'k3j9x2ab', 'same identity after the TV restarted');
+  const bad = conn({ local: true });
+  rooms.receive(bad, JSON.stringify({ t: 'host', code: 'nope!' }));
+  assert.match(bad.out[0].code, /^[A-Z0-9]{4}$/);
+});
+
+test('the display can clear players; their phones are told and can rejoin fresh', () => {
+  const rooms = new Rooms();
+  const tv = conn();
+  rooms.receive(tv, JSON.stringify({ t: 'host' }));
+  const code = tv.out[0].code;
+  const a = conn(), b = conn();
+  rooms.receive(a, JSON.stringify({ t: 'join', code, name: 'A' }));
+  rooms.receive(b, JSON.stringify({ t: 'join', code, name: 'B' }));
+  rooms.receive(a, JSON.stringify({ t: 'remove-players' })); // a phone can't do it
+  assert.ok(!a.out.some((m) => m.t === 'kicked'));
+  rooms.receive(tv, JSON.stringify({ t: 'remove-players', ids: [b.out[0].playerId] }));
+  assert.equal(b.out.at(-1).t, 'kicked');
+  assert.ok(!a.out.some((m) => m.t === 'kicked'));
+  rooms.receive(b, JSON.stringify({ t: 'swing' })); // no longer in the room: ignored
+  assert.ok(!tv.out.some((m) => m.t === 'swing'));
+  rooms.receive(tv, JSON.stringify({ t: 'remove-players' }));
+  assert.equal(a.out.at(-1).t, 'kicked');
+});

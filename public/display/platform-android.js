@@ -29,6 +29,10 @@ hooks.onClientClose = (cid) => {
   rooms.onClose(c);
 };
 
+// A fresh page (first launch, or after the WebView renderer was restarted) knows no sockets yet:
+// ask the native server to drop any old connections so phones reconnect and rejoin this page.
+N.ready?.();
+
 /** The display's own connection to the in-page room host. */
 class LocalNet {
   constructor(onOpen) {

@@ -183,9 +183,10 @@ export function simulateShot(start, launch, aimDeg, terrain, env = {}, opts = {}
       let roll = props.roll * (1.25 - 0.5 * firm);
       if (surf === 'green' && terrain.greenSpeed) roll = greenDecel(terrain.greenSpeed) * (1.15 - 0.3 * firm);
       const n = terrain.normalAt(s.p[0], s.p[1]);
-      // Gravity component along the slope.
-      const gx = G * n[0] * n[2];
-      const gy = G * n[1] * n[2];
+      // Gravity component along the slope. A ball rolling without slipping only feels 5/7 of it
+      // (the rest goes into spinning the ball up): a = (5/7)·g·sin(slope).
+      const gx = (5 / 7) * G * n[0] * n[2];
+      const gy = (5 / 7) * G * n[1] * n[2];
       const speed = Math.hypot(s.v[0], s.v[1]);
       let ax = gx, ay = gy;
       if (speed > 1e-4) {

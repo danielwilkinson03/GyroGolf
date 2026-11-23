@@ -1,6 +1,6 @@
 :root {
   --ink: #0d1f12;
-  --panel: rgba(9, 28, 16, 0.78);
+  --panel: rgba(9, 28, 16, 0.84);
   --panel-line: rgba(255, 255, 255, 0.14);
   --text: #f4f7f2;
   --muted: #b9c9b8;
@@ -20,7 +20,7 @@ canvas#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 
 /* HUD — sized in vh so it reads from the sofa */
 #hud { position: fixed; inset: 0; pointer-events: none; font-size: 2.2vh; }
-.panel { position: absolute; background: var(--panel); border: 1px solid var(--panel-line); border-radius: 1.2vh; padding: 1.2vh 1.8vh; backdrop-filter: blur(6px); }
+.panel { position: absolute; background: var(--panel); border: 1px solid var(--panel-line); border-radius: 1.2vh; padding: 1.2vh 1.8vh; }
 .hole-card { top: 2.5vh; left: 2.5vh; display: flex; gap: 1.6vh; align-items: center; }
 .hole-no { width: 7vh; height: 7vh; border-radius: 50%; background: var(--accent); color: var(--ink); display: grid; place-items: center; font-weight: 800; font-size: 3.8vh; }
 .hole-meta { font-weight: 700; font-size: 2.6vh; }
@@ -106,3 +106,22 @@ input.focusable { background: #fff; color: var(--ink); flex: 1; }
 .import-log { font-size: 2.2vh; color: var(--accent); }
 #btn-continue { margin-top: 2vh; }
 .scorecard-inner button.focusable:not(.primary) { color: var(--ink); }
+
+/* Mini-map of the hole */
+.minimap { top: 21vh; right: 2.5vh; width: 17vh; height: 34vh; padding: 0; overflow: hidden; }
+
+/* Power meter (Wii-style) */
+.meter { position: absolute; left: 3vh; top: 22vh; width: 9vh; display: flex; flex-direction: column; align-items: center; gap: 0.8vh; }
+.meter-label { font-weight: 800; font-size: 2vh; text-transform: uppercase; letter-spacing: 0.2vh; text-shadow: 0 0.2vh 0.6vh #000; }
+.meter-bar { position: relative; width: 4.2vh; height: 38vh; border-radius: 2.1vh; background: rgba(9, 28, 16, 0.84); border: 0.35vh solid rgba(255,255,255,0.75); overflow: hidden; }
+.meter-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #7fe07a, var(--accent) 70%, var(--bad)); transition: height 0.05s linear; }
+.meter[data-phase="backswing"] .meter-fill { background: linear-gradient(0deg, #4fc3ff, #9be3ff); }
+.meter-target { position: absolute; left: -0.3vh; right: -0.3vh; height: 0.7vh; margin-bottom: -0.35vh; background: #fff; box-shadow: 0 0 0.8vh #fff; }
+.meter-full { position: absolute; left: 0; right: 0; height: 0; border-top: 0.25vh dashed rgba(255,255,255,0.55); }
+.meter-value { font-weight: 800; font-size: 2.4vh; text-align: center; text-shadow: 0 0.2vh 0.6vh #000; }
+.meter-value small { display: block; font-size: 1.7vh; color: var(--accent); }
+.meter.done .meter-bar { border-color: var(--accent); }
+
+.perf { position: fixed; left: 50%; bottom: 1vh; transform: translateX(-50%); background: rgba(0,0,0,0.7); color: #9f9; font: 1.8vh monospace; padding: 0.5vh 1.2vh; border-radius: 0.8vh; z-index: 10; }
+.player-list small { color: var(--muted); font-size: 1.8vh; }
+.modal { z-index: 5; }

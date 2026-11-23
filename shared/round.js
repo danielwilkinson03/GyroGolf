@@ -113,6 +113,28 @@ export class Round {
 
   holeComplete() { return this.players.every((p) => this.balls[p.id].holed); }
 
+  /** Add a late joiner: they start the current hole from the tee (earlier holes stay blank). */
+  addPlayer(p) {
+    if (this.players.some((x) => x.id === p.id)) return false;
+    this.players.push({ ...p, order: this.players.length });
+    this.scores[p.id] = {};
+    const tee = this.teePosition();
+    this.balls[p.id] = { pos: [...tee], prevPos: [...tee], strokes: 0, holed: false, lie: 'tee', teed: true, pickedUp: false };
+    this.teeOrder.push(p.id);
+    this.lastHoleWinnerOrder?.push(p.id);
+    return true;
+  }
+
+  /** Drop a player from the round (e.g. their phone left). Returns false if they're the last one. */
+  removePlayer(pid) {
+    if (this.players.length <= 1 || !this.players.some((p) => p.id === pid)) return false;
+    this.players = this.players.filter((p) => p.id !== pid);
+    delete this.balls[pid];
+    this.teeOrder = this.teeOrder.filter((id) => id !== pid);
+    this.lastHoleWinnerOrder = this.lastHoleWinnerOrder?.filter((id) => id !== pid);
+    return true;
+  }
+
   nextHole() {
     // Honour: lowest score on the hole just played tees off first.
     const n = this.hole.number;

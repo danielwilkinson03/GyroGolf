@@ -1,11 +1,13 @@
 // TV display: hosts the room, renders the course and runs the round.
 
 import { platform } from './platform.js';
-import { CourseScene } from './scene.js';
+import { CourseScene, QUALITY } from './scene.js';
+import { Minimap } from './minimap.js';
+import { PowerMeter } from './meter.js';
 import { Course } from '/shared/course.js';
 import { Round, headingTo, suggestClub } from '/shared/round.js';
 import { CLUBS, CLUB_BY_ID, launchFromSwing } from '/shared/clubs.js';
-import { simulateShot, greenDecel } from '/shared/physics.js';
+import { simulateShot } from '/shared/physics.js';
 import { clubSpeedFor } from '/shared/swing.js';
 import { M_TO_YD } from '/shared/geo.js';
 import { importCourse, searchCourses, slugify } from '/shared/importer.js';
@@ -17,11 +19,17 @@ const PLAYER_CSS = ['#ffffff', '#4fc3ff', '#ff8a3d', '#d58bff'];
 const LEVELS = { pro: 1.0, amateur: 0.86, junior: 0.7 };
 const params = new URLSearchParams(location.search);
 
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+};
+
 const state = {
-  room: sessionStorage.getItem('gg-room'),
+  // Kept across restarts so phones reconnect to the same room code.
+  room: store.get('gg-room'),
   players: [], // {id, name, connected}
   courses: [],
-  settings: { courseId: null, holes: 'all', tee: 0, conditions: 'live', stimp: null, units: 'yd', level: 'amateur' },
+  settings: { courseId: null, holes: 'all', tee: 0, conditions: 'live', stimp: null, units: 'yd', level: 'amateur', quality: store.get('gg-quality') || 'auto' },
   phase: 'lobby',
   course: null,
   round: null,
@@ -32,13 +40,20 @@ const state = {
   busy: false,
 };
 
-const scene = new CourseScene($('view'), { lowPower: platform.lowPower || params.has('lowpower') });
+const scene = new CourseScene($('view'), { tv: platform.lowPower || params.has('lowpower'), quality: params.get('quality') || state.settings.quality });
+const minimap = new Minimap($('minimap'));
+const meter = new PowerMeter($('meter'));
+window.__ggPerf = scene.perf; // frame stats for debugging (read via chrome://inspect)
+if (params.has('perf')) $('perf').classList.remove('hidden');
+{
+  setInterval(() => { const p = scene.perf; $('perf').textContent = `${p.fps} fps · p50 ${p.p50} · p95 ${p.p95} ms · cpu ${p.cpuMs} ms · ${p.quality} · scale ${p.scale} · ${p.drawCalls} calls`; }, 1000);
+}
 
 // ---------------- networking ----------------
 const net = platform.createNet((n) => n.send({ t: 'host', code: state.room }));
 net.on('room', async (m) => {
   state.room = m.code;
-  sessionStorage.setItem('gg-room', m.code);
+  store.set('gg-room', m.code);
   $('room-code').textContent = m.code;
   for (const p of m.players) upsertPlayer(p);
   const info = await platform.joinInfo(m.code);
@@ -51,6 +66,14 @@ net.on('room', async (m) => {
 });
 net.on('player-joined', (m) => {
   upsertPlayer(m.player);
+  const r = state.round;
+  if (r && r.addPlayer({ id: m.player.id, name: m.player.name })) {
+    // Late joiner: plays from the tee of the current hole.
+    const i = state.players.findIndex((p) => p.id === m.player.id);
+    scene.ball(m.player.id, PLAYER_COLORS[i % 4]);
+    scene.setBall(m.player.id, r.balls[m.player.id].pos, false);
+    banner(`${esc(m.player.name)} joins from the tee`, 2000);
+  }
   broadcastLobby();
   if (state.round) {
     // Late joiner or reconnect: re-sync them.
@@ -59,8 +82,12 @@ net.on('player-joined', (m) => {
 });
 net.on('player-left', (m) => {
   const p = state.players.find((x) => x.id === m.playerId);
-  if (p) p.connected = false;
-  renderPlayers();
+  if (!p) return;
+  // In the lobby a phone that leaves is simply gone (it can rejoin); mid-round we keep its ball.
+  if (state.phase === 'lobby') state.players = state.players.filter((x) => x.id !== m.playerId);
+  else p.connected = false;
+  broadcastLobby();
+  if (state.round && isActiveId(m.playerId)) prompt(`${p.name}'s phone disconnected — waiting (Back → Remove disconnected players)`);
 });
 
 net.on('message', (m) => {
@@ -68,7 +95,7 @@ net.on('message', (m) => {
   const isHost = m.from === hostId();
   switch (m.t) {
     case 'settings':
-      if (isHost && state.phase === 'lobby') { Object.assign(state.settings, sanitizeSettings(m.patch)); broadcastLobby(); }
+      if (isHost && state.phase === 'lobby') applySettings(sanitizeSettings(m.patch));
       break;
     case 'start':
       if (isHost && state.phase === 'lobby') startRound();
@@ -106,6 +133,21 @@ net.on('message', (m) => {
     case 'delete-course':
       if (isHost && state.phase === 'lobby') deleteCourse(m.courseId);
       break;
+    case 'swing-progress':
+      if (isActive(m.from)) meter.show(m.phase, clampNum(m.value, 0, 3), clampNum(m.target, 0, 3), CLUB_BY_ID[state.clubId].putter);
+      break;
+    case 'quit-round':
+      if (isHost && (state.round || state.phase === 'loading')) { closeOverlay(); backToLobby(); }
+      break;
+    case 'restart-round':
+      if (isHost && state.round && !state.busy) restartRound();
+      break;
+    case 'clear-players':
+      if (isHost) clearPlayers();
+      break;
+    case 'remove-disconnected':
+      if (isHost) removeDisconnected();
+      break;
     case 'hello':
       broadcastLobby();
       if (state.round) sendTurn();
@@ -113,8 +155,10 @@ net.on('message', (m) => {
   }
 });
 
-function hostId() { return state.players.find((p) => p.connected)?.id ?? state.players[0]?.id; }
+// The host is the first connected phone; with none connected there is no host.
+function hostId() { return state.players.find((p) => p.connected && p.id !== 'local')?.id ?? null; }
 function isActive(pid) { return state.round && state.phase === 'aiming' && state.round.currentPlayerId() === pid; }
+function isActiveId(pid) { return state.round && state.round.currentPlayerId() === pid; }
 function clampNum(v, a, b) { v = Number(v) || 0; return Math.max(a, Math.min(b, v)); }
 
 function upsertPlayer(p) {
@@ -133,7 +177,35 @@ function sanitizeSettings(p = {}) {
   if (p.stimp === null || (p.stimp >= 7 && p.stimp <= 14)) out.stimp = p.stimp;
   if (['yd', 'm'].includes(p.units)) out.units = p.units;
   if (LEVELS[p.level]) out.level = p.level;
+  if (p.quality === 'auto' || QUALITY[p.quality]) out.quality = p.quality;
   return out;
+}
+
+function applySettings(patch) {
+  Object.assign(state.settings, patch);
+  if (patch.quality) { store.set('gg-quality', patch.quality); scene.applyQuality(patch.quality); }
+  broadcastLobby();
+}
+
+// ---------------- players ----------------
+function clearPlayers() {
+  if (state.round) backToLobby();
+  net.send({ t: 'remove-players', reason: 'The TV cleared the players. Scan the QR code to join again.' });
+  disableLocalPlay();
+  state.players = [];
+  broadcastLobby();
+}
+
+function removeDisconnected() {
+  const gone = state.players.filter((p) => !p.connected && p.id !== 'local');
+  for (const p of gone) {
+    if (state.round && !state.round.removePlayer(p.id)) continue;
+    state.players = state.players.filter((x) => x.id !== p.id);
+    scene.setBall(p.id, [0, 0, 0], false);
+  }
+  net.send({ t: 'remove-players', ids: gone.map((p) => p.id) });
+  broadcastLobby();
+  if (state.round && state.phase === 'aiming' && !state.busy) beginTurn();
 }
 
 // ---------------- lobby ----------------
@@ -147,8 +219,9 @@ async function loadCourseList() {
 function renderPlayers() {
   const ul = $('player-list');
   if (!state.players.length) { ul.innerHTML = '<li class="empty">Waiting for phones…</li>'; return; }
+  const host = hostId();
   ul.innerHTML = state.players
-    .map((p, i) => `<li class="${p.connected ? '' : 'off'}"><span class="dot" style="background:${PLAYER_CSS[i % 4]}"></span>${esc(p.name)}${p.id === hostId() ? '<span class="badge">HOST</span>' : ''}</li>`)
+    .map((p, i) => `<li class="${p.connected ? '' : 'off'}"><span class="dot" style="background:${PLAYER_CSS[i % 4]}"></span>${esc(p.name)}${p.id === host ? '<span class="badge">HOST</span>' : ''}${p.connected ? '' : ' <small>(disconnected)</small>'}</li>`)
     .join('');
 }
 
@@ -161,6 +234,7 @@ function renderCourseSummary() {
     <div class="sub">${esc([c.location, c.country].filter(Boolean).join(', '))}</div>
     <div class="sub">${c.holes} holes · par ${c.par} · ${fmtDist(c.lengthM)}</div>
     <div class="sub">Holes: ${s.holes} · Tees: ${s.tee ? 'forward' : 'back'} · Conditions: ${s.conditions} · Level: ${s.level}</div>`;
+  $('btn-quality').textContent = `Graphics: ${s.quality === 'auto' ? `Auto (${scene.effectiveQuality})` : s.quality[0].toUpperCase() + s.quality.slice(1)}`;
 }
 
 function broadcastLobby() {
@@ -174,29 +248,37 @@ function broadcastLobby() {
     canDelete: platform.canDelete,
     settings: state.settings,
     players: state.players.map((p, i) => ({ id: p.id, name: p.name, connected: p.connected, color: PLAYER_CSS[i % 4] })),
+    inRound: !!state.round,
   });
 }
 
 // ---------------- round ----------------
+let startToken = 0;
 async function startRound() {
   const meta = state.courses.find((c) => c.id === state.settings.courseId);
   if (!meta || !state.players.length) return;
+  const token = ++startToken; // a quit while loading cancels this start
   state.phase = 'loading';
   net.send({ t: 'phase', phase: 'loading' });
+  scene.paused = false;
   $('lobby').classList.add('hidden');
   $('loading').classList.remove('hidden');
   $('loading-text').textContent = `Loading ${meta.name}…`;
   await nextFrame();
 
   const data = await platform.loadCourse(meta.id);
+  if (token !== startToken) return;
   $('loading-text').textContent = 'Building terrain…';
   await nextFrame();
   const course = new Course(data, { greenSpeed: state.settings.stimp ?? undefined });
   state.course = course;
+  $('loading-text').textContent = 'Painting the course…';
+  await nextFrame();
   scene.loadCourse(course);
 
   $('loading-text').textContent = 'Checking conditions on the course…';
   state.conditions = await getConditions(data.origin);
+  if (token !== startToken) return;
   state.env = envFromConditions(state.conditions, course);
   scene.setWind(state.env.wind);
   scene.setWeather(state.conditions);
@@ -206,6 +288,7 @@ async function startRound() {
   state.round = new Round(course, state.players.map((p) => ({ id: p.id, name: p.name })), { holes: holes.length ? holes : nums, teeIndex: state.settings.tee });
   scene.removeBalls();
   state.players.forEach((p, i) => scene.ball(p.id, PLAYER_COLORS[i % 4]));
+  broadcastLobby(); // phones learn a round is on (host menu)
   $('loading').classList.add('hidden');
   $('hud').classList.remove('hidden');
   $('hud-course').textContent = data.name + (data.attribution ? '' : '');
@@ -253,6 +336,9 @@ async function introHole() {
   for (const p of state.players) scene.setBall(p.id, r.balls[p.id].pos, false);
   for (const p of state.players) scene.clearTrail(p.id);
   updateHudHole();
+  minimap.setHole(state.course, hole, r.teePosition());
+  updateMinimap();
+  meter.hide();
   const tee = r.teePosition();
   scene.cameraOverview(tee, hole.pin);
   scene.snapCamera();
@@ -334,7 +420,8 @@ function updateAim() {
   // Rough swing-length hint: carry scales ~linearly with swing speed for a given club.
   const dist = r.distanceToPin(pid);
   state.powerHint = putting ? null : Math.max(0.3, Math.min(1, dist / Math.max(1, previewDist)));
-  scene.showAim(b.pos, state.aim, previewDist, true);
+  state.puttOmega = putting ? puttTargetOmega(b.pos) : null;
+  scene.showAim(b.pos, state.aim, previewDist, true, putting);
   if (putting !== state.gridShown) {
     scene.showGreenGrid(r.hole.pin, Math.max(12, Math.min(25, r.distanceToPin(pid) + 4)), putting);
     state.gridShown = putting;
@@ -342,6 +429,40 @@ function updateAim() {
   scene.cameraAddress(b.pos, state.aim, putting, r.hole.pin);
   $('hud-club').textContent = club.name + (state.powerHint && state.powerHint < 0.97 ? ` · ${Math.round(state.powerHint * 100)}%` : '');
   updateHudInfo();
+  state.aimPreview = previewDist;
+  updateMinimap();
+}
+
+/**
+ * Putter head speed (as the phone's peak rad/s) that rolls the ball about 40 cm past the hole along
+ * the current aim line, on this green's real slope and speed. Drives the putting meter's target.
+ */
+function puttTargetOmega(pos) {
+  const r = state.round;
+  const pin = r.hole.pin;
+  const dist = Math.hypot(pin[0] - pos[0], pin[1] - pos[1]);
+  const h = (state.aim * Math.PI) / 180;
+  const along = (end) => (end[0] - pos[0]) * Math.sin(h) + (end[1] - pos[1]) * Math.cos(h);
+  let lo = 0.2, hi = 14;
+  for (let i = 0; i < 14; i++) {
+    const v = (lo + hi) / 2;
+    const sim = simulateShot(pos, { speed: v, launchDeg: 0, azimuthDeg: 0, spinRpm: 0, spinAxisDeg: 0 }, state.aim, state.course, { ...state.env, wind: { x: 0, y: 0 } }, { dt: 0.01, maxTime: 30 });
+    if (along(sim.end) < dist + 0.4) lo = v; else hi = v;
+  }
+  const ballSpeed = (lo + hi) / 2;
+  const lieK = { green: 1, fringe: 1, fairway: 0.85 }[r.balls[r.currentPlayerId()].lie] ?? 0.6;
+  return ballSpeed / lieK / 1.5 / 0.9; // ball = 1.5 × putter head speed; head = 0.9 m × ω
+}
+
+function updateMinimap() {
+  const r = state.round;
+  if (!r) return;
+  const pid = r.currentPlayerId();
+  minimap.draw({
+    balls: state.players.filter((p) => r.balls[p.id] && !r.balls[p.id].holed).map((p) => ({ pos: r.balls[p.id].pos, color: PLAYER_CSS[state.players.indexOf(p) % 4], active: p.id === pid })),
+    pin: r.hole.pin,
+    aim: pid && state.phase === 'aiming' ? { from: r.balls[pid].pos, heading: state.aim, dist: state.aimPreview ?? 0 } : null,
+  });
 }
 
 function sendTurn() {
@@ -366,6 +487,7 @@ function sendTurn() {
     wind: windRelative(),
     putting: CLUB_BY_ID[state.clubId].putter,
     powerHint: state.powerHint,
+    puttOmega: state.puttOmega,
   });
 }
 
@@ -387,6 +509,7 @@ async function takeShot(pid, swing) {
   prompt(null);
   net.send({ t: 'phase', phase: 'flying', active: pid });
   const clubSpeed = clubSpeedFor(club, swing, LEVELS[state.settings.level]);
+  meter.result(swing, club.putter);
   const launch = launchFromSwing(club, { clubSpeed, faceAngle: swing.faceAngle, path: swing.path, strike: swing.strike }, b.lie);
   const hole = r.hole;
   const sim = simulateShot(b.pos, launch, state.aim, state.course, shotEnv(), { hole: { x: hole.pin[0], y: hole.pin[1] }, seed: Math.floor(Math.random() * 1e9) });
@@ -405,7 +528,9 @@ async function takeShot(pid, swing) {
   net.send({ t: 'shot', player: pid, message: msg, carry: sim.carry, total: sim.total, ballSpeed: launch.speed, clubSpeed, units: state.settings.units, holed: out.holed });
   if (sim.result === 'water' || sim.result === 'out') scene.setBall(pid, r.balls[pid].pos);
   if (out.holed) scene.setBall(pid, r.balls[pid].pos, false);
+  updateMinimap();
   await sleep(params.has('fast') ? 200 : 2800);
+  meter.hide();
   state.busy = false;
   $('shot-stats').classList.add('hidden');
   if (r.holeComplete()) holeDone();
@@ -445,14 +570,31 @@ function continueAfterScorecard() {
 }
 
 function backToLobby() {
+  startToken++;
+  $('loading').classList.add('hidden');
   state.round = null;
   state.phase = 'lobby';
+  state.busy = false;
+  scene.paused = true;
+  meter.hide();
+  prompt(null);
+  disableLocalPlay();
+  // Phones that dropped out during the round leave the lobby list (they can rejoin any time).
+  state.players = state.players.filter((p) => p.connected && p.id !== 'local');
   $('scorecard').classList.add('hidden');
   $('hud').classList.add('hidden');
   $('lobby').classList.remove('hidden');
   $('sc-title').textContent = 'Scorecard';
   refocus('#btn-start');
   broadcastLobby();
+}
+
+async function restartRound() {
+  closeOverlay();
+  const local = localPlay;
+  backToLobby();
+  if (local) enableLocalPlay();
+  await startRound();
 }
 
 function renderScorecard() {
@@ -565,14 +707,24 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeou
 //   ←/→ aim (Shift for fine), ↑/↓ change club, hold Space or OK for power and release to swing,
 //   Enter / OK to start or continue.
 let localPlay = false;
+let localHandlers = false;
+let powerStart = null;
 function enableLocalPlay() {
-  if (localPlay) return;
   localPlay = true;
-  upsertPlayer({ id: 'local', name: 'You', connected: true });
-  let powerStart = null;
+  if (!state.players.some((p) => p.id === 'local')) upsertPlayer({ id: 'local', name: 'You', connected: true });
+  window.__gg = state; // for automated tests
+  if (localHandlers) return;
+  localHandlers = true;
   const isSwingKey = (e) => e.key === ' ' || e.key === 'Enter';
+  const powerNow = () => (performance.now() - powerStart) / 1000;
+  const tick = () => {
+    if (powerStart == null) return;
+    const putter = CLUB_BY_ID[state.clubId].putter;
+    meter.show('downswing', powerNow(), putter ? 1 : state.powerHint ?? 1, putter);
+    requestAnimationFrame(tick);
+  };
   window.addEventListener('keydown', (e) => {
-    if (overlayOpen()) return;
+    if (!localPlay || overlayOpen()) return;
     if (!isActive('local')) {
       if (e.key === 'Enter' && state.phase === 'scorecard') continueAfterScorecard();
       else if (e.key === 'Enter' && state.phase === 'final') backToLobby();
@@ -586,22 +738,26 @@ function enableLocalPlay() {
       const j = Math.max(0, Math.min(CLUBS.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
       state.clubId = CLUBS[j].id; updateAim();
     }
-    if (isSwingKey(e) && powerStart == null && !e.repeat) { powerStart = performance.now(); prompt('Release to swing…'); }
+    if (isSwingKey(e) && powerStart == null && !e.repeat) { powerStart = performance.now(); prompt('Release to swing…'); tick(); }
   });
   window.addEventListener('keyup', (e) => {
-    if (!isSwingKey(e) || powerStart == null || !isActive('local')) return;
-    const held = (performance.now() - powerStart) / 1000;
+    if (!localPlay || !isSwingKey(e) || powerStart == null || !isActive('local')) return;
+    const held = powerNow();
     powerStart = null;
-    // Hold ~1 s for a full swing; a little random face/path like a real swing.
+    // Hold ~1 s for a full swing (or, putting, for the caddie's pace); a little random face/path.
     const power = Math.min(1.1, held / 1.0);
     const putter = CLUB_BY_ID[state.clubId].putter;
-    const dist = state.round.distanceToPin('local');
+    const target = putter ? state.puttOmega ?? 1 : null;
     const swing = putter
-      ? { peakOmega: Math.sqrt(2 * greenDecel(state.course.greenSpeed) * dist * held) / 1.5 / 0.9, power: held, faceAngle: (Math.random() - 0.5) * 1.5, path: 0, strike: 1 }
-      : { power, faceAngle: (Math.random() - 0.5) * 6, path: (Math.random() - 0.5) * 6, strike: 0.85 + Math.random() * 0.15 };
+      ? { peakOmega: target * held, power: held, faceAngle: (Math.random() - 0.5) * 1.5, path: 0, strike: 1, target: 1 }
+      : { power, faceAngle: (Math.random() - 0.5) * 6, path: (Math.random() - 0.5) * 6, strike: 0.85 + Math.random() * 0.15, target: state.powerHint };
     takeShot('local', swing);
   });
-  window.__gg = state; // for automated tests
+}
+function disableLocalPlay() {
+  localPlay = false;
+  powerStart = null;
+  state.players = state.players.filter((p) => p.id !== 'local');
 }
 if (params.has('local')) enableLocalPlay();
 
@@ -671,11 +827,20 @@ document.addEventListener('click', (e) => {
   if (t.dataset.osm) runImport(JSON.parse(t.dataset.osm));
   if (t.id === 'btn-start' && state.phase === 'lobby') { if (state.players.length) startRound(); else banner('Join with a phone, or choose Play with remote', 2500); }
   if (t.id === 'btn-remote' && state.phase === 'lobby') { enableLocalPlay(); startRound(); }
+  if (t.id === 'btn-perf') { $('perf').classList.toggle('hidden'); }
   if (t.id === 'btn-add') openOverlay('import-panel', '#in-search');
   if (t.id === 'btn-search') { const q = $('in-search').value.trim(); if (q.length >= 3) { $('search-results').innerHTML = '<p class="sub">Searching…</p>'; runSearch(q); } }
   if (t.id === 'btn-close-import') closeOverlay();
   if (t.id === 'btn-resume') closeOverlay();
   if (t.id === 'btn-quit') { closeOverlay(); backToLobby(); }
+  if (t.id === 'btn-restart') restartRound();
+  if (t.id === 'btn-remove-dc') { closeOverlay(); removeDisconnected(); }
+  if (t.id === 'btn-clear' && state.phase === 'lobby') clearPlayers();
+  if (t.id === 'btn-quality' && state.phase === 'lobby') {
+    const order = ['auto', 'low', 'medium', 'high'];
+    applySettings({ quality: order[(order.indexOf(state.settings.quality) + 1) % order.length] });
+    refocus('#btn-quality');
+  }
   if (t.id === 'btn-continue' && (state.phase === 'scorecard' || state.phase === 'final')) {
     if (state.phase === 'scorecard') continueAfterScorecard(); else backToLobby();
   }

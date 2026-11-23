@@ -11,6 +11,7 @@ const { chromium, devices } = require('playwright');
 
 const ROOT = path.join(__dirname, '..', 'build', 'web');
 const SHOTS = process.argv[2] ?? null;
+const errors = [];
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 function assetServer(dir, port, withApi) {
@@ -40,7 +41,7 @@ function synthSwing(t0, { peak = 24, backMs = 900, downMs = 300 } = {}) {
   await assetServer(path.join(ROOT, 'tv'), 8092, true);
   await assetServer(path.join(ROOT, 'phone'), 8093, false);
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const errors = [];
+
   const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   tv.on('pageerror', (e) => errors.push('TV: ' + e.message));
 
@@ -54,11 +55,13 @@ function synthSwing(t0, { peak = 24, backMs = 900, downMs = 300 } = {}) {
     ws.on('close', () => { clients.delete(id); tv.evaluate((id) => __ggNative.onClientClose(id), id).catch(() => {}); });
   });
   await tv.exposeBinding('nativeSend', (_, id, text) => clients.get(id)?.send(text));
+  // Like GameServer.closeAll(): a (re)loaded page drops old phone sockets so they rejoin it.
+  await tv.exposeBinding('nativeReady', () => { for (const ws of clients.values()) ws.close(1012, 'TV page reloaded'); });
   await tv.addInitScript(() => {
     window.GyroNative = {
       hostInfo: () => JSON.stringify({ ip: '127.0.0.1', port: 8765 }),
       send: (id, text) => window.nativeSend(id, text), close: () => {}, setRoom: () => {},
-      saveCourse: () => 'ok', deleteCourse: () => 'ok', exit: () => {},
+      saveCourse: () => 'ok', deleteCourse: () => 'ok', exit: () => {}, ready: () => window.nativeReady(),
     };
   });
   await tv.goto('http://localhost:8092/assets/display/index.html?fast');
@@ -75,7 +78,7 @@ function synthSwing(t0, { peak = 24, backMs = 900, downMs = 300 } = {}) {
     window.GyroNative = {
       connect(url) { ws = new WebSocket(url); ws.onopen = () => __ggNative.onOpen(); ws.onmessage = (e) => __ggNative.onMessage(e.data); ws.onclose = () => __ggNative.onClose(); },
       send: (t) => ws?.send(t), disconnect: () => ws?.close(),
-      startGyro: () => true, stopGyro: () => {}, gyroInfo: () => 'test gyro, 200 Hz',
+      startGyro: () => true, stopGyro: () => {}, gyroInfo: () => 'test gyro, 200 Hz', ready: () => {},
       vibrate: () => { window.__vibes++; },
       scanQr: () => setTimeout(() => __ggNative.onQr(`gyrogolf://join?h=127.0.0.1&p=8765&r=${room}`), 50),
       startDiscovery: () => setTimeout(() => __ggNative.onDiscovered({ name: 'GyroGolf TV', host: '127.0.0.1', port: 8765, room }), 50),
@@ -95,14 +98,70 @@ function synthSwing(t0, { peak = 24, backMs = 900, downMs = 300 } = {}) {
   console.log('turn:', await phone.textContent('#t-club'), await phone.textContent('#t-dist'));
   await phone.click('#btn-ready');
   const sw = synthSwing(1000);
+  // Feed the first part of the swing (address + backswing + start of downswing) and check the TV meter.
+  const cut = 4 * (120 + 180 + 30);
+  await phone.evaluate((flat) => { for (let i = 0; i < flat.length; i += 16) __ggNative.onGyro(flat.slice(i, i + 16)); }, sw.flat.slice(0, cut));
+  await tv.waitForSelector('#meter:not(.hidden)', { timeout: 5000 });
+  console.log('TV meter during swing:', (await tv.textContent('#meter')).replace(/\s+/g, ' ').trim());
   await phone.evaluate((flat) => {
     for (let i = 0; i < flat.length; i += 4 * 4) __ggNative.onGyro(flat.slice(i, i + 16)); // 4-sample batches
-  }, sw.flat);
+  }, sw.flat.slice(cut));
   await phone.waitForSelector('#swing-readout:not(.hidden)', { timeout: 5000 });
   console.log('phone readout:', (await phone.textContent('#swing-readout')).replace(/\s+/g, ' '));
-  await phone.waitForSelector('#screen-wait:not(.hidden)', { timeout: 30000 });
+  await phone.waitForSelector('#screen-wait:not(.hidden)', { timeout: 90000 });
   console.log('result:', await phone.textContent('#wait-title'), '| vibrations:', await phone.evaluate(() => __vibes));
   if (SHOTS) { await tv.screenshot({ path: path.join(SHOTS, 'e2e-tv.png') }); await phone.screenshot({ path: path.join(SHOTS, 'e2e-phone.png') }); }
+
+  // Second phone joins mid-round, then drops out; the host removes it from the round.
+  const ctx2 = await browser.newContext({ ...devices['Pixel 7'] });
+  const phone2 = await ctx2.newPage();
+  phone2.on('pageerror', (e) => errors.push('PHONE2: ' + e.message));
+  await phone2.addInitScript((room) => {
+    let ws = null;
+    window.GyroNative = {
+      connect(url) { ws = new WebSocket(url); ws.onopen = () => __ggNative.onOpen(); ws.onmessage = (e) => __ggNative.onMessage(e.data); ws.onclose = () => __ggNative.onClose(); },
+      send: (t) => ws?.send(t), disconnect: () => ws?.close(), startGyro: () => true, stopGyro() {}, gyroInfo: () => 'x', vibrate() {},
+      scanQr: () => setTimeout(() => __ggNative.onQr(`gyrogolf://join?h=127.0.0.1&p=8765&r=${room}`), 50),
+      startDiscovery() {}, stopDiscovery() {}, initialLink: () => '', appVersion: () => 'test',
+    };
+  }, room);
+  await phone2.goto('http://localhost:8093/assets/controller/index.html');
+  await phone2.fill('#in-name', 'Ben');
+  await phone2.click('#btn-scan');
+  await tv.waitForFunction(() => document.querySelector('#hud-player') && true);
+  await new Promise((r) => setTimeout(r, 1500));
+  await ctx2.close(); // Ben's phone disappears
+  await new Promise((r) => setTimeout(r, 800));
+  const menu = () => phone.locator('#btn-menu-turn:visible, #btn-menu-wait:visible').first();
+  await menu().waitFor({ timeout: 30000 });
+  await menu().click();
+  await phone.click('#btn-remove-dc');
+  await new Promise((r) => setTimeout(r, 500));
+  console.log('TV players after removing disconnected:', await tv.evaluate(() => document.getElementById('player-list').textContent));
+
+  // Host restarts the round from the phone, then quits to the lobby.
+  phone.on('dialog', (d) => d.accept());
+  await menu().waitFor({ timeout: 30000 });
+  await menu().click();
+  await phone.click('#btn-restart');
+  await phone.waitForFunction(() => !document.getElementById('screen-turn').classList.contains('hidden') && document.getElementById('t-stroke').textContent === '1', null, { timeout: 60000 });
+  console.log('after restart, stroke', await phone.textContent('#t-stroke'), 'hole', await phone.textContent('#t-hole'));
+  await menu().click();
+  await phone.click('#btn-quit');
+  await phone.waitForSelector('#screen-lobby:not(.hidden)', { timeout: 10000 });
+  console.log('quit -> phone back in lobby; TV lobby visible:', await tv.isVisible('#lobby'));
+
+  // The TV page restarts (renderer crash / app restart): same room code, the phone rejoins as itself.
+  const before = await tv.textContent('#room-code');
+  await tv.reload();
+  await tv.waitForFunction((c) => document.getElementById('room-code').textContent === c, before, { timeout: 15000 });
+  await tv.waitForFunction(() => /Ana/.test(document.getElementById('player-list').textContent), null, { timeout: 15000 });
+  console.log('TV restarted: room', before, '-> players', await tv.textContent('#player-list'));
+
+  // Clear players from the TV: the phone goes back to the join screen.
+  await tv.click('#btn-clear');
+  await phone.waitForSelector('#screen-join:not(.hidden)', { timeout: 5000 });
+  console.log('cleared -> phone shows:', await phone.textContent('#join-err'));
   console.log(errors.length ? errors.join('\n') : 'no page errors');
   await browser.close(); wss.close(); process.exit(errors.length ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(1); });
+})().catch((e) => { console.error(e.message.split('\n')[0]); console.error(errors.join('\n')); process.exit(1); });

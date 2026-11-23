@@ -38,6 +38,21 @@ export class SwingDetector {
     this.topT = 0;
     this.peak = null;
     this.lastEvent = null;
+    this.backAngle = 0; // how far the club has been taken back (rad)
+    this.liveSpeed = 0; // current downswing angular speed (rad/s)
+  }
+
+  /**
+   * Live swing progress for a power meter: { phase, value } where value is a fraction of the
+   * calibrated full swing — backswing length while going back, swing speed coming down.
+   */
+  progress() {
+    const fullBack = this.opts.putter ? 0.35 : 2.2; // rad: a full backswing (putts: a long stroke)
+    const ref = this.opts.putter ? this.opts.putterRefOmega : this.opts.refOmega;
+    if (this.state === STATES.BACKSWING) return { phase: 'backswing', value: this.backAngle / fullBack };
+    if (this.state === STATES.DOWNSWING) return { phase: 'downswing', value: Math.max(this.liveSpeed, this.peak?.omega ?? 0) / ref };
+    if (this.state === STATES.ADDRESS) return { phase: 'address', value: 0 };
+    return { phase: this.state, value: 0 };
   }
 
   /** Begin looking for an address position (player pressed "ready"). */
@@ -99,6 +114,7 @@ export class SwingDetector {
         const d = norm2(this.backDir);
         const along = arcX * d[0] + arcZ * d[1];
         if (along > 0) {
+          this.backAngle += along * dt;
           this.backDir[0] += arcX * dt;
           this.backDir[1] += arcZ * dt;
         }
@@ -116,6 +132,7 @@ export class SwingDetector {
         this.faceRoll += s.ry * dt;
         const d = norm2(this.backDir);
         const along = -(arcX * d[0] + arcZ * d[1]); // downswing speed (positive)
+        this.liveSpeed = along;
         if (!this.peak || along > this.peak.omega) {
           // Path: how far the arc's rotation axis is twisted away from the backswing plane.
           const perp = arcX * -d[1] + arcZ * d[0];

@@ -29,6 +29,11 @@ built for free by GitHub Actions on every push. See **[INSTALL.md](INSTALL.md)**
   phones, network discovery (`_gyrogolf._tcp`), on-device course storage and an allow-listed fetch
   proxy for OpenStreetMap, terrain tiles and Open-Meteo. Remote: D-pad to move, OK to select,
   Back to pause or exit. "Play with remote" lets one person play without a phone.
+  Also: a Wii-style power meter fed live by the phone with the caddie's target marked (shot power,
+  or putting pace for the actual green), a mini-map of each hole, graphics presets
+  (Auto/Low/Medium/High) with adaptive resolution, and generated course detail where open data is
+  too coarse: sunken bunkers with lips, raised greens with gentle contours, raised tee boxes, first
+  cut of rough, painted tree shadows, billboard trees and a cloudy sky.
 - **Phone (`app.gyrogolf.phone`):** a Kotlin shell around the controller UI. It reads the gyroscope
   natively at about 200 Hz into the same `SwingDetector`, and handles the socket to the TV,
   vibration, keep-awake, portrait lock, QR scanning (ZXing) and discovery.

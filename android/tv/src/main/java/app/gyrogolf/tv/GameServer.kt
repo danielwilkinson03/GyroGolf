@@ -58,6 +58,11 @@ class GameServer(private val activity: MainActivity) {
 
     fun close(id: Int) { clients[id]?.close() }
 
+    fun closeAll() {
+        if (clients.isNotEmpty()) Log.i(TAG, "page reloaded: closing ${clients.size} phone connection(s) so they rejoin")
+        for (c in clients.values) c.close(1012, "TV page reloaded")
+    }
+
     fun shutdown() {
         try { ws?.stop(500) } catch (e: Exception) { Log.w(TAG, "stop", e) }
     }

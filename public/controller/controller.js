@@ -43,6 +43,18 @@ const net = platform.createNet((n) => {
 });
 net.on('status', (s) => setStatus(s === 'open' ? null : 'Reconnecting…'));
 net.on('error', (m) => { $('join-err').textContent = m.error; show('join'); state.joined = false; });
+net.on('kicked', (m) => {
+  // The TV cleared the players: back to the join screen, as a new player next time.
+  state.joined = false;
+  state.autoJoin = false;
+  state.playerId = null;
+  state.turn = null;
+  sessionStorage.removeItem('gg-pid');
+  stopSwing();
+  $('host-menu').classList.add('hidden');
+  $('join-err').textContent = m.reason ?? 'Removed by the TV.';
+  show('join');
+});
 net.on('joined', (m) => {
   state.joined = true;
   state.playerId = m.playerId;
@@ -165,6 +177,7 @@ if (platform.needsAddress) {
 function renderLobby() {
   const m = state.lobby;
   if (!m) return;
+  updateHostMenu();
   $('lobby-players').innerHTML = m.players.map((p) => `<span class="chip"><i style="background:${p.color}"></i>${esc(p.name)}${p.id === m.hostId ? ' (host)' : ''}</span>`).join('');
   const isHost = m.hostId === state.playerId;
   $('host-controls').classList.toggle('hidden', !isHost);
@@ -182,22 +195,40 @@ function renderLobby() {
     $('sel-level').value = m.settings.level;
     $('sel-stimp').value = m.settings.stimp == null ? '' : String(m.settings.stimp);
     $('sel-units').value = m.settings.units;
+    $('sel-quality').value = m.settings.quality ?? 'auto';
   }
 }
-const sendSettings = (patch) => net.send({ t: 'settings', patch });
-$('sel-course').onchange = (e) => sendSettings({ courseId: e.target.value });
-$('sel-holes').onchange = (e) => sendSettings({ holes: e.target.value });
-$('sel-tee').onchange = (e) => sendSettings({ tee: Number(e.target.value) });
-$('sel-cond').onchange = (e) => sendSettings({ conditions: e.target.value });
-$('sel-level').onchange = (e) => sendSettings({ level: e.target.value });
-$('sel-stimp').onchange = (e) => sendSettings({ stimp: e.target.value ? Number(e.target.value) : null });
-$('sel-units').onchange = (e) => sendSettings({ units: e.target.value });
+// Only real taps change settings; the TV is the source of truth and is never overwritten by
+// values the WebView restored or that renderLobby() set programmatically.
+const sendSettings = (patch, e) => { if (e?.isTrusted !== false) net.send({ t: 'settings', patch }); };
+$('sel-course').onchange = (e) => sendSettings({ courseId: e.target.value }, e);
+$('sel-holes').onchange = (e) => sendSettings({ holes: e.target.value }, e);
+$('sel-tee').onchange = (e) => sendSettings({ tee: Number(e.target.value) }, e);
+$('sel-cond').onchange = (e) => sendSettings({ conditions: e.target.value }, e);
+$('sel-level').onchange = (e) => sendSettings({ level: e.target.value }, e);
+$('sel-stimp').onchange = (e) => sendSettings({ stimp: e.target.value ? Number(e.target.value) : null }, e);
+$('sel-units').onchange = (e) => sendSettings({ units: e.target.value }, e);
 $('btn-start').onclick = () => net.send({ t: 'start' });
 $('btn-del-course').onclick = () => {
   const id = $('sel-course').value;
   if (confirm('Delete this course from the TV?')) net.send({ t: 'delete-course', courseId: id });
 };
+$('sel-quality').onchange = (e) => sendSettings({ quality: e.target.value }, e);
 $('btn-continue').onclick = () => net.send({ t: 'next' });
+$('btn-clear').onclick = () => { if (confirm('Remove all players from the TV (including you)?')) net.send({ t: 'clear-players' }); };
+
+// Host menu during a round.
+for (const id of ['btn-menu-turn', 'btn-menu-wait']) $(id).onclick = () => $('host-menu').classList.remove('hidden');
+$('btn-menu-close').onclick = () => $('host-menu').classList.add('hidden');
+$('btn-restart').onclick = () => { $('host-menu').classList.add('hidden'); if (confirm('Restart the round from hole 1?')) net.send({ t: 'restart-round' }); };
+$('btn-quit').onclick = () => { $('host-menu').classList.add('hidden'); if (confirm('Quit the round and go back to the lobby?')) net.send({ t: 'quit-round' }); };
+$('btn-remove-dc').onclick = () => { $('host-menu').classList.add('hidden'); net.send({ t: 'remove-disconnected' }); };
+
+function updateHostMenu() {
+  const isHost = state.lobby?.hostId === state.playerId;
+  const inRound = !!state.lobby?.inRound;
+  for (const id of ['btn-menu-turn', 'btn-menu-wait']) $(id).classList.toggle('hidden', !(isHost && inRound));
+}
 
 // ---------------- course import ----------------
 $('btn-add-course').onclick = () => { show('import'); $('in-search').focus(); };
@@ -270,12 +301,31 @@ $('btn-cancel').onclick = () => { stopSwing(); show('turn'); };
 
 // ---------------- swinging ----------------
 let meterPeak = 0;
+let lastProgress = 0;
+
+/** The caddie's target as a fraction of this player's calibrated swing (putts: pace for the hole). */
+function swingTarget() {
+  const t = state.turn;
+  if (!t) return null;
+  if (t.putting) return t.puttOmega ? t.puttOmega / detector.opts.putterRefOmega : null;
+  return t.powerHint ?? 1;
+}
+
+function meterScale(target) { return Math.max(1.15, (target || 0) * 1.33); }
+
+function setMeter(value, target) {
+  const max = meterScale(target);
+  $('meter-fill').style.width = `${Math.min(100, (value / max) * 100)}%`;
+  $('meter-target').style.left = `${Math.min(100, ((target || 0) / max) * 100)}%`;
+  $('meter-target').classList.toggle('hidden', !target);
+}
+
 function startSwing() {
   const putting = state.turn?.putting;
   show('swing');
   $('swing-readout').classList.add('hidden');
   meterPeak = 0;
-  $('meter-fill').style.width = '0%';
+  setMeter(0, swingTarget());
   if (prefs.touch || !state.sensor) {
     $('touch-pad').classList.remove('hidden');
     $('swing-state').textContent = putting ? 'Swipe down, then push up gently' : 'Swipe down, then flick up';
@@ -295,11 +345,15 @@ function onSample(s) {
   if (state.calibrating) return calibrationSample(s);
   if (state.swinging !== 'motion') return;
   const ev = detector.feed(s);
-  // Live meter of arc speed.
-  const arc = Math.hypot(s.rx, s.rz);
-  const ref = detector.opts.putter ? detector.opts.putterRefOmega : detector.opts.refOmega;
-  if (detector.state === 'downswing') meterPeak = Math.max(meterPeak, arc / ref);
-  $('meter-fill').style.width = `${Math.min(100, meterPeak * 85)}%`;
+  // Live meter (here and on the TV): backswing length, then club speed, against the caddie's target.
+  const pr = detector.progress();
+  const target = swingTarget();
+  if (pr.phase === 'downswing') meterPeak = Math.max(meterPeak, pr.value);
+  setMeter(pr.phase === 'downswing' ? meterPeak : pr.value, target);
+  if (s.t - lastProgress > 70 && (pr.phase === 'backswing' || pr.phase === 'downswing' || pr.phase === 'address')) {
+    lastProgress = s.t;
+    net.send({ t: 'swing-progress', phase: pr.phase, value: pr.phase === 'downswing' ? meterPeak : pr.value, target });
+  }
   if (!ev) return;
   if (ev.type === 'address') { $('swing-state').textContent = 'Swing when ready'; vibrate(15); }
   if (ev.type === 'backswing') $('swing-state').textContent = 'Backswing…';
@@ -311,11 +365,14 @@ function onSample(s) {
 
 function sendSwing(sw) {
   state.swinging = false;
+  sw.target = swingTarget();
+  setMeter(sw.power, sw.target);
   if (prefs.flipFace) sw.faceAngle = -sw.faceAngle;
   if (prefs.flipPath) sw.path = -sw.path;
   vibrate(40);
   $('swing-state').textContent = 'Shot!';
-  $('swing-readout').innerHTML = `Power <b>${Math.round(sw.power * 100)}%</b> · Face <b>${fmtAngle(sw.faceAngle, 'open', 'closed')}</b><br>Path <b>${fmtAngle(sw.path, 'in-out', 'out-in')}</b> · Tempo <b>${sw.tempo.toFixed(1)}:1</b>`;
+  const vs = sw.target ? ` <small>(target ${Math.round(sw.target * 100)}%)</small>` : '';
+  $('swing-readout').innerHTML = `Power <b>${Math.round(sw.power * 100)}%</b>${vs} · Face <b>${fmtAngle(sw.faceAngle, 'open', 'closed')}</b><br>Path <b>${fmtAngle(sw.path, 'in-out', 'out-in')}</b> · Tempo <b>${sw.tempo.toFixed(1)}:1</b>`;
   $('swing-readout').classList.remove('hidden');
   net.send({ t: 'swing', swing: sw });
 }
