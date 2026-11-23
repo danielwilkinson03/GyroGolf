@@ -89,6 +89,7 @@ net.on('phase', (m) => {
 });
 
 net.on('turn', (m) => {
+  if (m.active !== state.turn?.active || m.stroke !== state.turn?.stroke || m.hole !== state.turn?.hole) state.shape = null; // new shot
   state.turn = m;
   state.phase = 'aiming';
   if (m.active === state.playerId) {
@@ -181,6 +182,7 @@ function renderLobby() {
   $('lobby-players').innerHTML = m.players.map((p) => `<span class="chip"><i style="background:${p.color}"></i>${esc(p.name)}${p.id === m.hostId ? ' (host)' : ''}</span>`).join('');
   const isHost = m.hostId === state.playerId;
   $('host-controls').classList.toggle('hidden', !isHost);
+  $('btn-resume').classList.toggle('hidden', !m.canResume);
   $('lobby-wait').classList.toggle('hidden', isHost);
   if (isHost) {
     const sel = $('sel-course');
@@ -209,19 +211,20 @@ $('sel-level').onchange = (e) => sendSettings({ level: e.target.value }, e);
 $('sel-stimp').onchange = (e) => sendSettings({ stimp: e.target.value ? Number(e.target.value) : null }, e);
 $('sel-units').onchange = (e) => sendSettings({ units: e.target.value }, e);
 $('btn-start').onclick = () => net.send({ t: 'start' });
+$('btn-resume').onclick = () => net.send({ t: 'resume' });
 $('btn-del-course').onclick = () => {
   const id = $('sel-course').value;
-  if (confirm('Delete this course from the TV?')) net.send({ t: 'delete-course', courseId: id });
+  askConfirm('Delete this course from the TV?', 'Delete').then((ok) => ok && net.send({ t: 'delete-course', courseId: id }));
 };
 $('sel-quality').onchange = (e) => sendSettings({ quality: e.target.value }, e);
 $('btn-continue').onclick = () => net.send({ t: 'next' });
-$('btn-clear').onclick = () => { if (confirm('Remove all players from the TV (including you)?')) net.send({ t: 'clear-players' }); };
+$('btn-clear').onclick = async () => { if (await askConfirm('Remove all players from the TV (including you)?', 'Clear players')) net.send({ t: 'clear-players' }); };
 
 // Host menu during a round.
 for (const id of ['btn-menu-turn', 'btn-menu-wait']) $(id).onclick = () => $('host-menu').classList.remove('hidden');
 $('btn-menu-close').onclick = () => $('host-menu').classList.add('hidden');
-$('btn-restart').onclick = () => { $('host-menu').classList.add('hidden'); if (confirm('Restart the round from hole 1?')) net.send({ t: 'restart-round' }); };
-$('btn-quit').onclick = () => { $('host-menu').classList.add('hidden'); if (confirm('Quit the round and go back to the lobby?')) net.send({ t: 'quit-round' }); };
+$('btn-restart').onclick = async () => { $('host-menu').classList.add('hidden'); if (await askConfirm('Restart the round from hole 1?', 'Restart')) net.send({ t: 'restart-round' }); };
+$('btn-quit').onclick = async () => { $('host-menu').classList.add('hidden'); if (await askConfirm('Quit the round and go back to the lobby?', 'Quit')) net.send({ t: 'quit-round' }); };
 $('btn-remove-dc').onclick = () => { $('host-menu').classList.add('hidden'); net.send({ t: 'remove-disconnected' }); };
 
 function updateHostMenu() {
@@ -278,6 +281,42 @@ function renderTurn() {
   const kind = w.speed < 0.5 ? 'calm' : Math.abs(w.rel) < 45 ? 'helping' : Math.abs(w.rel) > 135 ? 'into you' : w.rel > 0 ? 'left → right' : 'right → left';
   $('t-wind').textContent = `Wind ${m.units === 'yd' ? Math.round(w.speed * 2.237) + ' mph' : Math.round(w.speed * 3.6) + ' km/h'} ${kind} · Elev ${m.elev >= 0 ? '+' : ''}${m.units === 'yd' ? Math.round(m.elev * 3.281) + ' ft' : m.elev.toFixed(1) + ' m'}`;
   $('btn-ready').textContent = m.putting ? 'Ready to putt' : 'Ready to swing';
+  $('shaping').classList.toggle('hidden', !!m.putting);
+  const shape = m.shape ?? { curve: 0, height: 0, spin: 0 };
+  const mirror = prefs.lefty ? -1 : 1;
+  for (const seg of document.querySelectorAll('.seg')) {
+    let v = shape[seg.dataset.key] ?? 0;
+    if (seg.dataset.key === 'curve') v *= mirror;
+    for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', Number(b.dataset.v) === Math.round(v));
+  }
+}
+
+// Shot shaping: "Draw" bends right-to-left for right-handers (left-to-right for lefties).
+for (const seg of document.querySelectorAll('.seg')) {
+  for (const b of seg.querySelectorAll('button')) {
+    b.onclick = () => {
+      // Build on our own latest choice (the TV's echo of an earlier tap may still be on its way).
+      const shape = { ...(state.shape ?? state.turn?.shape ?? { curve: 0, height: 0, spin: 0 }) };
+      let v = Number(b.dataset.v);
+      if (seg.dataset.key === 'curve' && prefs.lefty) v = -v;
+      shape[seg.dataset.key] = v;
+      state.shape = shape;
+      net.send({ t: 'shape', shape });
+      vibrate(8);
+    };
+  }
+}
+
+/** In-app yes/no sheet (the WebView's confirm() shows an ugly "page says" dialog). */
+function askConfirm(text, yes = 'OK') {
+  return new Promise((resolve) => {
+    $('confirm-text').textContent = text;
+    $('confirm-yes').textContent = yes;
+    $('confirm').classList.remove('hidden');
+    const done = (v) => { $('confirm').classList.add('hidden'); resolve(v); };
+    $('confirm-yes').onclick = () => done(true);
+    $('confirm-no').onclick = () => done(false);
+  });
 }
 
 function changeClub(dir) {
@@ -297,6 +336,12 @@ for (const b of document.querySelectorAll('.aim[data-d]')) {
 $('aim-reset').onclick = () => net.send({ t: 'aim-reset' });
 
 $('btn-ready').onclick = () => startSwing();
+$('btn-practice').onclick = () => startSwing(true);
+net.on('practice-result', (m) => {
+  $('practice-result').textContent = m.text;
+  $('practice-result').classList.remove('hidden');
+  if (state.screen === 'swing' && state.practice) setTimeout(() => show('turn'), 1200);
+});
 $('btn-cancel').onclick = () => { stopSwing(); show('turn'); };
 
 // ---------------- swinging ----------------
@@ -320,15 +365,17 @@ function setMeter(value, target) {
   $('meter-target').classList.toggle('hidden', !target);
 }
 
-function startSwing() {
+function startSwing(practice = false) {
   const putting = state.turn?.putting;
+  state.practice = practice;
+  $('practice-result').classList.add('hidden');
   show('swing');
   $('swing-readout').classList.add('hidden');
   meterPeak = 0;
   setMeter(0, swingTarget());
   if (prefs.touch || !state.sensor) {
     $('touch-pad').classList.remove('hidden');
-    $('swing-state').textContent = putting ? 'Swipe down, then push up gently' : 'Swipe down, then flick up';
+    $('swing-state').textContent = (practice ? 'Practice: ' : '') + (putting ? 'Swipe down, then push up gently' : 'Swipe down, then flick up');
     state.swinging = 'touch';
     return;
   }
@@ -336,7 +383,7 @@ function startSwing() {
   detector.setOptions({ putter: !!putting, leftHanded: prefs.lefty, refOmega: prefs.refOmega });
   detector.arm();
   state.swinging = 'motion';
-  $('swing-state').textContent = 'Hold still at address…';
+  $('swing-state').textContent = practice ? 'Practice swing — hold still at address…' : 'Hold still at address…';
 }
 
 function stopSwing() { state.swinging = false; detector.reset(); }
@@ -370,11 +417,11 @@ function sendSwing(sw) {
   if (prefs.flipFace) sw.faceAngle = -sw.faceAngle;
   if (prefs.flipPath) sw.path = -sw.path;
   vibrate(40);
-  $('swing-state').textContent = 'Shot!';
+  $('swing-state').textContent = state.practice ? 'Practice swing' : 'Shot!';
   const vs = sw.target ? ` <small>(target ${Math.round(sw.target * 100)}%)</small>` : '';
   $('swing-readout').innerHTML = `Power <b>${Math.round(sw.power * 100)}%</b>${vs} · Face <b>${fmtAngle(sw.faceAngle, 'open', 'closed')}</b><br>Path <b>${fmtAngle(sw.path, 'in-out', 'out-in')}</b> · Tempo <b>${sw.tempo.toFixed(1)}:1</b>`;
   $('swing-readout').classList.remove('hidden');
-  net.send({ t: 'swing', swing: sw });
+  net.send({ t: state.practice ? 'practice' : 'swing', swing: sw });
 }
 
 // Touch fallback: drag down (backswing), then flick up (downswing). Speed of the flick = power,

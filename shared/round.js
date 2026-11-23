@@ -20,6 +20,21 @@ export class Round {
     this.startHole();
   }
 
+  /** Plain data for saving (resume after the TV app restarts). */
+  toJSON() {
+    return {
+      players: this.players, holeNumbers: this.holeNumbers, teeIndex: this.teeIndex, holeIdx: this.holeIdx,
+      scores: this.scores, balls: this.balls, teeOrder: this.teeOrder, lastHoleWinnerOrder: this.lastHoleWinnerOrder,
+    };
+  }
+
+  static fromJSON(course, j) {
+    const r = Object.create(Round.prototype);
+    Object.assign(r, structuredClone(j));
+    r.course = course;
+    return r;
+  }
+
   get hole() { return this.course.hole(this.holeNumbers[this.holeIdx]); }
   get finished() { return this.holeIdx >= this.holeNumbers.length; }
 
@@ -60,9 +75,11 @@ export class Round {
   }
 
   /**
-   * Record a simulated shot. Applies penalties per the Rules of Golf (simplified):
-   *  - water: 1 stroke, drop at the point it entered (moved back to dry ground), no nearer the hole
-   *  - out of bounds: stroke and distance (replay from the previous spot)
+   * Record a simulated shot. Penalties follow the Rules of Golf:
+   *  - water: 1 stroke, drop near where it went in (on dry ground, no nearer the hole)
+   *  - out of bounds: local Rule E-5 — 2 strokes, drop back in play near where it left the
+   *    playable area (no need to replay from the tee)
+   *  - at rest in the woods: unplayable, 1 stroke, drop at the nearest clear spot no nearer the hole
    */
   applyShot(pid, sim) {
     const b = this.balls[pid];
@@ -71,6 +88,7 @@ export class Round {
     b.teed = false;
     let penalty = 0;
     let message = '';
+    const pin = this.hole.pin;
     if (sim.result === 'holed') {
       b.holed = true;
       b.pos = this.pinPosition();
@@ -80,15 +98,22 @@ export class Round {
       b.pos = this.dropFromWater(sim.path, b.prevPos);
       message = 'In the water — penalty stroke, drop taken';
     } else if (sim.result === 'out') {
-      penalty = 1;
-      b.pos = [...b.prevPos];
-      if (b.lie === 'tee') b.teed = true;
-      message = 'Out of bounds — stroke and distance';
+      penalty = 2;
+      b.pos = this.dropFromOut(sim.path, b.prevPos);
+      message = 'Out of bounds — 2-stroke penalty, dropped back in play';
     } else {
       b.pos = [...sim.end];
+      if (this.course.surfaceAt(b.pos[0], b.pos[1]) === 'woods') {
+        const drop = this.course.findDrop(b.pos[0], b.pos[1], pin, 80);
+        if (drop) {
+          penalty = 1;
+          b.pos = drop;
+          message = 'Unplayable in the trees — penalty stroke, drop taken';
+        }
+      }
     }
     b.strokes += penalty;
-    if (!b.holed) b.lie = b.teed ? 'tee' : this.course.surfaceAt(b.pos[0], b.pos[1]);
+    if (!b.holed) b.lie = this.course.surfaceAt(b.pos[0], b.pos[1]);
     if (!b.holed && b.strokes >= MAX_STROKES) {
       b.holed = true;
       b.pickedUp = true;
@@ -96,6 +121,24 @@ export class Round {
     }
     if (b.holed) this.scores[pid][this.hole.number] = b.strokes;
     return { penalty, message, lie: b.lie, holed: b.holed, strokes: b.strokes };
+  }
+
+  /** Last point of the flight still over playable ground, then the nearest drop spot to it. */
+  dropFromOut(path, fallback) {
+    const c = this.course;
+    for (let i = path.length - 1; i >= 0; i--) {
+      let [x, y] = path[i];
+      if (c.surfaceAt(x, y) !== 'out') {
+        // Step a few metres back along the flight so the drop is clearly inside the boundary.
+        const prev = path[Math.max(0, i - 1)];
+        const d = Math.hypot(prev[0] - x, prev[1] - y);
+        if (d > 0.01) { const k = Math.min(1, 4 / d); x += (prev[0] - x) * k; y += (prev[1] - y) * k; }
+        const drop = c.findDrop(x, y, this.hole.pin, 45);
+        if (drop) return drop;
+        break;
+      }
+    }
+    return [...fallback];
   }
 
   dropFromWater(path, fallback) {

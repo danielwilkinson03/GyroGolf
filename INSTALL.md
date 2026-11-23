@@ -131,8 +131,9 @@ in desktop Chrome to see the game's console, network requests and frame rate.
 **Performance:** press Back during a round, then choose **Show FPS** for an on-screen readout
 (fps, p50/p95 frame time, CPU ms per frame, quality preset, render scale). The same numbers are in
 `window.__ggPerf` (read it from the `chrome://inspect` console). Graphics presets (Auto / Low /
-Medium / High) are on the TV lobby's **Graphics** button and in the phone host's settings. Auto starts
-at Medium on TVs and lowers the render resolution if frames run slow.
+Medium / High) are on the TV lobby's **Graphics** button and in the phone host's settings. Auto is
+Low on TVs. Every preset lowers its render resolution when frames run slow and raises it again once
+they're consistently fast.
 
 ## Uninstall
 

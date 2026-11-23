@@ -62,3 +62,29 @@ test('a well-struck putt at the right pace drops', () => {
   const r = simulateShot([0, 0, 0], { speed: v, launchDeg: 0, azimuthDeg: 0, spinRpm: 0, spinAxisDeg: 0 }, 0, green, { firmness: 0.5 }, { hole: { x: 0, y: 3 } });
   assert.equal(r.result, 'holed');
 });
+
+test('balls fly through woodland: no invisible wall', () => {
+  // A forest everywhere, 14 m canopy: most drives still go a long way and none hang in the air.
+  const forest = { ...flat, surfaceAt: () => 'rough', treeHeightAt: () => 14 };
+  let longOnes = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const r = simulateShot([0, 0, 0], stock('7I'), 0, forest, {}, { seed });
+    if (r.total > 100) longOnes++;
+    // Time in the air is never more than a normal flight plus a little.
+    const landed = r.path.findIndex((p) => p[2] <= 0.01 && p[3] > 0.5);
+    assert.ok(r.path[landed][3] < 9, `seed ${seed}: airborne for ${r.path[landed][3].toFixed(1)} s`);
+  }
+  assert.ok(longOnes >= 4, `only ${longOnes}/20 shots got through`);
+});
+
+test('shot shaping: draw curves left, fade right, high flies higher, more spin stops quicker', () => {
+  const shaped = (shape) => simulateShot([0, 0, 0], launchFromSwing(CLUB_BY_ID['6I'], { clubSpeed: CLUB_BY_ID['6I'].clubSpeed, shape }, 'fairway'), 0, flat, { firmness: 0.6 });
+  const straight = shaped({});
+  const draw = shaped({ curve: -1 }), fade = shaped({ curve: 1 });
+  assert.ok(draw.end[0] < -8 && fade.end[0] > 8, `draw ${draw.end[0].toFixed(1)} fade ${fade.end[0].toFixed(1)}`);
+  // Shaped shots still finish near the target line (they start the other way and bend back).
+  assert.ok(Math.abs(draw.end[0]) < 30 && Math.abs(fade.end[0]) < 30);
+  assert.ok(shaped({ height: 1 }).apex > straight.apex + 3 && shaped({ height: -1 }).apex < straight.apex - 3);
+  const rollOf = (r) => r.total - r.carry;
+  assert.ok(rollOf(shaped({ spin: 1 })) < rollOf(shaped({ spin: -1 })), 'more spin, less release');
+});

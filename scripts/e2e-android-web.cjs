@@ -96,8 +96,21 @@ function synthSwing(t0, { peak = 24, backMs = 900, downMs = 300 } = {}) {
   await phone.click('#btn-start');
   await phone.waitForSelector('#screen-turn:not(.hidden)', { timeout: 60000 });
   console.log('turn:', await phone.textContent('#t-club'), await phone.textContent('#t-dist'));
+  // Shot shaping: Draw + High; the TV echoes it back in the turn.
+  await phone.click('.seg[data-key="curve"] button[data-v="-1"]');
+  await phone.click('.seg[data-key="height"] button[data-v="1"]');
+  await phone.waitForSelector('.seg[data-key="height"] button[data-v="1"].on', { timeout: 5000 });
+  console.log('shape on TV:', JSON.stringify(await tv.evaluate(() => window.__ggState?.shape ?? null)));
+  // Practice swing: shows a result, no stroke taken.
+  await phone.click('#btn-practice');
+  const ps = synthSwing(500);
+  await phone.evaluate((flat) => { for (let i = 0; i < flat.length; i += 16) __ggNative.onGyro(flat.slice(i, i + 16)); }, ps.flat);
+  await phone.waitForSelector('#practice-result:not(.hidden)', { timeout: 15000 });
+  console.log('practice:', await phone.textContent('#practice-result'));
+  await phone.waitForSelector('#screen-turn:not(.hidden)', { timeout: 5000 });
+  console.log('still stroke', await phone.textContent('#t-stroke'));
   await phone.click('#btn-ready');
-  const sw = synthSwing(1000);
+  const sw = synthSwing(4000);
   // Feed the first part of the swing (address + backswing + start of downswing) and check the TV meter.
   const cut = 4 * (120 + 180 + 30);
   await phone.evaluate((flat) => { for (let i = 0; i < flat.length; i += 16) __ggNative.onGyro(flat.slice(i, i + 16)); }, sw.flat.slice(0, cut));
@@ -140,14 +153,16 @@ function synthSwing(t0, { peak = 24, backMs = 900, downMs = 300 } = {}) {
   console.log('TV players after removing disconnected:', await tv.evaluate(() => document.getElementById('player-list').textContent));
 
   // Host restarts the round from the phone, then quits to the lobby.
-  phone.on('dialog', (d) => d.accept());
+  const confirmYes = async () => { await phone.waitForSelector('#confirm:not(.hidden)'); await phone.click('#confirm-yes'); };
   await menu().waitFor({ timeout: 30000 });
   await menu().click();
   await phone.click('#btn-restart');
+  await confirmYes();
   await phone.waitForFunction(() => !document.getElementById('screen-turn').classList.contains('hidden') && document.getElementById('t-stroke').textContent === '1', null, { timeout: 60000 });
   console.log('after restart, stroke', await phone.textContent('#t-stroke'), 'hole', await phone.textContent('#t-hole'));
   await menu().click();
   await phone.click('#btn-quit');
+  await confirmYes();
   await phone.waitForSelector('#screen-lobby:not(.hidden)', { timeout: 10000 });
   console.log('quit -> phone back in lobby; TV lobby visible:', await tv.isVisible('#lobby'));
 

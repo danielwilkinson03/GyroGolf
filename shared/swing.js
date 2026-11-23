@@ -7,9 +7,8 @@
 // So the phone's y axis runs along the shaft. Rotation about y = the face opening/closing.
 // Rotation about the other two axes = the swing arc itself.
 //
-// The detector is grip-agnostic for the arc: it learns the backswing rotation direction and
-// treats the opposite direction as the downswing. Impact is the moment of peak downswing
-// angular speed, which is where a real club is fastest.
+// The detector is grip-agnostic for the arc: it learns the swing plane from the takeaway, then
+// tracks the club's angle along it. Impact is where the club returns to its address angle.
 
 const RAD = Math.PI / 180;
 
@@ -50,7 +49,7 @@ export class SwingDetector {
     const fullBack = this.opts.putter ? 0.35 : 2.2; // rad: a full backswing (putts: a long stroke)
     const ref = this.opts.putter ? this.opts.putterRefOmega : this.opts.refOmega;
     if (this.state === STATES.BACKSWING) return { phase: 'backswing', value: this.backAngle / fullBack };
-    if (this.state === STATES.DOWNSWING) return { phase: 'downswing', value: Math.max(this.liveSpeed, this.peak?.omega ?? 0) / ref };
+    if (this.state === STATES.DOWNSWING) return { phase: 'downswing', value: (this.impact ? this.impact.omega : Math.max(0, this.liveSpeed)) / ref };
     if (this.state === STATES.ADDRESS) return { phase: 'address', value: 0 };
     return { phase: this.state, value: 0 };
   }
@@ -62,17 +61,26 @@ export class SwingDetector {
   }
 
   get thresholds() {
+    // still: rad/s to count as "at address"; start: speed that begins the takeaway;
+    // minBack: smallest backswing (rad) that counts as a swing rather than a waggle;
+    // minImpact: slowest club rotation at impact that still hits the ball.
     return this.opts.putter
-      ? { still: 0.25, start: 0.35, follow: 0.5, minPeak: 0.4 }
-      : { still: 0.6, start: 1.6, follow: 0.55, minPeak: 4 };
+      ? { still: 0.25, start: 0.2, minBack: 0.04, minImpact: 0.12 }
+      : { still: 0.6, start: 0.7, minBack: 0.25, minImpact: 0.8 };
   }
 
   /**
    * Feed one sample: { t: ms, rx, ry, rz } with rotation rates in rad/s about device x, y, z.
    * Returns an event object when something notable happens, else null.
+   *
+   * The swing is tracked by club ANGLE, not speed: rotation along the swing arc is integrated from
+   * address. The top is where that angle peaks; impact is where the club comes back through the
+   * address angle (like a real club meeting the ball), and the speed there is the club speed. The
+   * swing only finishes once the club is well into the follow-through, so speed dips in the
+   * downswing, wrist hinge or a slow chip can't end it early.
    */
   feed(s) {
-    const dt = this.lastT == null ? 0 : Math.min(0.1, (s.t - this.lastT) / 1000);
+    const dt = this.lastT == null ? 0 : Math.max(0, Math.min(0.1, (s.t - this.lastT) / 1000));
     this.lastT = s.t;
     const th = this.thresholds;
     const arcX = s.rx, arcZ = s.rz; // components of the swing arc
@@ -87,9 +95,7 @@ export class SwingDetector {
         if (total < th.still) {
           if (this.stillSince == null) this.stillSince = s.t;
           if (s.t - this.stillSince > 400) {
-            this.state = STATES.ADDRESS;
-            this.faceRoll = 0;
-            this.backDir = [0, 0];
+            this.toAddress();
             return { type: 'address' };
           }
         } else this.stillSince = null;
@@ -101,7 +107,11 @@ export class SwingDetector {
         if (arcMag > th.start) {
           this.state = STATES.BACKSWING;
           this.backStart = s.t;
-          this.backDir = [arcX, arcZ];
+          this.backDir = [arcX * dt, arcZ * dt];
+          this.axis = norm2([arcX, arcZ]);
+          this.theta = 0;
+          this.topTheta = 0;
+          this.topT = s.t;
           return { type: 'backswing' };
         }
         // Waggles are fine; drift the roll integrator back to zero while settled.
@@ -111,39 +121,62 @@ export class SwingDetector {
 
       case STATES.BACKSWING: {
         this.faceRoll += s.ry * dt;
-        const d = norm2(this.backDir);
-        const along = arcX * d[0] + arcZ * d[1];
-        if (along > 0) {
-          this.backAngle += along * dt;
+        const w = arcX * this.axis[0] + arcZ * this.axis[1];
+        this.theta += w * dt;
+        if (w > 0) {
+          // Refine the swing-plane axis from the takeaway itself.
           this.backDir[0] += arcX * dt;
           this.backDir[1] += arcZ * dt;
+          this.axis = norm2(this.backDir);
         }
-        if (along < -th.start * 0.5) {
+        if (this.theta > this.topTheta) { this.topTheta = this.theta; this.topT = s.t; }
+        this.backAngle = this.topTheta;
+        // Clearly on the way back down from a real backswing -> downswing.
+        const back = Math.max(0.03, this.topTheta * 0.2);
+        if (this.topTheta >= th.minBack && this.theta < this.topTheta - back && w < 0) {
           this.state = STATES.DOWNSWING;
-          this.topT = s.t;
-          this.peak = null;
+          this.impact = null;
+          this.downPeak = 0;
           return { type: 'top' };
+        }
+        // A small waggle that came back: still at address.
+        if (this.topTheta < th.minBack && this.theta <= this.topTheta * 0.3 && total < th.start) {
+          this.toAddress();
+          return null;
         }
         if (s.t - this.backStart > 4000) { this.arm(); return { type: 'timeout' }; }
         return null;
       }
 
       case STATES.DOWNSWING: {
-        this.faceRoll += s.ry * dt;
-        const d = norm2(this.backDir);
-        const along = -(arcX * d[0] + arcZ * d[1]); // downswing speed (positive)
-        this.liveSpeed = along;
-        if (!this.peak || along > this.peak.omega) {
-          // Path: how far the arc's rotation axis is twisted away from the backswing plane.
-          const perp = arcX * -d[1] + arcZ * d[0];
-          this.peak = { omega: along, t: s.t, perp, faceRoll: this.faceRoll };
+        const w = -(arcX * this.axis[0] + arcZ * this.axis[1]); // downswing speed (positive)
+        this.liveSpeed = w;
+        this.downPeak = Math.max(this.downPeak, w);
+        const prevTheta = this.theta;
+        this.theta -= w * dt;
+        if (!this.impact) {
+          this.faceRoll += s.ry * dt;
+          if (this.theta <= 0 && prevTheta > 0) {
+            // Club back at the address angle: impact. Interpolate the exact moment.
+            const f = prevTheta / Math.max(1e-6, prevTheta - this.theta);
+            const perp = arcX * -this.axis[1] + arcZ * this.axis[0];
+            this.impact = { omega: w, t: (this.lastT - dt * 1000) + f * dt * 1000, perp, faceRoll: this.faceRoll };
+          }
+        } else if (s.t - this.impact.t < 25 && w > this.impact.omega) {
+          this.impact.omega = w; // allow for sensor noise right at impact
         }
-        const follow = this.peak.omega > th.minPeak && along < this.peak.omega * th.follow;
-        const timeout = s.t - this.topT > 1500;
-        if (follow || timeout) {
-          const result = this.peak.omega > th.minPeak ? this.computeResult() : null;
+        if (this.impact) {
+          const deepFollow = this.theta < -Math.min(0.6, this.topTheta * 0.4);
+          const stopped = w < this.impact.omega * 0.25;
+          if (deepFollow || stopped || s.t - this.impact.t > 500) {
+            this.state = STATES.IDLE;
+            if (this.impact.omega < th.minImpact) return { type: 'whiff' };
+            return { type: 'swing', swing: this.computeResult() };
+          }
+        } else if (s.t - this.topT > 1800) {
+          // Never came back through the ball (stopped short).
           this.state = STATES.IDLE;
-          return result ? { type: 'swing', swing: result } : { type: 'whiff' };
+          return { type: 'whiff' };
         }
         return null;
       }
@@ -151,8 +184,17 @@ export class SwingDetector {
     return null;
   }
 
+  toAddress() {
+    this.state = STATES.ADDRESS;
+    this.faceRoll = 0;
+    this.backDir = [0, 0];
+    this.theta = 0;
+    this.topTheta = 0;
+    this.backAngle = 0;
+  }
+
   computeResult() {
-    const p = this.peak;
+    const p = this.impact;
     const mirror = this.opts.leftHanded ? -1 : 1;
     const backMs = this.topT - this.backStart;
     const downMs = p.t - this.topT;
@@ -165,7 +207,7 @@ export class SwingDetector {
     // Good tempo (around 3:1 for full swings, 2:1 for putts) gives a centred strike.
     const idealTempo = this.opts.putter ? 2 : 3;
     const strike = clamp(1 - Math.abs(Math.log(tempo / idealTempo)) * 0.35, 0.55, 1);
-    return { peakOmega: p.omega, power, faceAngle, path, tempo, strike, backMs, downMs };
+    return { peakOmega: p.omega, power, faceAngle, path, tempo, strike, backMs, downMs, backAngle: this.topTheta };
   }
 }
 

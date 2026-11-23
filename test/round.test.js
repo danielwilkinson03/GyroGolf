@@ -30,7 +30,7 @@ test('honour on the tee, then farthest from the hole plays', () => {
   assert.equal(r.currentPlayerId(), 'a'); // a is farther
 });
 
-test('water costs a stroke and drops on dry land; OB is stroke and distance', () => {
+test('water costs a stroke and drops on dry land; OB is a 2-stroke drop back in play', () => {
   const r = new Round(course, [{ id: 'a', name: 'A' }]);
   const tee = r.balls.a.pos;
   const path = [[0, 300, 20, 0], [-100, 400, 15, 1], [-175, 430, 0, 2]];
@@ -38,11 +38,15 @@ test('water costs a stroke and drops on dry land; OB is stroke and distance', ()
   assert.equal(out.penalty, 1);
   assert.equal(r.balls.a.strokes, 2);
   assert.notEqual(course.surfaceAt(r.balls.a.pos[0], r.balls.a.pos[1]), 'water');
-  const before = [...r.balls.a.pos];
-  r.applyShot('a', sim([-555, -455, 0], 'out'));
-  assert.equal(r.balls.a.strokes, 4);
-  assert.deepEqual(r.balls.a.pos, before);
-  assert.notDeepEqual(before, tee);
+  // Sliced out of bounds: flight path crosses the boundary on the west side.
+  const outPath = [[-300, 300, 30, 0], [-470, 300, 20, 1], [-520, 300, 5, 2], [-555, 300, 0, 3]];
+  const ob = r.applyShot('a', sim([-555, 300, 0], 'out', outPath));
+  assert.equal(ob.penalty, 2);
+  assert.equal(r.balls.a.strokes, 5);
+  const [x, y] = r.balls.a.pos;
+  assert.ok(course.isDropSpot(x, y), `dropped on ${course.surfaceAt(x, y)}`);
+  assert.ok(x > -520 && x < -440, `dropped near where it left the course (x=${x.toFixed(0)})`);
+  assert.notDeepEqual(r.balls.a.pos, tee);
 });
 
 test('holing out records the score and the round advances', () => {
@@ -108,4 +112,26 @@ test('a late joiner starts the current hole from the tee', () => {
   assert.equal(r.addPlayer({ id: 'b', name: 'B' }), false);
   assert.equal(r.currentPlayerId(), 'b', 'b tees off');
   assert.equal(r.balls.b.lie, 'tee');
+});
+
+test('a ball at rest in the woods is an unplayable drop to clear ground', () => {
+  const r = new Round(course, [{ id: 'a', name: 'A' }]);
+  const woods = data.features.find((f) => f.type === 'woods').rings[0];
+  const [cx, cy] = woods.reduce((acc, p) => [acc[0] + p[0], acc[1] + p[1]], [0, 0]).map((v) => v / woods.length);
+  assert.equal(course.surfaceAt(cx, cy), 'woods');
+  const out = r.applyShot('a', sim([cx, cy, 0]));
+  assert.equal(out.penalty, 1);
+  assert.ok(course.isDropSpot(r.balls.a.pos[0], r.balls.a.pos[1]));
+});
+
+test('a round can be saved and resumed exactly where it was', () => {
+  const r = new Round(course, [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], { holes: [1, 2, 3] });
+  r.applyShot('a', sim([r.hole.pin[0], r.hole.pin[1] - 120, 0]));
+  const saved = JSON.parse(JSON.stringify(r.toJSON()));
+  const back = Round.fromJSON(course, saved);
+  assert.equal(back.currentPlayerId(), r.currentPlayerId());
+  assert.deepEqual(back.balls.a.pos, r.balls.a.pos);
+  assert.equal(back.hole.number, 1);
+  back.applyShot('b', sim([0, 0, 0], 'holed'));
+  assert.equal(back.scores.b[1], 1);
 });

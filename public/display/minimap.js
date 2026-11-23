@@ -101,13 +101,16 @@ export class Minimap {
     const u = Math.max(1, this.W / 160);
     if (aim && aim.dist > 0) {
       const h = (aim.heading * Math.PI) / 180;
-      const end = [aim.from[0] + Math.sin(h) * aim.dist, aim.from[1] + Math.cos(h) * aim.dist];
-      const [x0, y0] = this.px(aim.from), [x1, y1] = this.px(end);
+      // Predicted (possibly curving) flight, or a straight line along the aim.
+      const pts = aim.path && aim.path.length > 1 ? aim.path : [aim.from, [aim.from[0] + Math.sin(h) * aim.dist, aim.from[1] + Math.cos(h) * aim.dist]];
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.lineWidth = 1.5 * u;
       ctx.setLineDash([4 * u, 3 * u]);
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.beginPath();
+      pts.forEach((p, i) => { const [x, y] = this.px(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.stroke();
       ctx.setLineDash([]);
+      const [x1, y1] = this.px(pts.at(-1));
       ctx.beginPath(); ctx.arc(x1, y1, 4 * u, 0, 6.3); ctx.stroke();
     }
     // Pin flag.

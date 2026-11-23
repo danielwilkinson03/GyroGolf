@@ -44,6 +44,7 @@
         <label>Units<select id="sel-units"><option value="yd">Yards</option><option value="m">Metres</option></select></label>
       </div>
       <label>TV graphics<select id="sel-quality"><option value="auto">Auto (adapts to the TV)</option><option value="low">Low — smoothest</option><option value="medium">Medium</option><option value="high">High — best looking</option></select></label>
+      <button id="btn-resume" class="big hidden">Resume saved round</button>
       <button id="btn-start" class="big">Start round</button>
       <button id="btn-clear" class="secondary">Clear all players</button>
     </div>
@@ -80,7 +81,16 @@
       <button class="aim" data-d="1">›</button>
       <button class="aim" data-d="5">»</button>
     </div>
-    <button id="btn-ready" class="swing-btn">Ready to swing</button>
+    <div id="shaping" class="shaping">
+      <div class="seg" data-key="curve"><span>Shape</span><button data-v="-1">Draw</button><button data-v="0">Straight</button><button data-v="1">Fade</button></div>
+      <div class="seg" data-key="height"><span>Height</span><button data-v="-1">Low</button><button data-v="0">Normal</button><button data-v="1">High</button></div>
+      <div class="seg" data-key="spin"><span>Spin</span><button data-v="-1">Less</button><button data-v="0">Normal</button><button data-v="1">More</button></div>
+    </div>
+    <div class="swing-row">
+      <button id="btn-practice" class="secondary">Practice swing</button>
+      <button id="btn-ready" class="swing-btn">Ready to swing</button>
+    </div>
+    <p id="practice-result" class="card small hidden"></p>
     <button id="btn-menu-turn" class="secondary hidden">Round menu</button>
     <p class="muted small center" id="grip-help">Grip the phone like a club: top of the phone pointing at the ball, screen facing the target.</p>
   </section>
@@ -134,6 +144,15 @@
       <button id="btn-remove-dc">Remove disconnected players</button>
       <button id="btn-quit">Quit to lobby</button>
       <button id="btn-menu-close" class="big">Close</button>
+    </div>
+  </div>
+
+  <!-- In-app confirmation (instead of the browser's confirm() dialog) -->
+  <div id="confirm" class="sheet hidden">
+    <div class="sheet-inner">
+      <p id="confirm-text" class="confirm-text"></p>
+      <button id="confirm-yes" class="big">OK</button>
+      <button id="confirm-no">Cancel</button>
     </div>
   </div>
 

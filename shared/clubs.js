@@ -54,13 +54,35 @@ export function launchFromSwing(club, swing, lie = 'fairway') {
   // D-plane: start direction is mostly the face; curvature comes from face-to-path.
   const face = swing.faceAngle ?? 0;
   const path = swing.path ?? 0;
-  const azimuthDeg = club.putter ? face * 0.9 + path * 0.1 : face * 0.75 + path * 0.25;
+  let azimuthDeg = club.putter ? face * 0.9 + path * 0.1 : face * 0.75 + path * 0.25;
   const faceToPath = face - path;
   // Spin axis tilt grows with face-to-path and is stronger with less loft.
-  const spinAxisDeg = club.putter ? 0 : Math.max(-45, Math.min(45, faceToPath * (2.2 - club.loft / 60)));
+  let spinAxisDeg = club.putter ? 0 : faceToPath * (2.2 - club.loft / 60);
+
+  // Intentional shot shaping (from the aim screen): what a player does by changing setup.
+  const sh = swing.shape;
+  if (sh && !club.putter) {
+    const curve = clampN(sh.curve), height = clampN(sh.height), spin = clampN(sh.spin);
+    // Curve: negative = right-to-left (a draw for right-handers). Start it the other side of the
+    // target and tilt the spin axis so it bends back; less effect with lofted clubs.
+    const shapeK = 2.2 - club.loft / 60;
+    spinAxisDeg += curve * 7 * shapeK;
+    azimuthDeg -= curve * 2.6;
+    // Height: ball position / shaft lean. Higher launch + a little more spin, or a lower punch.
+    launchDeg += height * (club.loft < 20 ? 2 : 3.5);
+    spinRpm *= 1 + height * 0.12;
+    speed *= 1 - Math.abs(height) * 0.015;
+    // Spin: more (zip / check) or less (release / run-out).
+    spinRpm *= 1 + spin * 0.3;
+    launchDeg -= spin * 0.7;
+  }
+  spinAxisDeg = Math.max(-45, Math.min(45, spinAxisDeg));
+  launchDeg = Math.max(club.putter ? 0 : 1, launchDeg);
 
   return { speed, launchDeg, azimuthDeg, spinRpm, spinAxisDeg };
 }
+
+const clampN = (v) => Math.max(-1, Math.min(1, Number(v) || 0));
 
 export const LIE_EFFECTS = {
   tee: { speed: 1.0, spin: 1.0, launch: 0 },

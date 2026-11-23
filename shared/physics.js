@@ -105,6 +105,7 @@ export function simulateShot(start, launch, aimDeg, terrain, env = {}, opts = {}
   let carryPoint = null;
   let apex = start[2];
   let bounces = 0;
+  let treeHits = 0;
   let result = 'ok';
   let sampleClock = 0;
   const groundAt = (x, y) => terrain.heightAt(x, y);
@@ -135,16 +136,18 @@ export function simulateShot(start, launch, aimDeg, terrain, env = {}, opts = {}
       s.omega *= Math.exp(-dt / 24); // spin decay
       apex = Math.max(apex, s.p[2]);
 
-      // Trees: a ball travelling through canopy gets knocked about and slowed.
+      // Trees: flying through canopy there's a chance per metre of clipping a branch (most balls
+      // find gaps). A hit deflects the ball and costs speed, but never stops it dead in the air.
       const treeH = terrain.treeHeightAt ? terrain.treeHeightAt(s.p[0], s.p[1]) : 0;
-      if (treeH > 0 && s.p[2] - groundAt(s.p[0], s.p[1]) < treeH) {
-        if (rng() < dt * 25) {
-          // Deflect off a branch: random new heading, big speed loss.
-          const k = 0.2 + 0.35 * rng();
+      if (treeH > 0 && treeHits < 2 && s.p[2] - groundAt(s.p[0], s.p[1]) < treeH) {
+        const metres = Math.hypot(s.v[0], s.v[1]) * dt;
+        if (rng() < metres / 45) {
+          treeHits++;
+          const k = 0.35 + 0.35 * rng();
           const hs = Math.hypot(s.v[0], s.v[1]) * k;
-          const ang = Math.atan2(s.v[0], s.v[1]) + (rng() - 0.5) * 2.6;
-          s.v = [Math.sin(ang) * hs, Math.cos(ang) * hs, Math.min(s.v[2], 0) * k];
-          s.omega *= 0.3;
+          const ang = Math.atan2(s.v[0], s.v[1]) + (rng() - 0.5) * 1.6;
+          s.v = [Math.sin(ang) * hs, Math.cos(ang) * hs, Math.min(s.v[2] * k, 2) - 0.5];
+          s.omega *= 0.4;
         }
       }
 

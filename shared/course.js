@@ -206,7 +206,8 @@ export class Course {
   }
 
   treeHeightAt(x, y) {
-    if (this.surfaceCodeAt(x, y) === SURF.woods) return 14;
+    // Woodland canopy varies between ~9 and ~19 m.
+    if (this.surfaceCodeAt(x, y) === SURF.woods) return 14 + 5 * Math.sin(x * 0.071 + y * 0.053) * Math.cos(x * 0.031 - y * 0.047);
     const cx = Math.floor(x / this.treeCell), cy = Math.floor(y / this.treeCell);
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       const b = this.treeBuckets.get(`${cx + dx},${cy + dy}`);
@@ -214,6 +215,33 @@ export class Course {
       for (const tr of b) if (Math.hypot(tr.x - x, tr.y - y) < tr.r) return tr.h;
     }
     return 0;
+  }
+
+  /** In-bounds, playable ground (not water, woods or out of bounds) — where a drop may be taken. */
+  isDropSpot(x, y) {
+    const c = this.surfaceCodeAt(x, y);
+    return c !== SURF.out && c !== SURF.water && c !== SURF.woods && c !== SURF.bunker && c !== SURF.green;
+  }
+
+  /**
+   * Nearest drop spot to (x, y) within maxR metres, preferring spots no nearer the hole than `ref`.
+   * Returns [x, y, z] or null.
+   */
+  findDrop(x, y, pin, maxR = 45, ref = [x, y]) {
+    const refD = pin ? Math.hypot(ref[0] - pin[0], ref[1] - pin[1]) : 0;
+    let fallback = null;
+    for (let r = 0; r <= maxR; r += 1) {
+      const steps = Math.max(1, Math.round(r * 1.5));
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2;
+        const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+        if (!this.isDropSpot(px, py)) continue;
+        const spot = [px, py, this.heightAt(px, py)];
+        if (!pin || Math.hypot(px - pin[0], py - pin[1]) >= refD - 0.5) return spot;
+        fallback ??= spot;
+      }
+    }
+    return fallback;
   }
 
   // ---------- holes ----------
