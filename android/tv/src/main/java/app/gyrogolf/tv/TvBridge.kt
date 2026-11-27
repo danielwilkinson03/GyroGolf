@@ -41,7 +41,12 @@ class TvBridge(
     fun logPerf(json: String) {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return
         val mi = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
-        o.put("pssMb", mi.totalPss / 1024)
+        // Same breakdown as `dumpsys meminfo` (TOTAL PSS includes graphics/GL memory).
+        fun stat(k: String) = (mi.getMemoryStat(k)?.toLongOrNull() ?: 0L) / 1024
+        o.put("pssMb", stat("summary.total-pss").takeIf { it > 0 } ?: (mi.totalPss / 1024L))
+        o.put("graphicsMb", stat("summary.graphics"))
+        o.put("javaHeapMb", stat("summary.java-heap"))
+        o.put("nativeHeapMb", stat("summary.native-heap"))
         android.util.Log.i("GyroGolfPerf", o.toString())
     }
 

@@ -42,10 +42,11 @@ export function launchFromSwing(club, swing, lie = 'fairway') {
   let spinRpm = club.spin * Math.min(1.25, Math.max(0.35, ratio)) ** 0.85;
 
   const lieFx = LIE_EFFECTS[lie] ?? LIE_EFFECTS.fairway;
+  const lk = swing.lieK ?? 1; // difficulty: 1 = full lie effects, smaller = more forgiving
   if (!club.putter) {
-    speed *= lieFx.speed;
-    spinRpm *= lieFx.spin;
-    launchDeg += lieFx.launch;
+    speed *= 1 - (1 - lieFx.speed) * lk;
+    spinRpm *= 1 - (1 - lieFx.spin) * lk;
+    launchDeg += lieFx.launch * lk;
     if (club.id === 'DR' && lie !== 'tee') speed *= 0.93; // driver off the deck
   } else {
     speed *= lie === 'green' || lie === 'fringe' ? 1 : lie === 'fairway' ? 0.85 : 0.6;

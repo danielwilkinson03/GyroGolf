@@ -103,7 +103,7 @@ export class Round {
       message = 'Out of bounds — 2-stroke penalty, dropped back in play';
     } else {
       b.pos = [...sim.end];
-      if (this.course.inTrees(b.pos[0], b.pos[1])) {
+      if (this.course.isUnplayable(b.pos[0], b.pos[1])) {
         const drop = this.course.findDrop(b.pos[0], b.pos[1], pin, 80);
         if (drop) {
           penalty = 1;
@@ -225,7 +225,7 @@ export function suggestClub(course, pos, target, env, lie, playerPower = 1, opts
     if (club.putter) continue;
     if (club.id === 'DR' && lie !== 'tee') continue;
     const L = launchFromSwing(club, { clubSpeed: club.clubSpeed * playerPower }, lie);
-    const sim = simulateShot(pos, L, aim, course, { ...env, firmness: env.firmness }, { dt: 0.01 });
+    const sim = simulateShot(pos, L, aim, course, { ...env, firmness: env.firmness }, { dt: 0.01, noTrees: true });
     const along = sim.total;
     results.push({ clubId: club.id, carry: sim.carry, total: along, end: sim.end });
   }

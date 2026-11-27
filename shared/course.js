@@ -9,6 +9,15 @@ export const SURF_NAMES = Object.fromEntries(Object.entries(SURF).map(([k, v]) =
 // Painting order: later wins.
 const PAINT_ORDER = ['rough', 'deep_rough', 'woods', 'fairway', 'path', 'tee', 'green', 'bunker', 'water'];
 
+function mulberry(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export class Course {
   constructor(data, opts = {}) {
     this.data = data;
@@ -67,10 +76,23 @@ export class Course {
     };
     const h = this.heights;
     // Smooth the DEM under greens and tees (removes data noise) before shaping them.
+    // Smooth only the masked cells (greens/tees are a tiny part of the course).
     const smoothWhere = (mask, passes, strength) => {
+      const idx = [];
+      for (let i = 0; i < n; i++) if (mask[i] > 0) idx.push(i);
+      const tmp = new Float32Array(idx.length);
       for (let p = 0; p < passes; p++) {
-        const avg = blur(h);
-        for (let i = 0; i < n; i++) if (mask[i] > 0) h[i] += (avg[i] - h[i]) * Math.min(1, mask[i] * strength);
+        idx.forEach((i, k) => {
+          const r = (i / cols) | 0, c = i - r * cols;
+          let sum = 0, cnt = 0;
+          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            const rr = r + dr, cc = c + dc;
+            if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
+            sum += h[rr * cols + cc]; cnt++;
+          }
+          tmp[k] = h[i] + (sum / cnt - h[i]) * Math.min(1, mask[i] * strength);
+        });
+        idx.forEach((i, k) => { h[i] = tmp[k]; });
       }
     };
     const gB = blur(green), tB = blur(tee), bB = blur(bunker), wB = blur(water);
@@ -136,19 +158,23 @@ export class Course {
       for (const f of feats) if (f.type === type) this.fillRings(grid, f.rings, SURF[type]);
     }
     // Fringe: a 1.5 m collar of shorter grass around every green.
+    // Paint outward from green cells only (scanning the whole course for nearby green was the
+    // slowest part of loading a big course on a TV).
     const collar = Math.max(1, Math.round(1.5 / res));
     const g = grid;
     const out = new Uint8Array(g);
-    for (let y = 0; y < this.sRows; y++) {
-      for (let x = 0; x < this.sCols; x++) {
-        const v = g[y * this.sCols + x];
-        if (v === SURF.green || v === SURF.bunker || v === SURF.water || v === SURF.out) continue;
-        search: for (let dy = -collar; dy <= collar; dy++) {
-          for (let dx = -collar; dx <= collar; dx++) {
-            const xx = x + dx, yy = y + dy;
-            if (xx < 0 || yy < 0 || xx >= this.sCols || yy >= this.sRows) continue;
-            if (g[yy * this.sCols + xx] === SURF.green) { out[y * this.sCols + x] = SURF.fringe; break search; }
-          }
+    const C = this.sCols, R = this.sRows;
+    for (let i = 0; i < g.length; i++) {
+      if (g[i] !== SURF.green) continue;
+      const y = (i / C) | 0, x = i - y * C;
+      for (let dy = -collar; dy <= collar; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= R) continue;
+        for (let dx = -collar; dx <= collar; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= C) continue;
+          const j = yy * C + xx, v = g[j];
+          if (v !== SURF.green && v !== SURF.bunker && v !== SURF.water && v !== SURF.out) out[j] = SURF.fringe;
         }
       }
     }
@@ -193,9 +219,29 @@ export class Course {
   }
 
   // ---------- trees ----------
+  /**
+   * The single list of trees used by BOTH physics and rendering (so you never hit a tree you can't
+   * see): every mapped tree plus woodland filled at ~7 m spacing. Deterministic per course.
+   * Each tree: { id, x, y, h (height m), w (canopy width m), kind (0 broadleaf, 1 conifer, 2 tall pine) }.
+   */
   buildTreeIndex() {
-    // Individual mapped trees plus woodland areas (canopy height).
-    this.trees = (this.data.trees ?? []).map(([x, y, h]) => ({ x, y, h: h ?? 12, r: (h ?? 12) * 0.3 }));
+    const rng = mulberry(3);
+    const KIND_W = [0.85, 0.5, 0.55];
+    const make = (x, y, h, kind) => {
+      const hh = h * (0.9 + rng() * 0.2);
+      return { x, y, h: hh, w: hh * KIND_W[kind] * (0.85 + rng() * 0.3), kind };
+    };
+    const list = (this.data.trees ?? []).map(([x, y, h]) => make(x, y, h ?? 12, Math.floor(rng() * 3)));
+    const step = 7;
+    for (let y = this.sMinY; y < this.sMinY + this.sRows * this.res; y += step) {
+      for (let x = this.sMinX; x < this.sMinX + this.sCols * this.res; x += step) {
+        const jx = x + (rng() - 0.5) * step, jy = y + (rng() - 0.5) * step;
+        const keep = rng() < 0.75, h = 10 + rng() * 10, kind = Math.floor(rng() * 3);
+        if (keep && this.surfaceCodeAt(jx, jy) === SURF.woods) list.push(make(jx, jy, h, kind));
+      }
+    }
+    list.forEach((t, i) => { t.id = i; });
+    this.trees = list;
     this.treeCell = 20;
     this.treeBuckets = new Map();
     for (const tr of this.trees) {
@@ -205,19 +251,56 @@ export class Course {
     }
   }
 
-  treeHeightAt(x, y) {
-    // Woodland canopy varies between ~9 and ~19 m.
-    if (this.surfaceCodeAt(x, y) === SURF.woods) return 14 + 5 * Math.sin(x * 0.071 + y * 0.053) * Math.cos(x * 0.031 - y * 0.047);
+  /**
+   * The tree a ball at (x, y), `z` metres above the ground, is inside — 'trunk' (lower part, close to
+   * the stem) or 'canopy' (within the drawn crown) — or null. Only where a tree is actually drawn.
+   */
+  treeAt(x, y, z) {
     const cx = Math.floor(x / this.treeCell), cy = Math.floor(y / this.treeCell);
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       const b = this.treeBuckets.get(`${cx + dx},${cy + dy}`);
       if (!b) continue;
-      for (const tr of b) if (Math.hypot(tr.x - x, tr.y - y) < tr.r) return tr.h;
+      for (const tr of b) {
+        if (z > tr.h || z < 0) continue;
+        const d = Math.hypot(tr.x - x, tr.y - y);
+        const crownBottom = tr.h * (tr.kind === 2 ? 0.62 : tr.kind === 0 ? 0.3 : 0.12);
+        if (d < 0.35 && z < crownBottom + 1) return { tree: tr, part: 'trunk' };
+        // Crowns taper toward the top for conifers; broadleaf crowns are rounder.
+        const rel = (z - crownBottom) / Math.max(1, tr.h - crownBottom);
+        const radius = (tr.w / 2) * 0.85 * (tr.kind === 0 ? Math.sqrt(Math.max(0, 1 - (2 * rel - 1) ** 2)) : Math.max(0, 1 - rel));
+        if (rel >= 0 && rel <= 1 && d < radius) return { tree: tr, part: 'canopy' };
+      }
     }
+    return null;
+  }
+
+  /** Legacy: canopy height if a tree crown is over (x, y), else 0. */
+  treeHeightAt(x, y) {
+    for (let z = 2; z < 25; z += 3) { const t = this.treeAt(x, y, z); if (t) return t.tree.h; }
     return 0;
   }
 
-  /** Number of mapped trees whose trunk is within r metres. */
+  /** Distance to the nearest tree trunk within maxR (Infinity if none). */
+  nearestTrunk(x, y, maxR = 5) {
+    const cx = Math.floor(x / this.treeCell), cy = Math.floor(y / this.treeCell);
+    let best = Infinity;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      for (const tr of this.treeBuckets.get(`${cx + dx},${cy + dy}`) ?? []) best = Math.min(best, Math.hypot(tr.x - x, tr.y - y));
+    }
+    return best <= maxR ? best : Infinity;
+  }
+
+  /**
+   * Genuinely unplayable (worth a penalty drop): right up against a trunk, or so deep in a wood that
+   * there's no open ground within 20 m. A bad lie under the trees is NOT unplayable — you play it.
+   */
+  isUnplayable(x, y) {
+    if (this.nearestTrunk(x, y, 1.2) < 1.2) return true;
+    if (this.surfaceCodeAt(x, y) !== SURF.woods) return false;
+    return !this.findDrop(x, y, null, 20);
+  }
+
+  /** Number of trees whose trunk is within r metres. */
   treesNear(x, y, r) {
     const cx = Math.floor(x / this.treeCell), cy = Math.floor(y / this.treeCell);
     const span = Math.ceil(r / this.treeCell);
@@ -236,7 +319,7 @@ export class Course {
   /** In-bounds, playable ground (not water, the trees or out of bounds) — where a drop may be taken. */
   isDropSpot(x, y) {
     const c = this.surfaceCodeAt(x, y);
-    return c !== SURF.out && c !== SURF.water && c !== SURF.woods && c !== SURF.bunker && c !== SURF.green && this.treesNear(x, y, 8) < 3;
+    return c !== SURF.out && c !== SURF.water && c !== SURF.woods && c !== SURF.bunker && c !== SURF.green && this.nearestTrunk(x, y, 3) > 2.5;
   }
 
   /**

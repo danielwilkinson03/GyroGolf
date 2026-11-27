@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { Course } from '../shared/course.js';
 
@@ -58,11 +59,16 @@ test('imports a mapped course: holes, tees, pin, surfaces, water relation and el
   const port = server.address().port;
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gg-')), 'mock.json');
   const env = { ...process.env, OVERPASS_URL: `http://localhost:${port}/api/interpreter`, TERRAIN_TILES: `http://localhost:${port}/tiles/{z}/{x}/{y}.png` };
-  await new Promise((resolve, reject) => {
-    execFile(process.execPath, ['scripts/import-course.js', '--near', `${LAT},${LON}`, '--id', 'mock', '--out', out, '--cell', '4'],
-      { env, cwd: new URL('..', import.meta.url).pathname }, (err, stdout, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve(stdout)));
-  });
-  server.close();
+  try {
+    await new Promise((resolve, reject) => {
+      // fileURLToPath (not URL.pathname, which is "/C:/…" on Windows and makes spawn fail).
+      execFile(process.execPath, ['scripts/import-course.js', '--near', `${LAT},${LON}`, '--id', 'mock', '--out', out, '--cell', '4'],
+        { env, cwd: fileURLToPath(new URL('..', import.meta.url)), timeout: 60000 }, (err, stdout, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve(stdout)));
+    });
+  } finally {
+    server.closeAllConnections?.();
+    server.close(); // always, so a failure can't leave the test run hanging
+  }
 
   const data = JSON.parse(fs.readFileSync(out, 'utf8'));
   assert.equal(data.name, 'Mock Links');
@@ -84,7 +90,7 @@ test('imports a mapped course: holes, tees, pin, surfaces, water relation and el
   assert.equal(c.surfaceAt(...off(-60, 220)), 'water');
   assert.equal(c.surfaceAt(...off(-130, 100)), 'rough');
   assert.equal(c.surfaceAt(...off(-200, 100)), 'out');
-  assert.ok(c.treeHeightAt(...off(-60, 100)) >= 15);
+  assert.ok(c.trees.some((t) => Math.hypot(t.x - off(-60, 100)[0], t.y - off(-60, 100)[1]) < 0.5 && t.h > 13), 'mapped tree (15 m ± 10%)');
   assert.equal(c.surfaceAt(...off(90, 100)), 'woods', 'landcover=trees becomes woods');
   assert.ok(c.inTrees(...off(90, 100)));
   assert.ok(c.treesNear(...off(-100, 295), 10) >= 2, 'tree_row becomes a line of trees');

@@ -12,6 +12,7 @@ import { clubSpeedFor } from '/shared/swing.js';
 import { M_TO_YD } from '/shared/geo.js';
 import { importCourse, searchCourses, slugify } from '/shared/importer.js';
 import { initRemoteNav } from './remote.js';
+import { applyDifficulty, difficulty, DIFFICULTY } from '/shared/difficulty.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAYER_COLORS = [0xffffff, 0x4fc3ff, 0xff8a3d, 0xd58bff];
@@ -29,7 +30,7 @@ const state = {
   room: store.get('gg-room'),
   players: [], // {id, name, connected}
   courses: [],
-  settings: { courseId: null, holes: 'all', tee: 0, conditions: 'live', stimp: null, units: 'yd', level: 'amateur', quality: store.get('gg-quality') || 'auto' },
+  settings: { courseId: null, holes: 'all', tee: 0, conditions: 'live', stimp: null, units: 'yd', level: 'amateur', quality: store.get('gg-quality') || 'auto', difficulty: store.get('gg-difficulty') || 'normal' },
   phase: 'lobby',
   course: null,
   round: null,
@@ -223,12 +224,14 @@ function sanitizeSettings(p = {}) {
   if (['yd', 'm'].includes(p.units)) out.units = p.units;
   if (LEVELS[p.level]) out.level = p.level;
   if (p.quality === 'auto' || QUALITY[p.quality]) out.quality = p.quality;
+  if (DIFFICULTY[p.difficulty]) out.difficulty = p.difficulty;
   return out;
 }
 
 function applySettings(patch) {
   Object.assign(state.settings, patch);
   if (patch.quality) { store.set('gg-quality', patch.quality); scene.applyQuality(effectiveTier(patch.quality)); }
+  if (patch.difficulty) store.set('gg-difficulty', patch.difficulty);
   broadcastLobby();
 }
 
@@ -279,7 +282,8 @@ function renderCourseSummary() {
   $('course-summary').innerHTML = `<b>${esc(c.name)}</b>${c.demo ? '<span class="badge">DEMO</span>' : ''}
     <div class="sub">${esc([c.location, c.country].filter(Boolean).join(', '))}</div>
     <div class="sub">${c.holes} holes · par ${c.par} · ${fmtDist(c.lengthM)}</div>
-    <div class="sub">Holes: ${s.holes} · Tees: ${s.tee ? 'forward' : 'back'} · Conditions: ${s.conditions} · Level: ${s.level}</div>`;
+    <div class="sub">Holes: ${s.holes} · Tees: ${s.tee ? 'forward' : 'back'} · Conditions: ${s.conditions} · Level: ${s.level} · Difficulty: ${difficulty(s.difficulty).label}</div>`;
+  $('btn-difficulty').textContent = `Difficulty: ${difficulty(s.difficulty).label}`;
   const sv = state.phase === 'lobby' ? savedRound() : null;
   $('btn-resume-round').classList.toggle('hidden', !sv);
   if (sv) $('btn-resume-round').textContent = `Resume round · hole ${sv.round.holeNumbers[sv.round.holeIdx]}`;
@@ -311,6 +315,9 @@ let startToken = 0;
 /** Load + build the course and fetch conditions. Returns false if cancelled (Back / quit). */
 async function prepareCourse(meta) {
   const token = ++startToken; // a quit while loading cancels this start
+  const T0 = performance.now(), times = {};
+  let lap = T0;
+  const mark = (k) => { const n = performance.now(); times[k] = Math.round(n - lap); lap = n; };
   state.phase = 'loading';
   net.send({ t: 'phase', phase: 'loading' });
   scene.paused = false;
@@ -318,8 +325,11 @@ async function prepareCourse(meta) {
   $('loading').classList.remove('hidden');
   $('loading-text').textContent = `Loading ${meta.name}…`;
   await nextFrame();
+  // Weather in parallel with building the course (it used to wait until the end).
+  const weatherP = Promise.race([getConditions(meta.origin ?? { lat: 0, lon: 0 }), new Promise((r) => setTimeout(() => r(null), 5000))]);
   const reuse = state.course?.data?.id === meta.id && state.courseStimp === state.settings.stimp && state.builtQuality === scene.effectiveQuality;
   const data = reuse ? null : await platform.loadCourse(meta.id);
+  mark('fetchParse');
   if (token !== startToken) return false;
   if (data) {
     // Building the course is the slow part on a TV; reuse it when replaying the same course.
@@ -327,15 +337,22 @@ async function prepareCourse(meta) {
     await nextFrame();
     state.course = new Course(data, { greenSpeed: state.settings.stimp ?? undefined });
     state.courseStimp = state.settings.stimp;
+    mark('courseModel');
     if (token !== startToken) return false;
     $('loading-text').textContent = 'Painting the course…';
     await nextFrame();
     scene.loadCourse(state.course);
+    Object.assign(times, scene.loadTimes ?? {});
+    mark('scene');
     state.builtQuality = scene.effectiveQuality;
     if (token !== startToken) return false;
   }
   $('loading-text').textContent = 'Checking conditions on the course…';
-  state.conditions = await getConditions(state.course.data.origin);
+  state.conditions = (await weatherP) ?? (await getConditions(state.course.data.origin).catch(() => null)) ?? { live: false, source: 'default', tempC: 16, humidity: 60, windSpeed: 3, windFromDeg: 240, weatherCode: 1, firmness: 0.6 };
+  mark('weather');
+  times.total = Math.round(performance.now() - T0);
+  console.log('[load]', JSON.stringify(times));
+  platform.logPerf?.({ load: times, course: meta.id, tier: scene.effectiveQuality });
   if (token !== startToken) return false;
   state.env = envFromConditions(state.conditions, state.course);
   scene.setWind(state.env.wind);
@@ -413,10 +430,11 @@ async function getConditions(origin) {
 
 function envFromConditions(c, course) {
   const r = (c.windFromDeg * Math.PI) / 180;
+  const k = difficulty(state.settings.difficulty).wind; // Easy plays in a softer version of today's wind
   return {
-    wind: { x: -c.windSpeed * Math.sin(r), y: -c.windSpeed * Math.cos(r) },
+    wind: { x: -c.windSpeed * k * Math.sin(r), y: -c.windSpeed * k * Math.cos(r) },
     tempC: c.tempC, humidity: c.humidity, pressureHpa: c.pressureHpa ?? null,
-    altitudeM: course.baseAltitude, firmness: c.firmness ?? 0.6, gust: c.windGust ?? c.windSpeed,
+    altitudeM: course.baseAltitude, firmness: c.firmness ?? 0.6, gust: (c.windGust ?? c.windSpeed) * k,
   };
 }
 
@@ -524,20 +542,32 @@ function updateAim() {
   else {
     // Predicted flight of a stock swing with this club and shape (no wind), drawn as the aim line.
     const L = launchFromSwing(club, { clubSpeed: club.clubSpeed * LEVELS[state.settings.level], shape: state.shape }, b.lie);
-    const sim = simulateShot(b.pos, L, state.aim, state.course, { ...state.env, wind: { x: 0, y: 0 } }, { dt: 0.01 });
+    const sim = simulateShot(b.pos, L, state.aim, state.course, { ...state.env, wind: { x: 0, y: 0 } }, { dt: 0.01, noTrees: true });
     previewDist = sim.carry;
-    const landT = sim.path.find((p, i) => i > 3 && p[2] <= state.course.heightAt(p[0], p[1]) + 0.05)?.[3] ?? Infinity;
+    // The flight only (to the first touchdown) — a physical prediction, not a path that follows the
+    // ground or the fairway after landing.
+    const landT = sim.landingT ?? Infinity;
     previewPath = sim.path.filter((p) => p[3] <= landT).map((p) => [p[0], p[1]]);
+    if (sim.landing) previewPath.push([sim.landing[0], sim.landing[1]]);
   }
-  state.previewPath = previewPath;
   // Rough swing-length hint: carry scales ~linearly with swing speed for a given club.
   const dist = r.distanceToPin(pid);
   state.powerHint = putting ? null : Math.max(0.3, Math.min(1, dist / Math.max(1, previewDist)));
-  state.puttOmega = putting ? puttTargetOmega(b.pos) : null;
+  const diff = difficulty(state.settings.difficulty);
+  state.puttOmega = putting && diff.puttTarget ? puttTargetOmega(b.pos) : null;
+  if (putting && diff.puttLine) {
+    // Easy: the aim line shows how a putt at the caddie's pace would roll on this green.
+    const v = puttTargetOmega(b.pos) * 0.9 * 1.5;
+    const sim = simulateShot(b.pos, { speed: v, launchDeg: 0, azimuthDeg: 0, spinRpm: 0, spinAxisDeg: 0 }, state.aim, state.course, { ...state.env, wind: { x: 0, y: 0 } }, { dt: 0.01, maxTime: 30, hole: { x: r.hole.pin[0], y: r.hole.pin[1] } });
+    previewPath = sim.path.map((p) => [p[0], p[1]]);
+    previewDist = sim.total;
+  }
+  state.previewPath = previewPath;
   scene.showAim(b.pos, state.aim, previewDist, true, putting, previewPath);
-  if (putting !== state.gridShown) {
-    scene.showGreenGrid(r.hole.pin, Math.max(12, Math.min(25, r.distanceToPin(pid) + 4)), putting);
-    state.gridShown = putting;
+  const arrows = putting && diff.slopeArrows;
+  if (arrows !== state.gridShown) {
+    scene.showGreenGrid(r.hole.pin, Math.max(12, Math.min(25, r.distanceToPin(pid) + 4)), arrows);
+    state.gridShown = arrows;
   }
   scene.cameraAddress(b.pos, state.aim, putting, r.hole.pin);
   $('hud-club').textContent = club.name + (state.powerHint && state.powerHint < 0.97 ? ` · ${Math.round(state.powerHint * 100)}%` : '');
@@ -625,7 +655,8 @@ async function takeShot(pid, swing) {
   const clubSpeed = clubSpeedFor(club, swing, LEVELS[state.settings.level]);
   state.lastSwing = swing;
   meter.result(swing, club.putter);
-  const launch = launchFromSwing(club, { clubSpeed, faceAngle: swing.faceAngle, path: swing.path, strike: swing.strike, shape: state.shape }, b.lie);
+  const played = applyDifficulty(swing, state.settings.difficulty);
+  const launch = launchFromSwing(club, { clubSpeed, faceAngle: played.faceAngle, path: played.path, strike: played.strike, lieK: played.lieK, shape: state.shape }, b.lie);
   const hole = r.hole;
   const sim = simulateShot(b.pos, launch, state.aim, state.course, shotEnv(), { hole: { x: hole.pin[0], y: hole.pin[1] }, seed: Math.floor(Math.random() * 1e9) });
   scene.showAim(null, 0, 0, false);
@@ -672,9 +703,10 @@ function practiceShot(pid, swing) {
   if (club.putter && !state.practiceGhosts.has(key)) {
     state.practiceGhosts.add(key);
     const clubSpeed = clubSpeedFor(club, swing, LEVELS[state.settings.level]);
-    const launch = launchFromSwing(club, { clubSpeed, faceAngle: swing.faceAngle, path: swing.path, strike: swing.strike }, b.lie);
+    const played = applyDifficulty(swing, state.settings.difficulty);
+    const launch = launchFromSwing(club, { clubSpeed, faceAngle: played.faceAngle, path: played.path, strike: played.strike }, b.lie);
     const sim = simulateShot(b.pos, launch, state.aim, state.course, shotEnv(), { hole: { x: r.hole.pin[0], y: r.hole.pin[1] }, seed: 7 });
-    scene.showGhost(sim.path);
+    scene.playGhostBall(sim.path); // a ghost ball actually rolls the putt, once per green
     txt = `Practice putt · would finish ${fmtShort(Math.hypot(sim.end[0] - r.hole.pin[0], sim.end[1] - r.hole.pin[1]))} from the hole (shown once per green)`;
   }
   banner(`<small>${txt}</small>`, 3000);
@@ -772,7 +804,7 @@ function updateHudHole() {
   $('hud-par').textContent = `Par ${h.par}`;
   $('hud-length').textContent = fmtDist(h.lengthM);
   const c = state.conditions;
-  const sp = c.windSpeed;
+  const sp = c.windSpeed * difficulty(state.settings.difficulty).wind; // the wind the ball actually feels
   $('hud-wind').textContent = state.settings.units === 'yd' ? `${Math.round(sp * 2.237)} mph` : `${Math.round(sp * 3.6)} km/h`;
   $('hud-weather').textContent = `${Math.round(c.tempC)}°C · ${firmLabel(c.firmness)} · ${c.live ? 'live' : c.source}`;
 }
@@ -992,6 +1024,11 @@ document.addEventListener('click', (e) => {
   if (t.id === 'btn-restart') restartRound();
   if (t.id === 'btn-remove-dc') { closeOverlay(); removeDisconnected(); }
   if (t.id === 'btn-clear' && state.phase === 'lobby') clearPlayers();
+  if (t.id === 'btn-difficulty' && state.phase === 'lobby') {
+    const order = ['easy', 'normal', 'pro'];
+    applySettings({ difficulty: order[(order.indexOf(state.settings.difficulty) + 1) % order.length] });
+    refocus('#btn-difficulty');
+  }
   if (t.id === 'btn-quality' && state.phase === 'lobby') {
     const order = ['auto', 'low', 'medium', 'high'];
     applySettings({ quality: order[(order.indexOf(state.settings.quality) + 1) % order.length] });

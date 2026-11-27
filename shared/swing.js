@@ -44,6 +44,7 @@ export class SwingDetector {
     this.lastT = null;
     this.bias = [0, 0, 0];
     this.biasAcc = null;
+    this.calm = null;
     this.toAddressVars();
     this.liveSpeed = 0;
     this.impact = null;
@@ -57,6 +58,10 @@ export class SwingDetector {
     this.topT = 0;
     this.backAngle = 0;
     this.moveMs = 0;
+    this.stillMs = 0;
+    this.downPeak = 0;
+    this.recent = [];
+    this.crossT = null;
   }
 
   /** Begin looking for an address position (player pressed "ready"). */
@@ -70,8 +75,8 @@ export class SwingDetector {
     // sustained for sustainMs, begins a takeaway; minBack: smallest backswing (rad) that counts as
     // a swing rather than a waggle; minImpact: slowest club rotation at impact that hits the ball.
     return this.opts.putter
-      ? { still: 0.2, start: 0.18, sustainMs: 60, minBack: 0.05, minImpact: 0.12, fullBack: 0.35 }
-      : { still: 0.5, start: 1.2, sustainMs: 90, minBack: 0.35, minImpact: 2.0, fullBack: 2.2 };
+      ? { still: 0.4, start: 0.5, sustainMs: 60, minBack: 0.05, minImpact: 0.5, fullBack: 0.35 }
+      : { still: 0.5, start: 1.2, sustainMs: 90, minBack: 0.25, minImpact: 2.0, fullBack: 2.2 };
   }
 
   /**
@@ -82,7 +87,7 @@ export class SwingDetector {
     const th = this.thresholds;
     const ref = this.opts.putter ? this.opts.putterRefOmega : this.opts.refOmega;
     if (this.state === STATES.BACKSWING) return { phase: 'backswing', value: this.top / th.fullBack };
-    if (this.state === STATES.DOWNSWING) return { phase: 'downswing', value: (this.impact ? this.impact.omega : Math.max(0, this.liveSpeed)) / ref };
+    if (this.state === STATES.DOWNSWING) return { phase: 'downswing', value: (this.downPeak ?? 0) / ref };
     if (this.state === STATES.ADDRESS) return { phase: 'address', value: 0 };
     return { phase: this.state, value: 0 };
   }
@@ -96,7 +101,11 @@ export class SwingDetector {
     this.lastT = s.t;
     const th = this.thresholds;
     const raw = [s.rx, s.ry, s.rz];
-    const total = Math.hypot(raw[0], raw[1], raw[2]);
+    // Stillness is judged on a ~30 ms smoothed rate so single-sample sensor spikes don't count as
+    // movement (and so a pause really resets the address).
+    const inst = Math.hypot(raw[0] - this.bias[0], raw[1] - this.bias[1], raw[2] - this.bias[2]);
+    this.calm = this.calm == null ? inst : this.calm + (inst - this.calm) * Math.min(1, dt / 0.03);
+    const total = this.calm;
 
     if (this.state === STATES.IDLE) return null;
 
@@ -142,6 +151,14 @@ export class SwingDetector {
       }
 
       case STATES.BACKSWING: {
+        // Holding still mid-"backswing" means it wasn't one (e.g. bringing the club back down from
+        // the finish to address): this stillness is the real address, so start again from here.
+        this.stillMs = total < th.still ? (this.stillMs ?? 0) + dt * 1000 : 0;
+        if (this.stillMs > 350) {
+          this.state = STATES.ADDRESS;
+          this.toAddressVars();
+          return { type: 'address' };
+        }
         this.phi = this.unwrap(this.signedAngle(sv));
         if (this.top < th.minBack && this.phi < -Math.max(0.08, this.top)) {
           // A fidget went one way, the real takeaway the other: flip the plane.
@@ -163,6 +180,9 @@ export class SwingDetector {
           this.state = STATES.DOWNSWING;
           this.impact = null;
           this.liveSpeed = 0;
+          this.downPeak = 0;
+          this.recent = [];
+          this.crossT = null;
           return { type: 'top' };
         }
         // A waggle that came back and settled: still at address.
@@ -179,23 +199,22 @@ export class SwingDetector {
         const prev = this.phi;
         this.phi = this.unwrap(this.signedAngle(sv));
         this.liveSpeed = perp;
+        // Swing speed = the peak rotation speed from the top through impact (the hands and phone are
+        // fastest a little before the club gets back to the ball, so this is what matches the feel).
+        if (!this.impact || s.t - this.impact.t < 40) this.downPeak = Math.max(this.downPeak, perp);
+        // Recent poses, to find the true moment of impact once the club is through.
+        this.recent.push({ t: s.t, dev, q: this.q, w: [...w], perp });
+        if (this.recent.length > 30) this.recent.shift();
         if (!this.impact) {
-          if (prev > 0 && this.phi <= 0) {
-            // Club back at the ball: impact. Interpolate the moment between the two samples.
-            const f = prev / Math.max(1e-6, prev - this.phi);
-            // The phone is still rolling fast here, so take the pose at the exact crossing, not at
-            // the sample after it (5 ms of forearm roll is several degrees of face).
-            this.impact = { omega: perp, t: s.t - dt * 1000 * (1 - f), q: nlerp(prevQ, this.q, f), w: [...w] };
-          }
-        } else if (s.t - this.impact.t < 25 && perp > this.impact.omega) {
-          this.impact.omega = perp; // allow for sensor noise right at impact
+          if (!this.crossT && prev > 0 && this.phi <= 0) this.crossT = s.t; // back past the ball in the swing plane
+          if (this.crossT && s.t - this.crossT >= 30) this.impact = this.findImpact();
         }
         if (this.impact) {
           const deepFollow = this.phi < -Math.min(0.6, this.top * 0.4);
           const stopped = perp < this.impact.omega * 0.25;
           if (deepFollow || stopped || s.t - this.impact.t > 500) {
             this.state = STATES.IDLE;
-            if (this.impact.omega < th.minImpact) return { type: 'whiff' };
+            if (this.downPeak < th.minImpact) return { type: 'whiff' };
             return { type: 'swing', swing: this.computeResult() };
           }
         } else if (s.t - this.topT > 2000) {
@@ -206,6 +225,26 @@ export class SwingDetector {
       }
     }
     return null;
+  }
+
+  /**
+   * Impact = when the shaft was closest to its address direction (3D, so it doesn't depend on the
+   * downswing plane matching the backswing plane), interpolated between samples. The pose there
+   * gives the face: the phone rolls fast through impact, so a few ms matter.
+   */
+  findImpact() {
+    const r = this.recent;
+    let k = 0;
+    for (let i = 1; i < r.length; i++) if (r[i].dev < r[k].dev) k = i;
+    const a = r[Math.max(0, k - 1)], b = r[k], c = r[Math.min(r.length - 1, k + 1)];
+    // Parabola through the three closest samples -> sub-sample minimum.
+    const den = a.dev - 2 * b.dev + c.dev;
+    const off = den > 1e-9 ? Math.max(-0.5, Math.min(0.5, (a.dev - c.dev) / (2 * den))) : 0;
+    const q = off < 0 ? nlerp(b.q, a.q, -off) : nlerp(b.q, c.q, off);
+    const t = b.t + off * ((c.t - a.t) / 2 || 5);
+    // Path changes slowly, so take it from one consistent sample (its own pose and rate).
+    const vPath = horiz(cross(qrot(b.q, b.w), qrot(b.q, [0, 1, 0])));
+    return { omega: b.perp, t, q, w: b.w, vPath };
   }
 
   integrate(w, dt) {
@@ -239,15 +278,17 @@ export class SwingDetector {
     const twist = 2 * Math.atan2(p.q[2], p.q[0]);
     const faceAngle = clamp((wrapPi(twist) / RAD) * mirror, -25, 25);
     // Path: club-head direction through impact vs straight back down the takeaway line.
-    const s = qrot(p.q, [0, 1, 0]);
-    const v = horiz(cross(qrot(p.q, p.w), s));
+    const v = p.vPath;
     const back = [-this.takeaway[0], -this.takeaway[1], -this.takeaway[2]];
     const path = clamp((Math.atan2(dot([0, 1, 0], cross(back, v)), dot(back, v)) / RAD) * mirror, -15, 15);
     const ref = this.opts.putter ? this.opts.putterRefOmega : this.opts.refOmega;
-    const power = p.omega / ref; // 1.0 = calibrated full swing
-    const idealTempo = this.opts.putter ? 2 : 3;
+    const speed = this.downPeak;
+    // 1.0 = calibrated full swing; a flat-out swing tops out a bit above (clubSpeedFor adds
+    // diminishing returns past 100%).
+    const power = Math.min(1.3, speed / ref);
+    const idealTempo = 2.2; // measured: real full swings, chips and putts all land near 2:1 with a phone
     const strike = clamp(1 - Math.abs(Math.log(tempo / idealTempo)) * 0.35, 0.55, 1);
-    return { peakOmega: p.omega, power, faceAngle, path, tempo, strike, backMs, downMs, backAngle: this.top };
+    return { peakOmega: speed, impactOmega: p.omega, power, faceAngle, path, tempo, strike, backMs, downMs, backAngle: this.top };
   }
 }
 

@@ -27,6 +27,7 @@
   <section id="screen-lobby" class="screen hidden">
     <h2>Lobby</h2>
     <div id="lobby-players" class="chips"></div>
+    <p id="cal-needed" class="card small hidden">⚠️ Swing detection was improved — please <b>Calibrate swing</b> (3 full swings) before playing so power and face read right.</p>
     <div id="host-controls" class="hidden">
       <label>Course<select id="sel-course"></select></label>
       <button id="btn-del-course" class="secondary hidden">Delete this course from the TV</button>
@@ -43,6 +44,7 @@
         <label>Greens<select id="sel-stimp"><option value="">Course default</option><option value="8">Slow (8)</option><option value="10">Medium (10)</option><option value="12">Fast (12)</option><option value="13">Major (13)</option></select></label>
         <label>Units<select id="sel-units"><option value="yd">Yards</option><option value="m">Metres</option></select></label>
       </div>
+      <label>Difficulty<select id="sel-difficulty"><option value="easy">Easy — forgiving swing, softer wind, green reads</option><option value="normal">Normal</option><option value="pro">Pro — your swing as measured, full wind, no reads</option></select></label>
       <label>TV graphics<select id="sel-quality"><option value="auto">Auto (adapts to the TV)</option><option value="low">Low — smoothest</option><option value="medium">Medium</option><option value="high">High — best looking</option></select></label>
       <button id="btn-resume" class="big hidden">Resume saved round</button>
       <button id="btn-start" class="big">Start round</button>

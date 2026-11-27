@@ -63,18 +63,32 @@ test('a well-struck putt at the right pace drops', () => {
   assert.equal(r.result, 'holed');
 });
 
-test('balls fly through woodland: no invisible wall', () => {
-  // A forest everywhere, 14 m canopy: most drives still go a long way and none hang in the air.
-  const forest = { ...flat, surfaceAt: () => 'rough', treeHeightAt: () => 14 };
-  let longOnes = 0;
+test('trees only exist where they are drawn: passing beside one never touches the ball', () => {
+  // One 15 m oak, 10 m left of the target line, 60 m out.
+  const tree = { x: -10, y: 60, h: 15, w: 12, kind: 0 };
+  const oneTree = {
+    ...flat,
+    treeAt(x, y, z) {
+      const d = Math.hypot(x - tree.x, y - tree.y);
+      if (z < 0 || z > tree.h) return null;
+      if (d < 0.35 && z < 5) return { tree, part: 'trunk' };
+      const rel = (z - 4.5) / 10.5;
+      const r = 6 * 0.85 * Math.sqrt(Math.max(0, 1 - (2 * rel - 1) ** 2));
+      return rel >= 0 && rel <= 1 && d < r ? { tree, part: 'canopy' } : null;
+    },
+  };
   for (let seed = 1; seed <= 20; seed++) {
-    const r = simulateShot([0, 0, 0], stock('7I'), 0, forest, {}, { seed });
-    if (r.total > 100) longOnes++;
-    // Time in the air is never more than a normal flight plus a little.
-    const landed = r.path.findIndex((p) => p[2] <= 0.01 && p[3] > 0.5);
-    assert.ok(r.path[landed][3] < 9, `seed ${seed}: airborne for ${r.path[landed][3].toFixed(1)} s`);
+    const clear = simulateShot([0, 0, 0], stock('7I'), 0, oneTree, {}, { seed });
+    const open = simulateShot([0, 0, 0], stock('7I'), 0, flat, {}, { seed });
+    assert.ok(Math.abs(clear.total - open.total) < 0.5, `seed ${seed}: ball touched by a tree it never reached`);
   }
-  assert.ok(longOnes >= 4, `only ${longOnes}/20 shots got through`);
+  // Straight at the tree, low: it can be deflected, but never hangs in the air.
+  const low = { ...stock('PW'), launchDeg: 8 };
+  for (let seed = 1; seed <= 20; seed++) {
+    const r = simulateShot([-10, 40, 0], low, 0, oneTree, {}, { seed });
+    const landed = r.path.findIndex((p) => p[2] <= 0.01 && p[3] > 0.3);
+    assert.ok(landed < 0 || r.path[landed][3] < 6, `seed ${seed}: airborne too long`);
+  }
 });
 
 test('shot shaping: draw curves left, fade right, high flies higher, more spin stops quicker', () => {
@@ -87,4 +101,18 @@ test('shot shaping: draw curves left, fade right, high flies higher, more spin s
   assert.ok(shaped({ height: 1 }).apex > straight.apex + 3 && shaped({ height: -1 }).apex < straight.apex - 3);
   const rollOf = (r) => r.total - r.carry;
   assert.ok(rollOf(shaped({ spin: 1 })) < rollOf(shaped({ spin: -1 })), 'more spin, less release');
+});
+
+test('difficulty: Easy tames a big miss, Pro keeps it; small errors vanish on Easy', async () => {
+  const { applyDifficulty } = await import('../shared/difficulty.js');
+  const miss = { faceAngle: -20, path: 10, strike: 0.6, power: 1 };
+  const easy = applyDifficulty(miss, 'easy'), normal = applyDifficulty(miss, 'normal'), pro = applyDifficulty(miss, 'pro');
+  assert.ok(Math.abs(easy.faceAngle) <= 6 && Math.abs(normal.faceAngle) <= 12 && pro.faceAngle === -20);
+  assert.ok(easy.strike > normal.strike && normal.strike > pro.strike);
+  assert.equal(applyDifficulty({ faceAngle: 2.5, path: -2 }, 'easy').faceAngle, 0);
+  const hooked = (sw) => simulateShot([0, 0, 0], launchFromSwing(CLUB_BY_ID['7I'], { clubSpeed: CLUB_BY_ID['7I'].clubSpeed, ...sw }, 'fairway'), 0, flat, {});
+  assert.ok(Math.abs(hooked(easy).end[0]) < Math.abs(hooked(pro).end[0]) / 2.5, 'Easy keeps a hook far closer to the target line');
+  // Lie penalty from the rough is milder on Easy.
+  const fromRough = (lieK) => launchFromSwing(CLUB_BY_ID['7I'], { clubSpeed: CLUB_BY_ID['7I'].clubSpeed, lieK }, 'deep_rough').speed;
+  assert.ok(fromRough(0.4) > fromRough(1));
 });

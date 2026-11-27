@@ -185,10 +185,18 @@ export class CourseScene {
     const grp = new THREE.Group();
     this.courseGroup = grp;
     this.scene.add(grp);
+    const t0 = performance.now();
+    const lt = (this.loadTimes = {});
+    let lap = t0;
+    const mark = (k) => { const n = performance.now(); lt[k] = Math.round(n - lap); lap = n; };
     const trees = this.treeSpots(course);
-    grp.add(this.buildTerrain(course, trees));
+    grp.add(this.buildTerrain(course, trees)); // includes painting the ground texture
+    mark('terrain+texture');
+    lt.texture = this.texMs;
     grp.add(this.buildTrees(course, trees));
+    mark('trees');
     grp.add(this.buildWater(course));
+    mark('water');
     this.flag = this.buildFlag();
     grp.add(this.flag);
     // Sun shadows (High): a shadow camera that follows the action.
@@ -229,26 +237,9 @@ export class CourseScene {
     this.wake();
   }
 
+  /** The course's own tree list (shared with the physics): [x, y, h, kind, w]. */
   treeSpots(course) {
-    const rng = mulberry32(3);
-    const spots = course.trees.map((t) => [t.x, t.y, t.h, Math.floor(rng() * 3)]);
-    // Populate woodland polygons.
-    const step = 7;
-    for (let y = course.sMinY; y < course.sMinY + course.sRows * course.res; y += step) {
-      for (let x = course.sMinX; x < course.sMinX + course.sCols * course.res; x += step) {
-        const jx = x + (rng() - 0.5) * step, jy = y + (rng() - 0.5) * step;
-        if (course.surfaceCodeAt(jx, jy) === SURF.woods && rng() < 0.75) spots.push([jx, jy, 10 + rng() * 10, Math.floor(rng() * 3)]);
-      }
-    }
-    // Keep the mapped trees and an even sample of woodland within the budget.
-    const max = this.q.trees;
-    if (spots.length <= max) return spots;
-    const mapped = course.trees.length;
-    const keep = spots.slice(0, Math.min(mapped, max));
-    const rest = spots.slice(mapped);
-    const stride = rest.length / Math.max(1, max - keep.length);
-    for (let k = 0; keep.length < max && Math.floor(k) < rest.length; k += stride) keep.push(rest[Math.floor(k)]);
-    return keep;
+    return course.trees.map((t) => [t.x, t.y, t.h, t.kind, t.w]);
   }
 
   /**
@@ -270,7 +261,9 @@ export class CourseScene {
         nrm[i] = -hx / l; nrm[i + 1] = 1 / l; nrm[i + 2] = hy / l; // world (x, y, z) -> three (x, z, -y)
       }
     }
+    const tTex = performance.now();
     const mat = new THREE.MeshLambertMaterial({ map: this.buildSurfaceTexture(course, trees) });
+    this.texMs = Math.round(performance.now() - tTex);
     if (this.q.detail) addGrassDetail(mat, this.renderer, this.q.normals);
     const uvX = 1 / (course.sCols * course.res), uvY = 1 / (course.sRows * course.res);
     const g = new THREE.Group();
@@ -510,10 +503,10 @@ export class CourseScene {
       billboard(mat);
       const mesh = new THREE.InstancedMesh(geo, mat, list.length);
       mesh.frustumCulled = false; // instances are spread over the whole course
-      list.forEach(([x, y, h], i) => {
+      list.forEach(([x, y, h, , width], i) => {
+        // Same position and size the physics uses (course.trees), so what you see is what you hit.
         const gz = this.course.heightAt(x, y);
-        const width = h * (ti === 1 ? 0.5 : ti === 2 ? 0.55 : 0.85) * (0.85 + rng() * 0.3);
-        p.set(x, gz - 0.25, -y); sc.set(width, h * (0.9 + rng() * 0.2), 1);
+        p.set(x, gz - 0.25, -y); sc.set(width, h, 1);
         mesh.setMatrixAt(i, m.compose(p, q, sc));
         mesh.setColorAt(i, new THREE.Color().setHSL(0.25 + rng() * 0.05, 0.1 + rng() * 0.15, 0.82 + rng() * 0.18));
       });
@@ -698,6 +691,38 @@ export class CourseScene {
     this.wake();
   }
 
+  /**
+   * Practice putt: a translucent ghost ball rolls the predicted path in real time, leaving a faint
+   * trail (the camera stays put). Replaces any previous ghost.
+   */
+  playGhostBall(path) {
+    if (!this.ghostBall) {
+      this.ghostBall = new THREE.Mesh(new THREE.SphereGeometry(0.0214 * 1.15, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+      this.scene.add(this.ghostBall);
+    }
+    this.showGhost(null);
+    this.ghostBall.visible = true;
+    this.ghostAnim = { path, t0: performance.now(), idx: 0 };
+    this.wake();
+  }
+
+  stepGhost(now) {
+    const a = this.ghostAnim;
+    const t = (now - a.t0) / 1000;
+    const path = a.path;
+    while (a.idx < path.length - 1 && path[a.idx + 1][3] <= t) a.idx++;
+    const p0 = path[a.idx], p1 = path[Math.min(a.idx + 1, path.length - 1)];
+    const f = p1[3] > p0[3] ? Math.min(1, (t - p0[3]) / (p1[3] - p0[3])) : 1;
+    const x = p0[0] + (p1[0] - p0[0]) * f, y = p0[1] + (p1[1] - p0[1]) * f, z = p0[2] + (p1[2] - p0[2]) * f;
+    this.ghostBall.position.set(x, z + 0.0214, -y);
+    this.showGhost(path.slice(0, a.idx + 1).concat([[x, y, z, t]]));
+    this.idleFrames = 0;
+    if (t >= path[path.length - 1][3] + 1.5) {
+      this.ghostAnim = null;
+      this.ghostBall.visible = false;
+    }
+  }
+
   /** Slope arrows on the putting surface (downhill direction; longer + redder = steeper). */
   showGreenGrid(center, radius = 14, visible = true) {
     if (this.greenGrid) { this.courseGroup.remove(this.greenGrid); this.greenGrid.geometry.dispose(); this.greenGrid = null; }
@@ -781,7 +806,7 @@ export class CourseScene {
     this.frameNo++;
 
     // Idle: camera settled, nothing flying, no rain -> render ~15 fps (just the flag moving).
-    const moving = this.anim || this.rain || this.camera.position.distanceToSquared(this.camTarget.pos) > 1e-4 || this.lookCur.distanceToSquared(this.camTarget.look) > 1e-4;
+    const moving = this.anim || this.ghostAnim || this.rain || this.camera.position.distanceToSquared(this.camTarget.pos) > 1e-4 || this.lookCur.distanceToSquared(this.camTarget.look) > 1e-4;
     this.idleFrames = moving ? 0 : this.idleFrames + 1;
     const idle = this.idleFrames > 30;
     if (idle && this.frameNo % 4 !== 0) return;
@@ -789,6 +814,7 @@ export class CourseScene {
     const cpu0 = performance.now();
 
     if (this.anim) this.stepAnim(now);
+    if (this.ghostAnim) this.stepGhost(now);
 
     // Flag ripples in the wind.
     if (this.cloth) {
@@ -928,7 +954,17 @@ function billboard(material) {
  * underneath and inside), branches showing through gaps, a trunk with bark shading.
  * kind: 'oak' (broad), 'pine' (tall conifer), 'tall' (high-canopy pine like Augusta's).
  */
+const spriteCache = new Map();
 function treeSprite(kind, res = 2) {
+  // Painting a sprite is thousands of canvas ops; reuse it across holes/courses.
+  const key = `${kind}:${res}`;
+  if (spriteCache.has(key)) return spriteCache.get(key);
+  const tex = paintTreeSprite(kind, res);
+  spriteCache.set(key, tex);
+  return tex;
+}
+
+function paintTreeSprite(kind, res) {
   const W = 128 * res, H = 256 * res, u = res;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;

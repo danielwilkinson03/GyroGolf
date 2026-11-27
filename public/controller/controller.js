@@ -189,6 +189,7 @@ if (platform.needsAddress) {
 function renderLobby() {
   const m = state.lobby;
   if (!m) return;
+  $('cal-needed').classList.toggle('hidden', !prefs.needsCal || prefs.calVersion === 2);
   updateHostMenu();
   $('lobby-players').innerHTML = m.players.map((p) => `<span class="chip"><i style="background:${p.color}"></i>${esc(p.name)}${p.id === m.hostId ? ' (host)' : ''}</span>`).join('');
   const isHost = m.hostId === state.playerId;
@@ -209,6 +210,7 @@ function renderLobby() {
     $('sel-stimp').value = m.settings.stimp == null ? '' : String(m.settings.stimp);
     $('sel-units').value = m.settings.units;
     $('sel-quality').value = m.settings.quality ?? 'auto';
+    $('sel-difficulty').value = m.settings.difficulty ?? 'normal';
     // The TV caps graphics to what it can sustain; show that here.
     const order = ['low', 'medium', 'high'];
     for (const o of $('sel-quality').options) {
@@ -234,6 +236,7 @@ $('btn-del-course').onclick = () => {
   askConfirm('Delete this course from the TV?', 'Delete').then((ok) => ok && net.send({ t: 'delete-course', courseId: id }));
 };
 $('sel-quality').onchange = (e) => sendSettings({ quality: e.target.value }, e);
+$('sel-difficulty').onchange = (e) => sendSettings({ difficulty: e.target.value }, e);
 $('btn-continue').onclick = () => net.send({ t: 'next' });
 $('btn-clear').onclick = async () => { if (await askConfirm('Remove all players from the TV (including you)?', 'Clear players')) net.send({ t: 'clear-players' }); };
 
@@ -369,7 +372,11 @@ let lastProgress = 0;
 function swingTarget() {
   const t = state.turn;
   if (!t) return null;
-  if (t.putting) return t.puttOmega ? t.puttOmega / detector.opts.putterRefOmega : null;
+  if (t.putting) {
+    // Off the scale (e.g. putting from the tee): no target marker rather than "786%".
+    const k = t.puttOmega ? t.puttOmega / detector.opts.putterRefOmega : null;
+    return k && k <= 2 ? k : null;
+  }
   return t.powerHint ?? 1;
 }
 
@@ -429,7 +436,13 @@ function onSample(s) {
 }
 
 function sendSwing(sw) {
+  const mode = state.swinging;
   state.swinging = false;
+  // Your calibrated "square" is square (only for real swings; putts and touch swings are left alone).
+  if (mode !== 'touch' && !state.turn?.putting && sw.faceAngle != null && prefs.calVersion === 2) {
+    sw.faceAngle -= prefs.faceBias ?? 0;
+    sw.path -= prefs.pathBias ?? 0;
+  }
   sw.target = swingTarget();
   setMeter(sw.power, sw.target);
   if (prefs.flipFace) sw.faceAngle = -sw.faceAngle;
@@ -495,38 +508,70 @@ function updateSensorInfo() {
 }
 
 // ---------------- calibration ----------------
+// 3 accepted full swings. A "swing" slower than 10 rad/s or under 60% of the best so far is
+// rejected (that's the club coming back down from the finish, a waggle, or a half effort).
+// Results: full-swing speed = median, and your personal "square" = median face and path.
+const CAL_VERSION = 2; // bump when swing measurement changes (forces a fresh calibration)
 const cal = { swings: [] };
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 $('btn-calibrate').onclick = async () => { if (!state.sensor) await enableSensors(); show('cal'); renderCal(); };
 $('btn-cal-start').onclick = () => {
   cal.swings = [];
   state.calibrating = true;
-  detector.setOptions({ putter: false, refOmega: 26 });
+  $('btn-cal-start').classList.add('hidden'); // no accidental restarts mid-calibration
+  detector.setOptions({ putter: false, refOmega: 22, leftHanded: prefs.lefty });
   detector.arm();
-  $('cal-state').textContent = 'Hold still at address…';
+  $('cal-state').textContent = 'Swing 1 of 3 — hold still at address…';
+  renderCal();
 };
-$('btn-cal-done').onclick = () => { state.calibrating = false; detector.reset(); show(state.turn?.active === state.playerId && state.phase === 'aiming' ? 'turn' : 'lobby'); };
+$('btn-cal-done').onclick = () => {
+  state.calibrating = false;
+  detector.reset();
+  $('btn-cal-start').classList.remove('hidden');
+  show(state.turn?.active === state.playerId && state.phase === 'aiming' ? 'turn' : 'lobby');
+};
 function calibrationSample(s) {
   const ev = detector.feed(s);
   if (!ev) return;
-  if (ev.type === 'address') { $('cal-state').textContent = `Swing ${cal.swings.length + 1} of 3`; vibrate(15); }
-  if (ev.type === 'backswing') $('cal-state').textContent = `Swing ${cal.swings.length + 1} of 3 — swinging…`;
-  if (ev.type === 'whiff') { $('cal-state').textContent = `Didn't register — hold still, then swing ${cal.swings.length + 1} again`; vibrate([30, 60, 30]); detector.arm(); }
-  if (ev.type === 'timeout') { $('cal-state').textContent = `Hold still at address for swing ${cal.swings.length + 1}`; detector.arm(); }
+  const n = cal.swings.length + 1;
+  if (ev.type === 'address') { $('cal-state').textContent = `Swing ${n} of 3 — swing when ready`; vibrate(15); }
+  if (ev.type === 'backswing') $('cal-state').textContent = `Swing ${n} of 3 — swinging…`;
+  if (ev.type === 'whiff') { $('cal-state').textContent = `Didn't register — hold still, then take swing ${n} again`; vibrate([30, 60, 30]); detector.arm(); }
+  if (ev.type === 'timeout') { $('cal-state').textContent = `Swing ${n} of 3 — hold still at address`; detector.arm(); }
   if (ev.type === 'swing') {
-    cal.swings.push(ev.swing.peakOmega);
+    const sw = ev.swing;
+    const best = Math.max(0, ...cal.swings.map((x) => x.speed));
+    if (sw.peakOmega < 10 || sw.peakOmega < best * 0.6) {
+      $('cal-state').textContent = `That one was too gentle (${sw.peakOmega.toFixed(1)} rad/s) — take swing ${n} again`;
+      vibrate([30, 60, 30]);
+      detector.arm();
+      return;
+    }
+    cal.swings.push({ speed: sw.peakOmega, face: sw.faceAngle, path: sw.path });
+    // A big first swing can make an earlier one an outlier: keep only swings ≥ 60% of the best.
+    const top = Math.max(...cal.swings.map((x) => x.speed));
+    cal.swings = cal.swings.filter((x) => x.speed >= top * 0.6);
     vibrate(40);
     if (cal.swings.length >= 3) {
-      const avg = cal.swings.reduce((a, b) => a + b, 0) / cal.swings.length;
-      prefs.refOmega = Math.round(avg * 0.97 * 10) / 10;
+      prefs.refOmega = Math.round(median(cal.swings.map((x) => x.speed)) * 10) / 10;
+      prefs.faceBias = Math.round(median(cal.swings.map((x) => x.face)) * 10) / 10;
+      prefs.pathBias = Math.round(median(cal.swings.map((x) => x.path)) * 10) / 10;
+      prefs.calVersion = CAL_VERSION;
       savePrefs();
       state.calibrating = false;
+      $('btn-cal-start').classList.remove('hidden');
       $('cal-state').textContent = 'Calibrated!';
-    } else detector.arm();
+      setStatus(null);
+    } else {
+      $('cal-state').textContent = `Swing ${cal.swings.length + 1} of 3 — hold still at address…`;
+      detector.arm();
+    }
     renderCal();
   }
 }
 function renderCal() {
-  $('cal-results').textContent = `${cal.swings.map((w) => `${w.toFixed(1)} rad/s`).join(' · ')}  —  current full swing = ${prefs.refOmega} rad/s`;
+  const list = cal.swings.map((w) => `${w.speed.toFixed(1)} rad/s`).join(' · ');
+  $('cal-results').textContent = `${list}${list ? '  —  ' : ''}full swing = ${prefs.refOmega} rad/s · your square: face ${fmtAngle(prefs.faceBias ?? 0, 'open', 'closed')}, path ${fmtAngle(prefs.pathBias ?? 0, 'in-out', 'out-in')}`;
 }
 
 // ---------------- swing recording (debug) ----------------
@@ -594,8 +639,13 @@ $('btn-settings-done').onclick = () => {
 };
 
 function loadPrefs() {
-  const d = { lefty: false, touch: false, flipFace: false, flipPath: false, refOmega: 26 };
-  try { return { ...d, ...JSON.parse(localStorage.getItem('gg-prefs') ?? '{}') }; } catch { return d; }
+  const d = { lefty: false, touch: false, flipFace: false, flipPath: false, refOmega: 22, faceBias: 0, pathBias: 0, calVersion: 0 };
+  let p;
+  try { p = { ...d, ...JSON.parse(localStorage.getItem('gg-prefs') ?? '{}') }; } catch { p = d; }
+  // Calibrations from older swing detection measured a different speed (e.g. 12 rad/s): start from a
+  // sane default and ask for a fresh calibration.
+  if (p.calVersion !== 2 || p.refOmega < 10) { p.refOmega = 22; p.faceBias = 0; p.pathBias = 0; p.needsCal = true; }
+  return p;
 }
 function savePrefs() { localStorage.setItem('gg-prefs', JSON.stringify(prefs)); }
 

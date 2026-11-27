@@ -103,9 +103,11 @@ export function simulateShot(start, launch, aimDeg, terrain, env = {}, opts = {}
   let t = 0;
   let inAir = launch.launchDeg > 3 && launch.speed > 0.5;
   let carryPoint = null;
+  let carryT = null;
   let apex = start[2];
   let bounces = 0;
   let treeHits = 0;
+  const hitTrees = new Set();
   let result = 'ok';
   let sampleClock = 0;
   const groundAt = (x, y) => terrain.heightAt(x, y);
@@ -136,18 +138,24 @@ export function simulateShot(start, launch, aimDeg, terrain, env = {}, opts = {}
       s.omega *= Math.exp(-dt / 24); // spin decay
       apex = Math.max(apex, s.p[2]);
 
-      // Trees: flying through canopy there's a chance per metre of clipping a branch (most balls
-      // find gaps). A hit deflects the ball and costs speed, but never stops it dead in the air.
-      const treeH = terrain.treeHeightAt ? terrain.treeHeightAt(s.p[0], s.p[1]) : 0;
-      if (treeH > 0 && treeHits < 2 && s.p[2] - groundAt(s.p[0], s.p[1]) < treeH) {
-        const metres = Math.hypot(s.v[0], s.v[1]) * dt;
-        if (rng() < metres / 45) {
-          treeHits++;
-          const k = 0.35 + 0.35 * rng();
-          const hs = Math.hypot(s.v[0], s.v[1]) * k;
-          const ang = Math.atan2(s.v[0], s.v[1]) + (rng() - 0.5) * 1.6;
-          s.v = [Math.sin(ang) * hs, Math.cos(ang) * hs, Math.min(s.v[2] * k, 2) - 0.5];
-          s.omega *= 0.4;
+      // Trees: only where a tree is actually drawn. Inside a crown there's a chance per metre of
+      // clipping a branch; a trunk is always hit. A hit deflects the ball and costs speed but never
+      // stops it dead in the air. (Predictions pass noTrees: they show the shot, not random hits.)
+      if (!opts.noTrees && treeHits < 2) {
+        const hz = s.p[2] - groundAt(s.p[0], s.p[1]);
+        const hit = terrain.treeAt ? terrain.treeAt(s.p[0], s.p[1], hz) : legacyTree(terrain, s.p, hz);
+        if (hit && !hitTrees.has(hit.tree)) {
+          const metres = Math.hypot(s.v[0], s.v[1]) * dt;
+          if (hit.part === 'trunk' || rng() < metres / 8) {
+            hitTrees.add(hit.tree);
+            treeHits++;
+            const k = hit.part === 'trunk' ? 0.25 + 0.2 * rng() : 0.4 + 0.35 * rng();
+            const hs = Math.hypot(s.v[0], s.v[1]) * k;
+            const spread = hit.part === 'trunk' ? 3.6 : 1.4;
+            const ang = Math.atan2(s.v[0], s.v[1]) + (rng() - 0.5) * spread;
+            s.v = [Math.sin(ang) * hs, Math.cos(ang) * hs, Math.min(s.v[2] * k, 2) - 0.5];
+            s.omega *= 0.4;
+          }
         }
       }
 
@@ -155,7 +163,7 @@ export function simulateShot(start, launch, aimDeg, terrain, env = {}, opts = {}
       if (s.p[2] <= g2) {
         s.p[2] = g2;
         const surf = terrain.surfaceAt(s.p[0], s.p[1]);
-        if (!carryPoint) carryPoint = [...s.p];
+        if (!carryPoint) { carryPoint = [...s.p]; carryT = t; }
         if (surf === 'water') { result = 'water'; break; }
         const props = SURFACES[surf] ?? SURFACES.fairway;
         const n = terrain.normalAt(s.p[0], s.p[1]);
@@ -233,10 +241,17 @@ export function simulateShot(start, launch, aimDeg, terrain, env = {}, opts = {}
     apex: apex - start[2],
     flightTime: path.length ? t : 0,
     landing: carryPoint,
+    landingT: carryT, // seconds: when the ball first touched down (end of the flight)
   };
 }
 
 /** Stimpmeter reading (feet) -> deceleration (m/s^2). Stimp ball leaves ramp at 1.83 m/s. */
+/** Older terrain objects that only report a canopy height. */
+function legacyTree(terrain, p, hz) {
+  const h = terrain.treeHeightAt ? terrain.treeHeightAt(p[0], p[1]) : 0;
+  return h > 0 && hz < h ? { tree: 'legacy', part: 'canopy' } : null;
+}
+
 export function greenDecel(stimpFt) {
   const d = stimpFt * 0.3048;
   return (1.83 ** 2) / (2 * d);
