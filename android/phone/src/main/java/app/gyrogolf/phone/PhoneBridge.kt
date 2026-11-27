@@ -171,6 +171,16 @@ class PhoneBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun appVersion(): String = BuildConfig.VERSION_NAME
 
+    // Controller settings + calibration, also kept natively: WebView storage can lose a late write
+    // when the app is killed (an update asked for calibration again in build 8).
+    private val store = activity.getSharedPreferences("gyrogolf", Context.MODE_PRIVATE)
+
+    @JavascriptInterface
+    fun savePrefs(json: String) { store.edit().putString("prefs", json).commit() }
+
+    @JavascriptInterface
+    fun loadPrefs(): String = store.getString("prefs", "") ?: ""
+
     @JavascriptInterface
     fun deviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}"
 

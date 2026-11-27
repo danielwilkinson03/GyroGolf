@@ -8,6 +8,12 @@
 import { makeProjection, centroid, dist2d, pointInPolygon, polygonArea } from './geo.js';
 
 export const DEFAULT_OVERPASS = 'https://overpass-api.de/api/interpreter';
+// Public Overpass mirrors, tried in turn when one is down or overloaded (build 8 hit HTTP 502).
+export const OVERPASS_MIRRORS = [
+  DEFAULT_OVERPASS,
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
 export const DEFAULT_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 export const DEFAULT_NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 
@@ -18,18 +24,24 @@ export const DEFAULT_NOMINATIM = 'https://nominatim.openstreetmap.org/search';
  *   decodePng(bytes) -> Promise<{ width, height, data: RGBA bytes }>
  *   overpassUrl?, tileUrl?, log?(line), yield?() -> Promise (let the UI breathe)
  */
-async function overpass(deps, query) {
-  const base = deps.overpassUrl ?? DEFAULT_OVERPASS;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      const text = await deps.fetchText(`${base}?data=${encodeURIComponent(query)}`);
-      return JSON.parse(text);
-    } catch (e) {
-      const retry = !e.status || e.status === 429 || e.status === 504;
-      if (!retry || attempt === 3) throw new Error(`OpenStreetMap (Overpass) request failed: ${e.message}`);
-      await new Promise((r) => setTimeout(r, 4000 * (attempt + 1)));
+export async function overpass(deps, query) {
+  const bases = deps.overpassUrl ? [deps.overpassUrl] : OVERPASS_MIRRORS;
+  const errors = [];
+  for (let round = 0; round < 2; round++) {
+    for (const base of bases) {
+      try {
+        const text = await deps.fetchText(`${base}?data=${encodeURIComponent(query)}`);
+        return JSON.parse(text);
+      } catch (e) {
+        errors.push(`${new URL(base).hostname}: ${e.message}`);
+        // A bad query (400) fails the same everywhere; anything else, try the next server.
+        if (e.status === 400) throw new Error(`OpenStreetMap (Overpass) request failed: ${e.message}`);
+        deps.log?.(`Map server ${new URL(base).hostname} busy (${e.status ?? e.message}) — trying another…`);
+        await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? 1500));
+      }
     }
   }
+  throw new Error(`OpenStreetMap (Overpass) request failed on every server: ${errors.slice(-bases.length).join('; ')}`);
 }
 
 /** Search OpenStreetMap (Nominatim) for golf courses by name. */

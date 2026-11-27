@@ -24,11 +24,15 @@ object StreamProtocol {
     const val PING: Int = 4      // time = phone clock; TV answers PONG with the same time
     const val CLOCK: Int = 9     // payload = JSON {offsetUs}: TV clock minus phone clock
     const val BYE: Int = 7
+    const val COURSE_LIST_REQ: Int = 10 // what courses has the TV saved?
+    const val COURSE_REQ: Int = 12      // payload = course id
 
     // TV -> phone
     const val PONG: Int = 5      // time = phone clock from PING, payload = JSON {tvUs}
     const val STATS: Int = 6     // payload = JSON (decoded fps, decode ms, latency, drops)
     const val NEED_KEY: Int = 8  // decoder lost sync: please send a key frame
+    const val COURSE_LIST: Int = 11 // payload = JSON array of course metadata saved on the TV
+    const val COURSE: Int = 13      // payload = JSON {id, meta, json}: one saved course
 
     class Packet(val type: Int, val timeUs: Long, val data: ByteArray)
 

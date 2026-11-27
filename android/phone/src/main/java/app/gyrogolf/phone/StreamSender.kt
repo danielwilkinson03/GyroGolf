@@ -9,7 +9,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -24,8 +24,11 @@ class StreamSender(
     private val onTvHello: (JSONObject) -> Unit,
     private val onNeedKey: () -> Unit,
     private val onState: (String) -> Unit,
+    /** Other packets from the TV (course library). */
+    private val onPacket: (StreamProtocol.Packet) -> Unit = {},
 ) {
-    private val queue = LinkedBlockingQueue<StreamProtocol.Packet>()
+    // Bounded by design: at most MAX_QUEUED_BYTES of video waits here. Control packets jump the queue.
+    private val queue = LinkedBlockingDeque<StreamProtocol.Packet>()
     private val queuedBytes = AtomicLong(0)
     @Volatile private var running = true
     @Volatile private var socket: Socket? = null
@@ -54,7 +57,9 @@ class StreamSender(
     private fun openSocket(): JSONObject {
         val s = Socket()
         s.tcpNoDelay = true
-        s.sendBufferSize = 1 shl 20
+        // Small kernel buffer: when the Wi-Fi can't keep up we find out (and drop) within ~0.1 s, instead
+        // of seconds of video piling up in the socket (build 8: 13–50 s round trips).
+        s.sendBufferSize = 128 * 1024
         s.connect(InetSocketAddress(host, port), 4000)
         val out = DataOutputStream(BufferedOutputStream(s.getOutputStream(), 1 shl 16))
         val inp = DataInputStream(BufferedInputStream(s.getInputStream()))
@@ -71,29 +76,53 @@ class StreamSender(
         dropping = true // nothing but a fresh key frame is useful to a new decoder
         onNeedKey()
         Thread({ readLoop(s, inp) }, "stream-read").start()
+        send(StreamProtocol.COURSE_LIST_REQ, 0, ByteArray(0)) // share the TV's course library
         onState("streaming")
         return tv
     }
 
     @Volatile private var outStream: DataOutputStream? = null
 
-    /** Encoded video from the encoder thread. */
+    /** Encoded video from the encoder thread. Never blocks and never queues more than a few frames. */
     fun sendVideo(type: Int, ptsUs: Long, data: ByteArray) {
         if (type == StreamProtocol.CONFIG) { config = data; send(type, ptsUs, data); return }
         if (!connected) return
-        if (type == StreamProtocol.KEYFRAME) dropping = false
-        // More than ~0.5 s of video waiting: the Wi-Fi can't keep up. Drop, and restart from a key frame.
-        if (queuedBytes.get() > 1_200_000 && type == StreamProtocol.FRAME) {
-            if (!dropping) { dropping = true; onNeedKey() }
+        if (type == StreamProtocol.KEYFRAME) {
+            // A key frame makes everything still waiting useless: replace it.
+            if (queuedBytes.get() > MAX_QUEUED_BYTES / 2) dropQueuedVideo()
+            dropping = false
+        } else if (dropping || queuedBytes.get() + data.size > MAX_QUEUED_BYTES) {
+            // The link is behind: skip frames until the next key frame (which we ask for now).
+            if (!dropping) { dropping = true; congestion.incrementAndGet(); onNeedKey() }
+            droppedFrames.incrementAndGet()
+            return
         }
-        if (dropping && type == StreamProtocol.FRAME) { droppedFrames.incrementAndGet(); return }
         send(type, ptsUs, data)
+    }
+
+    private fun dropQueuedVideo() {
+        val it = queue.iterator()
+        while (it.hasNext()) {
+            val p = it.next()
+            if (p.type == StreamProtocol.FRAME || p.type == StreamProtocol.KEYFRAME) {
+                it.remove(); queuedBytes.addAndGet(-p.data.size.toLong()); droppedFrames.incrementAndGet()
+            }
+        }
     }
 
     private fun send(type: Int, t: Long, data: ByteArray) {
         queuedBytes.addAndGet(data.size.toLong())
-        queue.offer(StreamProtocol.Packet(type, t, data))
+        val p = StreamProtocol.Packet(type, t, data)
+        // Pings and clock sync go first so round-trip times measure the network, not our queue.
+        if (type == StreamProtocol.PING || type == StreamProtocol.CLOCK || type == StreamProtocol.CONFIG || type >= StreamProtocol.COURSE_LIST_REQ) queue.offerFirst(p) else queue.offer(p)
     }
+
+    /** A small request to the TV (course library). */
+    fun request(type: Int, data: ByteArray = ByteArray(0)) { if (connected) send(type, 0, data) }
+
+    /** Times the link fell behind since the last call (drives the adaptive bitrate). */
+    private val congestion = AtomicLong(0)
+    fun takeCongestion() = congestion.getAndSet(0)
 
     private fun writeLoop() {
         while (running) {
@@ -129,6 +158,7 @@ class StreamSender(
                     StreamProtocol.STATS -> tvStats = runCatching { JSONObject(p.data.decodeToString()) }.getOrNull()
                     StreamProtocol.NEED_KEY -> onNeedKey()
                     StreamProtocol.BYE -> { lost("TV closed the stream"); return }
+                    else -> onPacket(p)
                 }
             }
         } catch (e: Exception) { if (socket === s) lost("read: ${e.message}") }
@@ -164,6 +194,7 @@ class StreamSender(
         .put("kbps", Math.round(sentBytes.getAndSet(0) * 8 / 1000 / seconds))
         .put("dropped", droppedFrames.getAndSet(0))
         .put("queuedKb", queuedBytes.get() / 1024)
+        .put("congestion", congestion.get())
         .put("rttMs", rttMs)
 
     fun close() {
@@ -173,5 +204,9 @@ class StreamSender(
         runCatching { socket?.close() }
     }
 
-    companion object { private const val TAG = "GyroGolfStream" }
+    companion object {
+        private const val TAG = "GyroGolfStream"
+        /** ~4 frames at 8 Mbps / 30 fps. */
+        const val MAX_QUEUED_BYTES = 160_000L
+    }
 }

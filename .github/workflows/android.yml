@@ -43,7 +43,7 @@ jobs:
 
       - name: Build signed release APKs
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon assembleRelease :phone:testReleaseUnitTest
 
       - name: Collect and verify APKs
         run: |

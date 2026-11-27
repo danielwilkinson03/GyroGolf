@@ -241,7 +241,8 @@ if (platform.canHost) {
     const low = b.pct >= 0 && b.pct < 25 && !b.charging;
     if (hot) parts.push(st.thermal >= 3 ? '🔥 hot — graphics eased' : 'warm');
     if (low) parts.push('plug the phone in');
-    setHostBar(parts.join(' · '), hot || low);
+    if (st.slowLink) parts.push('TV Wi-Fi too slow — move the router closer / use 5 GHz, or play on the TV');
+    setHostBar(parts.join(' · '), hot || low || st.slowLink);
   });
   $('btn-stop-host').onclick = async () => { if (await askConfirm('Stop hosting? The round on the TV ends for everyone.', 'Stop hosting')) platform.stopHost(); };
   let latencyOn = false, latencyTimer = null;
@@ -717,13 +718,22 @@ $('btn-settings-done').onclick = () => {
 function loadPrefs() {
   const d = { lefty: false, touch: false, flipFace: false, flipPath: false, refOmega: 22, faceBias: 0, pathBias: 0, calVersion: 0 };
   let p;
-  try { p = { ...d, ...JSON.parse(localStorage.getItem('gg-prefs') ?? '{}') }; } catch { p = d; }
+  try { p = { ...d, ...JSON.parse(localStorage.getItem('gg-prefs') ?? '{}') }; } catch { p = { ...d }; }
+  // Native copy (Android): use it when the web copy lost a calibration.
+  try {
+    const n = platform.prefsBackup?.get();
+    if (n) { const np = JSON.parse(n); if (np.calVersion === 2 && p.calVersion !== 2) p = { ...d, ...np }; }
+  } catch { /* ignore */ }
   // Calibrations from older swing detection measured a different speed (e.g. 12 rad/s): start from a
   // sane default and ask for a fresh calibration.
   if (p.calVersion !== 2 || p.refOmega < 10) { p.refOmega = 22; p.faceBias = 0; p.pathBias = 0; p.needsCal = true; }
   return p;
 }
-function savePrefs() { localStorage.setItem('gg-prefs', JSON.stringify(prefs)); }
+function savePrefs() {
+  const j = JSON.stringify(prefs);
+  localStorage.setItem('gg-prefs', j);
+  platform.prefsBackup?.set(j);
+}
 
 // ---------------- misc ----------------
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.joined) platform.keepAwake(); });

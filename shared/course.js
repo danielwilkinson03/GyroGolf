@@ -359,6 +359,8 @@ export function courseMeta(d) {
 /** Hosts the game may fetch from (used by the server proxy and the TV app's native fetch). */
 export const PROXY_ALLOW = [
   { host: 'overpass-api.de', path: '/api/' },
+  { host: 'overpass.kumi.systems', path: '/api/' },
+  { host: 'overpass.private.coffee', path: '/api/' },
   { host: 'nominatim.openstreetmap.org', path: '/search' },
   { host: 's3.amazonaws.com', path: '/elevation-tiles-prod/' },
   { host: 'api.open-meteo.com', path: '/v1/' },

@@ -64,6 +64,10 @@ class HostSession(private val activity: MainActivity) : GameHost {
     private var lastStatsAt = 0L
     private var room = ""
     private var codecName = ""
+    @Volatile private var skippedFast = 0L
+    private var bitrate = START_BITRATE
+    private var calmTicks = 0
+    private var slowTicks = 0
 
     /** Connect to the TV (background thread), then build the pipeline on the main thread. */
     fun start(host: String, port: Int) {
@@ -75,7 +79,8 @@ class HostSession(private val activity: MainActivity) : GameHost {
             val s = StreamSender(host, port, hello,
                 onTvHello = { tv -> tvName = tv.optString("name", "TV") },
                 onNeedKey = { requestKeyFrame() },
-                onState = { st -> if (running) status(st, if (st == "streaming") "On $tvName" else "Lost the TV — reconnecting…") })
+                onState = { st -> if (running) status(st, if (st == "streaming") "On $tvName" else "Lost the TV — reconnecting…") },
+                onPacket = { p -> onTvPacket(p) })
             val tv = try { s.connectFirst() } catch (e: Exception) {
                 Log.w(TAG, "can't reach the TV", e)
                 main.post { running = false; status("failed", "Couldn't reach the TV at $host:$port. Is the GyroGolf TV app open on it?") }
@@ -117,16 +122,20 @@ class HostSession(private val activity: MainActivity) : GameHost {
     private fun startEncoder() {
         val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, BITRATE)
-            setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
-            setInteger(MediaFormat.KEY_FRAME_RATE, 60)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            // Constant bitrate: predictable for the Wi-Fi link; adapted every 2 s (adaptBitrate).
+            setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
+            setInteger(MediaFormat.KEY_FRAME_RATE, STREAM_FPS)
+            // The virtual display composes at the phone's refresh rate (90–120 Hz on a Pixel): without
+            // this cap the encoder produced 90–120 fps, far more than the link could carry.
+            if (Build.VERSION.SDK_INT >= 29) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, STREAM_FPS.toFloat())
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             // A still picture still produces frames (~10 fps), so the TV is never left on a stale frame.
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
             setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
             if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
             setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
-            setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel42)
+            setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel4)
         }
         val enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         try { enc.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE) }
@@ -144,7 +153,16 @@ class HostSession(private val activity: MainActivity) : GameHost {
     }
 
     private fun drain(enc: MediaCodec) {
+        try { drainLoop(enc) } catch (t: Throwable) {
+            // Never take the whole app (and the player's controller) down because of the stream.
+            Log.e(TAG, "encoder thread failed", t)
+            main.post { if (running) stop("The TV stream stopped (${t.javaClass.simpleName}). Play on the TV instead, or start again.") }
+        }
+    }
+
+    private fun drainLoop(enc: MediaCodec) {
         val info = MediaCodec.BufferInfo()
+        var lastSentUs = 0L
         while (running && encoder === enc) {
             val idx = try { enc.dequeueOutputBuffer(info, 20_000) } catch (e: Exception) { break }
             if (idx < 0) continue
@@ -157,6 +175,10 @@ class HostSession(private val activity: MainActivity) : GameHost {
                     info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 -> StreamProtocol.KEYFRAME
                     else -> StreamProtocol.FRAME
                 }
+                // Frames closer together than the stream rate (an encoder ignoring the fps cap). Counted
+                // only: dropping a P-frame would corrupt the picture; the game itself renders at 30 fps.
+                if (type == StreamProtocol.FRAME && info.presentationTimeUs - lastSentUs < 1_000_000L / STREAM_FPS - 4_000) skippedFast++
+                if (type != StreamProtocol.CONFIG) lastSentUs = info.presentationTimeUs
                 if (type != StreamProtocol.CONFIG) {
                     encodedFrames++
                     // Frame timestamps are the display's composition time (System.nanoTime base).
@@ -199,6 +221,31 @@ class HostSession(private val activity: MainActivity) : GameHost {
         }
         web = w
         return w
+    }
+
+    /** Courses imported on the TV are copied to this phone, so both have the same library. */
+    private fun onTvPacket(p: StreamProtocol.Packet) {
+        when (p.type) {
+            StreamProtocol.COURSE_LIST -> {
+                val list = runCatching { org.json.JSONArray(p.data.decodeToString()) }.getOrNull() ?: return
+                // The pipeline (and its LocalApi) may still be starting: wait for it briefly.
+                Thread {
+                    var tries = 0
+                    while (api == null && running && tries++ < 50) Thread.sleep(100)
+                    val a = api ?: return@Thread
+                    for (i in 0 until list.length()) {
+                        val id = list.optJSONObject(i)?.optString("id") ?: continue
+                        if (!a.hasCourse(id)) sender?.request(StreamProtocol.COURSE_REQ, id.toByteArray())
+                    }
+                }.start()
+            }
+            StreamProtocol.COURSE -> {
+                val o = runCatching { JSONObject(p.data.decodeToString()) }.getOrNull() ?: return
+                val r = api?.saveCourse(o.getString("id"), o.getString("json"), o.getJSONObject("meta").toString())
+                Log.i(TAG, "course from the TV: ${o.optString("id")} -> $r")
+                if (r == "ok") gameHook("onCoursesChanged")
+            }
+        }
     }
 
     fun gameHook(name: String, vararg args: Any) {
@@ -276,10 +323,24 @@ class HostSession(private val activity: MainActivity) : GameHost {
         override fun run() {
             if (!running) return
             val o = hostStats(true).put("state", if (sender?.isConnected == true) "streaming" else "reconnecting")
+            adaptBitrate(o)
             activity.callHook("onHostStats", o.toString())
             Log.i("GyroGolfPerf", JSONObject().put("host", o).toString())
             main.postDelayed(this, 2000)
         }
+    }
+
+    /** Lower the bitrate fast when the link falls behind, raise it slowly while it keeps up. */
+    private fun adaptBitrate(o: JSONObject) {
+        val s = sender ?: return
+        val congested = s.takeCongestion() > 0
+        val old = bitrate
+        if (congested) { bitrate = maxOf(MIN_BITRATE, (bitrate * 0.7).toInt()); calmTicks = 0; slowTicks++ }
+        else { slowTicks = 0; if (++calmTicks >= 5) { calmTicks = 0; bitrate = minOf(MAX_BITRATE, (bitrate * 1.15).toInt()) } }
+        if (bitrate != old) runCatching { encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrate) }) }
+        o.put("bitrateKbps", bitrate / 1000).put("overRateFrames", skippedFast)
+        // Still falling behind at the lowest bitrate: tell the player instead of showing a frozen TV.
+        if (slowTicks >= 3 && bitrate == MIN_BITRATE) o.put("slowLink", true)
     }
 
     private fun status(state: String, text: String) {
@@ -314,6 +375,10 @@ class HostSession(private val activity: MainActivity) : GameHost {
 
     companion object {
         private const val TAG = "GyroGolfHost"
-        const val BITRATE = 20_000_000 // 20 Mbps: fine grass and tree detail without blocking on 5 GHz Wi-Fi
+        const val STREAM_FPS = 30
+        // Build 8's link to the TV carried ~6–15 Mbps: start at 8, adapt between 3 and 16.
+        const val START_BITRATE = 8_000_000
+        const val MIN_BITRATE = 3_000_000
+        const val MAX_BITRATE = 16_000_000
     }
 }

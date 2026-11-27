@@ -97,3 +97,19 @@ test('imports a mapped course: holes, tees, pin, surfaces, water relation and el
   // Elevation rises to the east.
   assert.ok(c.heightAt(...off(100, 150)) > c.heightAt(...off(-100, 150)) + 0.5);
 });
+
+test('Overpass falls back to a mirror when the main server is down', async () => {
+  const { overpass } = await import('../shared/importer.js');
+  const asked = [];
+  const deps = {
+    retryDelayMs: 1,
+    fetchText: async (url) => {
+      asked.push(new URL(url).hostname);
+      if (url.includes('overpass-api.de')) { const e = new Error('HTTP 502'); e.status = 502; throw e; }
+      return '{"elements":[]}';
+    },
+  };
+  const r = await overpass(deps, '[out:json];out;');
+  assert.deepEqual(r, { elements: [] });
+  assert.deepEqual(asked, ['overpass-api.de', 'overpass.kumi.systems']);
+});

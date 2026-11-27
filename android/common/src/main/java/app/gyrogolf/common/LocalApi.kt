@@ -68,6 +68,14 @@ class LocalApi(private val context: Context, private val userAgent: String) {
         }
     }
 
+    /** Courses imported on this device (not the bundled ones): metadata JSON objects. */
+    fun savedMetas(): List<JSONObject> = dir.listFiles { f -> f.name.endsWith(".meta.json") }?.sortedBy { it.name }
+        ?.mapNotNull { runCatching { JSONObject(it.readText()) }.getOrNull() } ?: emptyList()
+
+    fun savedCourse(id: String): String? = if (ID.matches(id)) File(dir, "$id.json").takeIf { it.exists() }?.readText() else null
+
+    fun hasCourse(id: String) = ID.matches(id) && File(dir, "$id.json").exists()
+
     fun deleteCourse(id: String): String {
         if (!ID.matches(id)) return "Bad course id"
         File(dir, "$id.json").delete()
@@ -109,6 +117,8 @@ class LocalApi(private val context: Context, private val userAgent: String) {
         // Keep in sync with PROXY_ALLOW in shared/course.js.
         private val ALLOW = listOf(
             "overpass-api.de" to "/api/",
+            "overpass.kumi.systems" to "/api/",
+            "overpass.private.coffee" to "/api/",
             "nominatim.openstreetmap.org" to "/search",
             "s3.amazonaws.com" to "/elevation-tiles-prod/",
             "api.open-meteo.com" to "/v1/",

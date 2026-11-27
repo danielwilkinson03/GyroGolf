@@ -68,6 +68,7 @@ export const platform = {
   onThermal(fn) { hooks.onThermal = fn; },
   onLatencyTest(fn) { hooks.onLatencyTest = fn; },
   onScreenInfo(fn) { hooks.onScreenInfo = fn; },
+  onCoursesChanged(fn) { hooks.onCoursesChanged = fn; },
   createNet: (onOpen) => new LocalNet(onOpen),
   async joinInfo(code) {
     N.setRoom(code); // advertised over network discovery so phones can find this TV

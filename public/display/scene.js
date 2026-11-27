@@ -66,7 +66,8 @@ export class CourseScene {
     this.windSpeed = 0;
     this.paused = false;
     this.renderScale = 1;
-    this.maxScale = 1;
+    // TVs: the GPU ran 18 ms/frame at 0.9 scale (41% janky frames in gfxinfo) — cap lower.
+    this.maxScale = this.tv && !opts.antialias ? 0.8 : 1;
     this.fpsCap = 60; // 30 when the host is hot (phone thermal API) or asked to save power
     this.goodWindows = 0;
     this.frameNo = 0;
@@ -88,7 +89,7 @@ export class CourseScene {
     this.qualityName = QUALITY[name] || name === 'auto' ? name : 'auto';
     this.effectiveQuality = this.qualityName === 'auto' ? (this.tv ? 'low' : 'high') : this.qualityName;
     this.perf.quality = this.qualityName === 'auto' ? `auto (${this.effectiveQuality})` : this.effectiveQuality;
-    this.renderScale = this.q.scale; // fresh start for adaptive resolution
+    this.renderScale = Math.min(this.maxScale ?? 1, this.q.scale); // fresh start for adaptive resolution
     this.goodWindows = 0;
     this.struggles = 0;
     this.perf.scale = this.renderScale;
@@ -864,6 +865,16 @@ export class CourseScene {
     this.camera.position.copy(this.camTarget.pos);
     this.lookCur.copy(this.camTarget.look);
     this.wake();
+  }
+
+  /** Compile every shader and upload every texture (call behind the loading screen). */
+  async warmup() {
+    try {
+      if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera);
+      else this.renderer.compile(this.scene, this.camera);
+      this.renderer.render(this.scene, this.camera); // texture uploads + mipmaps
+      this.renderer.getContext().finish(); // wait for the GPU so the load log is honest
+    } catch (e) { console.warn('warmup', e); }
   }
 
   /** Frame-rate cap (60 or 30) and resolution ceiling: the phone host lowers them when it runs hot. */

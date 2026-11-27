@@ -83,6 +83,7 @@ export const platform = {
   initialLink() { return N.initialLink() || null; },
   onLink(fn) { hooks.onLink = fn; },
   version: () => N.appVersion(),
+  prefsBackup: { get: () => N.loadPrefs?.() || null, set: (s) => N.savePrefs?.(s) },
 
   // Hosting: this phone runs + renders the game and streams it to a TV running the GyroGolf TV app.
   canHost: typeof N.startHost === 'function',

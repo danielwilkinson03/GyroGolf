@@ -62,11 +62,15 @@ const scene = new CourseScene($('view'), { tv: platform.lowPower || params.has('
 
 // Phone host: the phone renders for 1–2 hours, so follow its thermal state (Android thermal API):
 // moderate -> 30 fps; severe or worse -> 30 fps at a lower resolution. Back up when it cools.
+// A phone host streams at 30 fps, so it renders at 30 (half the heat, and the encoder never sees
+// more frames than the Wi-Fi link carries).
+const baseFps = platform.phoneHost ? 30 : 60;
+if (platform.phoneHost) scene.setBudget({ fpsCap: 30 });
 platform.onThermal?.((status) => {
   state.thermal = status;
   if (status >= 3) scene.setBudget({ fpsCap: 30, maxScale: 0.75 });
   else if (status >= 2) scene.setBudget({ fpsCap: 30, maxScale: 1 });
-  else scene.setBudget({ fpsCap: 60, maxScale: 1 });
+  else scene.setBudget({ fpsCap: baseFps, maxScale: 1 });
   if (status >= 2) banner(`<small>Phone is ${status >= 3 ? 'hot' : 'warm'} — graphics eased to keep it cool</small>`, 3000);
 });
 { const t = platform.deviceInfo?.().thermal; if (t >= 2) window.__ggNative?.onThermal?.(t); }
@@ -292,6 +296,9 @@ function removeDisconnected() {
 }
 
 // ---------------- lobby ----------------
+// Phone host: courses copied over from the TV's library appear in the lobby.
+platform.onCoursesChanged?.(async () => { await loadCourseList(); if (state.phase === 'lobby') broadcastLobby(); });
+
 async function loadCourseList() {
   state.courses = await platform.listCourses();
   if (state.settings.courseId && !state.courses.some((c) => c.id === state.settings.courseId)) state.settings.courseId = null;
@@ -383,6 +390,12 @@ async function prepareCourse(meta) {
     mark('scene');
     state.builtQuality = scene.effectiveQuality;
     if (token !== startToken) return false;
+    // Compile shaders and upload textures now, behind the loading screen. Before, this happened on
+    // the first frame of the hole: 9–11 s on the TV that the load log didn't count.
+    $('loading-text').textContent = 'Preparing graphics…';
+    await nextFrame();
+    await scene.warmup();
+    mark('gpuWarmup');
   }
   $('loading-text').textContent = 'Checking conditions on the course…';
   // Never block on the weather: wait at most a moment past the build, then play with typical

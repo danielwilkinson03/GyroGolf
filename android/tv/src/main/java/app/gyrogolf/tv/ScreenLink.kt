@@ -50,6 +50,7 @@ object ScreenLink {
     @Volatile private var surface: Surface? = null
     private var onConnect: (() -> Unit)? = null
     private lateinit var appContext: Context
+    private val api by lazy { app.gyrogolf.common.LocalApi(appContext, "GyroGolf TV") }
 
     fun start(context: Context, onConnect: () -> Unit) {
         appContext = context
@@ -141,11 +142,22 @@ object ScreenLink {
                         KEYFRAME -> { if (skipping) { queue.clear(); config?.let { queue.add(it) } }; skipping = false; queue.add(p); bytes += p.data.size }
                         FRAME -> {
                             bytes += p.data.size
-                            // Falling behind (> ~130 ms of frames waiting): jump to the next key frame
+                            // Falling behind (> ~170 ms of frames waiting at 30 fps): jump to the next key frame
                             // instead of showing an ever-later picture.
-                            if (!skipping && queue.size > 8) { skipping = true; drops += queue.size; queue.clear(); reply(NEED_KEY, 0, ByteArray(0)) }
+                            if (!skipping && queue.size > 5) { skipping = true; drops += queue.size; queue.clear(); reply(NEED_KEY, 0, ByteArray(0)) }
                             if (skipping) drops++ else queue.add(p)
                         }
+                        // A phone host asks for the courses imported on this TV (one shared library).
+                        StreamProtocol.COURSE_LIST_REQ -> Thread {
+                            val arr = org.json.JSONArray(); api.savedMetas().forEach { arr.put(it) }
+                            reply(StreamProtocol.COURSE_LIST, 0, arr.toString().toByteArray())
+                        }.start()
+                        StreamProtocol.COURSE_REQ -> Thread {
+                            val id = p.data.decodeToString()
+                            val json = api.savedCourse(id) ?: return@Thread
+                            val meta = api.savedMetas().firstOrNull { it.optString("id") == id } ?: return@Thread
+                            reply(StreamProtocol.COURSE, 0, JSONObject().put("id", id).put("meta", meta).put("json", json).toString().toByteArray())
+                        }.start()
                         StreamProtocol.BYE -> break
                     }
                 }

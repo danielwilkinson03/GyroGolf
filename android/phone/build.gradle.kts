@@ -55,6 +55,8 @@ android {
     buildFeatures { buildConfig = true }
     // Lint runs locally if wanted; skipping it keeps CI builds fast.
     lint { checkReleaseBuilds = false }
+    // android.util.Log etc. return defaults in JVM unit tests.
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 val buildWeb by tasks.registering(Exec::class) {
@@ -72,5 +74,7 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation(project(":common"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }
