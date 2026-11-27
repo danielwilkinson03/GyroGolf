@@ -29,5 +29,12 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Shows the picture a phone host streams; nothing else runs while it's up. -->
+        <activity
+            android:name=".ScreenActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|colorMode|layoutDirection|locale|mcc|mnc|touchscreen|fontWeightAdjustment"
+            android:launchMode="singleTop" />
     </application>
 </manifest>

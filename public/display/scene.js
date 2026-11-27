@@ -20,10 +20,14 @@ const toThree = (x, y, z) => new THREE.Vector3(x, z, -y);
  * `auto` is Low on TVs (smooth 60 fps on a Hisense-class TV) and High elsewhere. Every preset also
  * adapts its render resolution to keep frame times down.
  */
+const SURFACE_VERSION = 1; // bump when the ground painting changes
 export const QUALITY = {
   low: { pixelRatio: 1, lod: [2, 4, 8], lodDist: [240, 650], trees: 2500, nearTrees: 0, ppm: 1.5, maxTex: 2048, detail: false, normals: false, tufts: 0, shadows: false, scale: 1 },
   medium: { pixelRatio: 1, lod: [1, 2, 4], lodDist: [280, 750], trees: 6000, nearTrees: 0, ppm: 2.5, maxTex: 3072, detail: true, normals: true, tufts: 0, shadows: false, scale: 1 },
   high: { pixelRatio: 1.5, lod: [1, 1, 2], lodDist: [380, 950], trees: 12000, nearTrees: 0, ppm: 4, maxTex: 4096, detail: true, normals: true, tufts: 0, shadows: true, scale: 0.9 },
+  // Phone host (flagship GPU, streamed to the TV): full 1080p, finest terrain everywhere, sharper
+  // ground texture and 4K shadow maps.
+  ultra: { pixelRatio: 2, lod: [1, 1, 1], lodDist: [500, 1200], trees: 20000, nearTrees: 0, ppm: 5, maxTex: 4096, detail: true, normals: true, tufts: 0, shadows: true, shadowMap: 4096, scale: 1 },
 };
 const CHUNK = 64; // terrain cells per chunk side (192 m)
 
@@ -45,7 +49,7 @@ export class CourseScene {
   constructor(canvas, opts = {}) {
     this.tv = !!opts.tv;
     this.qualityName = opts.quality ?? 'auto';
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.tv, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias ?? !this.tv, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
@@ -62,6 +66,8 @@ export class CourseScene {
     this.windSpeed = 0;
     this.paused = false;
     this.renderScale = 1;
+    this.maxScale = 1;
+    this.fpsCap = 60; // 30 when the host is hot (phone thermal API) or asked to save power
     this.goodWindows = 0;
     this.frameNo = 0;
     this.idleFrames = 0;
@@ -193,6 +199,7 @@ export class CourseScene {
     grp.add(this.buildTerrain(course, trees)); // includes painting the ground texture
     mark('terrain+texture');
     lt.texture = this.texMs;
+    lt.textureCached = this.surfaceFromCache ? 1 : 0;
     grp.add(this.buildTrees(course, trees));
     mark('trees');
     grp.add(this.buildWater(course));
@@ -203,7 +210,7 @@ export class CourseScene {
     this.sun.castShadow = this.q.shadows;
     if (this.q.shadows) {
       const sc = this.sun.shadow;
-      sc.mapSize.set(2048, 2048);
+      sc.mapSize.set(this.q.shadowMap ?? 2048, this.q.shadowMap ?? 2048);
       Object.assign(sc.camera, { left: -170, right: 170, top: 170, bottom: -170, near: 10, far: 1400 });
       sc.camera.updateProjectionMatrix();
       sc.bias = -0.0008;
@@ -340,7 +347,58 @@ export class CourseScene {
     return geo;
   }
 
+  /** Cache key for the painted ground: anything that changes the pixels changes the key. */
+  surfaceKey(course) {
+    const maxTex = Math.min(this.renderer.capabilities.maxTextureSize, this.tv ? this.q.maxTex : this.q.maxTex * 2);
+    let h = 2166136261;
+    const str = JSON.stringify(course.data.features) + course.data.id + (course.data.version ?? '');
+    for (let i = 0; i < str.length; i += 7) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+    return `https://gyrogolf.cache/surface/v${SURFACE_VERSION}/${encodeURIComponent(course.data.id)}/${this.effectiveQuality}-${maxTex}-${this.q.shadows ? 1 : 0}-${(h >>> 0).toString(36)}-${str.length}.webp`;
+  }
+
+  /** Look up a previously painted ground texture (call before loadCourse; it's async). */
+  async prefetchSurface(course) {
+    this.cachedSurface = null;
+    try {
+      if (!('caches' in window)) return false;
+      const key = this.surfaceKey(course);
+      const res = await (await caches.open('gg-surface')).match(key);
+      if (!res) return false;
+      this.cachedSurface = { key, bitmap: await createImageBitmap(await res.blob(), { imageOrientation: 'flipY' }) };
+      return true;
+    } catch (e) {
+      console.warn('surface cache read failed', e);
+      return false;
+    }
+  }
+
+  surfaceTexture(img, flipped) {
+    const tex = img instanceof HTMLCanvasElement ? new THREE.CanvasTexture(img) : new THREE.Texture(img);
+    if (flipped) tex.flipY = false; // ImageBitmaps were flipped at decode time
+    tex.needsUpdate = true;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    return tex;
+  }
+
   buildSurfaceTexture(course, trees) {
+    const key = this.surfaceKey(course);
+    if (this.cachedSurface?.key === key) {
+      const bmp = this.cachedSurface.bitmap;
+      this.cachedSurface = null;
+      this.surfaceFromCache = true;
+      const tex = this.surfaceTexture(bmp, true);
+      tex.onUpdate = () => bmp.close?.();
+      return tex;
+    }
+    this.surfaceFromCache = false;
+    const tex = this.paintSurfaceTexture(course, trees);
+    return tex;
+  }
+
+  paintSurfaceTexture(course, trees) {
     // Vector-draw the mapped polygons (anti-aliased edges), then add the detail a broadcast course
     // has: first cut of rough, mowing patterns, bunker shading, water banks and tree shadows.
     // TVs have little RAM: a 4096² canvas + its GPU copy is ~130 MB, enough to make Android kill apps.
@@ -444,13 +502,26 @@ export class CourseScene {
     ctx.fillStyle = ctx.createPattern(n, 'repeat');
     ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'source-over';
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    tex.generateMipmaps = true;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    const tex = this.surfaceTexture(cv, false);
+    // Save it so the next load of this course skips painting (the slowest step on a TV). toBlob
+    // snapshots the pixels now and encodes off the main thread.
+    const key = this.surfaceKey(course);
+    let snap = false;
+    try {
+      if ('caches' in window) {
+        cv.toBlob((blob) => {
+          if (!blob) return;
+          caches.open('gg-surface').then(async (c) => {
+            const prefix = key.slice(0, key.lastIndexOf('/') + 1);
+            for (const r of await c.keys()) if (r.url.startsWith(prefix) && r.url !== key) await c.delete(r);
+            await c.put(key, new Response(blob, { headers: { 'Content-Type': 'image/webp' } }));
+          }).catch(() => {});
+        }, 'image/webp', 0.9);
+        snap = true;
+      }
+    } catch (e) { console.warn('surface cache write failed', e); }
     // Once it's on the GPU, drop the canvas pixels (tens of MB on a TV).
-    tex.onUpdate = () => { cv.width = 1; cv.height = 1; };
+    tex.onUpdate = () => { if (snap) setTimeout(() => { cv.width = 1; cv.height = 1; }, 0); else { cv.width = 1; cv.height = 1; } };
     return tex;
   }
 
@@ -795,6 +866,13 @@ export class CourseScene {
     this.wake();
   }
 
+  /** Frame-rate cap (60 or 30) and resolution ceiling: the phone host lowers them when it runs hot. */
+  setBudget({ fpsCap, maxScale } = {}) {
+    if (fpsCap) this.fpsCap = fpsCap;
+    if (maxScale) { this.maxScale = maxScale; if (this.renderScale > maxScale) { this.renderScale = maxScale; this.perf.scale = maxScale; this.resize(); } }
+    this.frameTimes.length = 0;
+  }
+
   /** Force full-rate rendering for a while (something visible changed). */
   wake() { this.idleFrames = 0; }
 
@@ -810,6 +888,8 @@ export class CourseScene {
     this.idleFrames = moving ? 0 : this.idleFrames + 1;
     const idle = this.idleFrames > 30;
     if (idle && this.frameNo % 4 !== 0) return;
+    if (this.fpsCap < 60 && !idle && this.lastRenderAt && now - this.lastRenderAt < 1000 / this.fpsCap - 4) return;
+    this.lastRenderAt = now;
     this.trackPerf(now, idle);
     const cpu0 = performance.now();
 
@@ -882,12 +962,18 @@ export class CourseScene {
         // Adaptive resolution on every preset: step down quickly when frames run long, back up
         // slowly once they've been comfortably fast for a while (60 Hz -> 16.7 ms frames).
         const old = this.renderScale;
-        if (p95 > 26) {
+        const budget = 1000 / this.fpsCap;
+        const missed = s.filter((t) => t > budget * 1.2).length / s.length; // frames that missed vsync
+        this.perf.missed = Math.round(missed * 1000) / 10;
+        if (p95 > budget * 1.55 || missed > 0.08) {
           if (this.renderScale <= 0.6 && p95 > 30 && ++this.struggles >= 3) { this.struggles = 0; this.onStruggle?.(); }
           this.renderScale = Math.max(0.6, this.renderScale - 0.1); this.goodWindows = 0;
         }
-        else if (p95 < 19.5) { if (++this.goodWindows >= 2) { this.renderScale = Math.min(1, this.renderScale + 0.05); this.goodWindows = 0; } }
+        // Only step up when there's real headroom under the 16.7 ms budget: stepping up at p95 19 ms
+        // made build 6 hover right at the deadline (26% janky frames on the TV).
+        else if (missed < 0.01) { if (++this.goodWindows >= 3) { this.renderScale = Math.min(this.maxScale, this.renderScale + 0.05); this.goodWindows = 0; } }
         else this.goodWindows = 0;
+        this.perf.fpsCap = this.fpsCap;
         if (old !== this.renderScale) { this.perf.scale = Math.round(this.renderScale * 100) / 100; this.resize(); }
       }
     }

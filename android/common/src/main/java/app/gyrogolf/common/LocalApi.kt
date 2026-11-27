@@ -1,4 +1,4 @@
-package app.gyrogolf.tv
+package app.gyrogolf.common
 
 import android.content.Context
 import android.net.Uri
@@ -17,7 +17,7 @@ import java.net.URL
  *   GET /api/courses/<id>  -> one course JSON (imported ones live in app storage)
  *   GET /proxy?url=…       -> allow-listed HTTPS fetch (OpenStreetMap, terrain tiles, Open-Meteo)
  */
-class LocalApi(private val context: Context) {
+class LocalApi(private val context: Context, private val userAgent: String) {
     private val dir = File(context.filesDir, "courses").apply { mkdirs() }
 
     fun handle(url: Uri): WebResourceResponse? {
@@ -83,7 +83,7 @@ class LocalApi(private val context: Context) {
         val conn = (u.openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 180_000
-            setRequestProperty("User-Agent", "GyroGolf/${BuildConfig.VERSION_NAME} (Android TV golf game)")
+            setRequestProperty("User-Agent", userAgent)
         }
         val status = conn.responseCode
         val body = (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes() } ?: ByteArray(0)

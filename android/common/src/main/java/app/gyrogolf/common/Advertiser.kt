@@ -1,4 +1,4 @@
-package app.gyrogolf.tv
+package app.gyrogolf.common
 
 import android.content.Context
 import android.net.nsd.NsdManager
@@ -7,21 +7,30 @@ import android.util.Log
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
-/** Advertises the TV as _gyrogolf._tcp on the LAN so phones can find it without typing an IP. */
-class TvDiscovery(context: Context, private val port: Int) {
+/**
+ * Advertises a service on the LAN (network service discovery) so other devices find it without typing
+ * an IP: game hosts as _gyrogolf._tcp (phones join), TVs as _gyroscreen._tcp (a phone host streams to it).
+ */
+class Advertiser(
+    context: Context,
+    private val port: Int,
+    private val serviceType: String = SERVICE_TYPE,
+    private val serviceName: String = "GyroGolf TV",
+) {
     private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
     private var listener: NsdManager.RegistrationListener? = null
     private var room: String = ""
 
+    /** Start advertising (or re-advertise with a new room code in the TXT record). */
     fun setRoom(code: String) {
         if (code == room && listener != null) return
         room = code
         stop()
         val info = NsdServiceInfo().apply {
-            serviceName = "GyroGolf TV"
-            serviceType = SERVICE_TYPE
-            port = this@TvDiscovery.port
-            setAttribute("room", code)
+            serviceName = this@Advertiser.serviceName
+            serviceType = this@Advertiser.serviceType
+            port = this@Advertiser.port
+            if (code.isNotEmpty()) setAttribute("room", code)
         }
         val l = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) { Log.i(TAG, "registered ${info.serviceName}") }
@@ -40,6 +49,7 @@ class TvDiscovery(context: Context, private val port: Int) {
 
     companion object {
         const val SERVICE_TYPE = "_gyrogolf._tcp."
+        const val SCREEN_TYPE = "_gyroscreen._tcp."
         private const val TAG = "GyroGolfNsd"
 
         /** Best LAN IPv4 address of this device (Wi-Fi or Ethernet). */

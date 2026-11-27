@@ -42,10 +42,11 @@ const state = {
 };
 
 // ---- graphics tier: the TV decides the most it can sustain; settings are a preference within that.
-const TIERS = ['low', 'medium', 'high'];
+const TIERS = ['low', 'medium', 'high', 'ultra'];
 function deviceTierCap() {
   const learned = store.get('gg-tier-cap');
   if (TIERS.includes(learned)) return learned;
+  if (platform.tierCap) return platform.tierCap; // phone host: flagship GPU, streamed to the TV
   const ramMb = platform.deviceInfo?.().totalRamMb ?? (navigator.deviceMemory ? navigator.deviceMemory * 1024 : 8192);
   if (!platform.lowPower) return 'high';
   return ramMb < 3000 ? 'low' : ramMb < 5000 ? 'medium' : 'high';
@@ -57,7 +58,38 @@ function effectiveTier(pref) {
   if (pref === 'auto' || !TIERS.includes(pref)) return state.tierCap;
   return TIERS[Math.min(cap, TIERS.indexOf(pref))];
 }
-const scene = new CourseScene($('view'), { tv: platform.lowPower || params.has('lowpower'), quality: params.get('quality') || effectiveTier(state.settings.quality) });
+const scene = new CourseScene($('view'), { tv: platform.lowPower || params.has('lowpower'), antialias: platform.antialias, quality: params.get('quality') || effectiveTier(state.settings.quality) });
+
+// Phone host: the phone renders for 1–2 hours, so follow its thermal state (Android thermal API):
+// moderate -> 30 fps; severe or worse -> 30 fps at a lower resolution. Back up when it cools.
+platform.onThermal?.((status) => {
+  state.thermal = status;
+  if (status >= 3) scene.setBudget({ fpsCap: 30, maxScale: 0.75 });
+  else if (status >= 2) scene.setBudget({ fpsCap: 30, maxScale: 1 });
+  else scene.setBudget({ fpsCap: 60, maxScale: 1 });
+  if (status >= 2) banner(`<small>Phone is ${status >= 3 ? 'hot' : 'warm'} — graphics eased to keep it cool</small>`, 3000);
+});
+{ const t = platform.deviceInfo?.().thermal; if (t >= 2) window.__ggNative?.onThermal?.(t); }
+
+// Latency test: a big millisecond clock on the TV picture (the host phone shows the same clock);
+// a photo of both screens together gives the glass-to-glass delay.
+let latencyTimer = null;
+platform.onLatencyTest?.((on) => {
+  let el = $('latency-clock');
+  if (!el) { el = document.createElement('div'); el.id = 'latency-clock'; el.className = 'latency-clock'; document.body.appendChild(el); }
+  clearInterval(latencyTimer);
+  el.classList.toggle('hidden', !on);
+  scene.wake?.();
+  if (on) latencyTimer = setInterval(() => { el.textContent = String(Date.now() % 100000).padStart(5, '0'); scene.wake?.(); }, 1);
+});
+
+// TV app: tell players they can also run the game on their phone, with this TV as the screen.
+{
+  const info = platform.deviceInfo?.() ?? {};
+  if (info.role === 'tv' && info.screenIp && info.screenIp !== '0.0.0.0') {
+    $('lobby-hint').innerHTML = `<b>Best graphics:</b> in the phone app tap <b>Play on TV — phone renders</b> and pick this TV (${info.screenIp}). Or play here: the first phone to join is the host. Back exits.`;
+  }
+}
 // If a tier can't hold its frame rate even at the lowest resolution, lower the cap for next time.
 scene.onStruggle = () => {
   const i = TIERS.indexOf(scene.effectiveQuality);
@@ -66,6 +98,8 @@ scene.onStruggle = () => {
   store.set('gg-tier-cap', state.tierCap);
   banner(`<small>Graphics will use ${state.tierCap} from the next hole load for smoother play</small>`, 3500);
 };
+// On a phone host nobody can press the TV-picture lobby buttons: settings live on the host phone.
+if (platform.phoneHost) document.body.classList.add('phone-host');
 const minimap = new Minimap($('minimap'));
 const meter = new PowerMeter($('meter'));
 window.__ggPerf = scene.perf; // frame stats for debugging (read via chrome://inspect)
@@ -75,7 +109,7 @@ if (params.has('perf')) $('perf').classList.remove('hidden');
 setInterval(() => {
   if (!state.round || !platform.logPerf) return;
   const p = scene.perf;
-  platform.logPerf({ fps: p.fps, p50: p.p50, p95: p.p95, cpuMs: p.cpuMs, tier: p.quality, cap: state.tierCap, scale: p.scale, calls: p.drawCalls, tris: p.triangles, jsHeapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, hole: state.round.hole.number });
+  platform.logPerf({ fps: p.fps, p50: p.p50, p95: p.p95, cpuMs: p.cpuMs, tier: p.quality, cap: state.tierCap, scale: p.scale, missedPct: p.missed, fpsCap: scene.fpsCap, thermal: state.thermal, calls: p.drawCalls, tris: p.triangles, jsHeapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, hole: state.round.hole.number });
 }, 5000);
 {
   setInterval(() => { const p = scene.perf; $('perf').textContent = `${p.fps} fps · p50 ${p.p50} · p95 ${p.p95} ms · cpu ${p.cpuMs} ms · ${p.quality} · scale ${p.scale} · ${p.drawCalls} calls`; }, 1000);
@@ -313,6 +347,7 @@ function broadcastLobby() {
 let startToken = 0;
 
 /** Load + build the course and fetch conditions. Returns false if cancelled (Back / quit). */
+const DEFAULT_CONDITIONS = { live: false, source: 'default', tempC: 16, humidity: 60, windSpeed: 3, windFromDeg: 240, weatherCode: 1, firmness: 0.6 };
 async function prepareCourse(meta) {
   const token = ++startToken; // a quit while loading cancels this start
   const T0 = performance.now(), times = {};
@@ -339,7 +374,9 @@ async function prepareCourse(meta) {
     state.courseStimp = state.settings.stimp;
     mark('courseModel');
     if (token !== startToken) return false;
-    $('loading-text').textContent = 'Painting the course…';
+    const cached = await scene.prefetchSurface(state.course); // painted ground from an earlier load
+    mark('textureCache');
+    $('loading-text').textContent = cached ? 'Building the course…' : 'Painting the course (first time only)…';
     await nextFrame();
     scene.loadCourse(state.course);
     Object.assign(times, scene.loadTimes ?? {});
@@ -348,8 +385,24 @@ async function prepareCourse(meta) {
     if (token !== startToken) return false;
   }
   $('loading-text').textContent = 'Checking conditions on the course…';
-  state.conditions = (await weatherP) ?? (await getConditions(state.course.data.origin).catch(() => null)) ?? { live: false, source: 'default', tempC: 16, humidity: 60, windSpeed: 3, windFromDeg: 240, weatherCode: 1, firmness: 0.6 };
+  // Never block on the weather: wait at most a moment past the build, then play with typical
+  // conditions and swap the live ones in when they arrive (before the first shot is taken).
+  const late = await Promise.race([weatherP, new Promise((r) => setTimeout(() => r(null), 800))]);
+  state.conditions = late ?? DEFAULT_CONDITIONS;
   mark('weather');
+  if (!late) {
+    const courseId = meta.id;
+    getConditions(meta.origin ?? state.course.data.origin).then((c) => {
+      if (!c || state.course?.data?.id !== courseId || state.busy || startToken !== token) return;
+      if (state.round && Object.values(state.round.balls).some((b) => b.strokes > 0)) return; // keep a hole consistent
+      state.conditions = c;
+      state.env = envFromConditions(c, state.course);
+      scene.setWind(state.env.wind);
+      scene.setWeather(c);
+      if (state.round && !state.round.finished) { updateHudHole(); updateHudInfo(); }
+      platform.logPerf?.({ lateWeather: true, course: courseId });
+    }).catch(() => {});
+  }
   times.total = Math.round(performance.now() - T0);
   console.log('[load]', JSON.stringify(times));
   platform.logPerf?.({ load: times, course: meta.id, tier: scene.effectiveQuality });
@@ -653,9 +706,10 @@ async function takeShot(pid, swing) {
   prompt(null);
   net.send({ t: 'phase', phase: 'flying', active: pid });
   const clubSpeed = clubSpeedFor(club, swing, LEVELS[state.settings.level]);
-  state.lastSwing = swing;
   meter.result(swing, club.putter);
   const played = applyDifficulty(swing, state.settings.difficulty);
+  state.lastSwing = swing;
+  state.lastPlayed = played;
   const launch = launchFromSwing(club, { clubSpeed, faceAngle: played.faceAngle, path: played.path, strike: played.strike, lieK: played.lieK, shape: state.shape }, b.lie);
   const hole = r.hole;
   const sim = simulateShot(b.pos, launch, state.aim, state.course, shotEnv(), { hole: { x: hole.pin[0], y: hole.pin[1] }, seed: Math.floor(Math.random() * 1e9) });
@@ -687,8 +741,8 @@ async function takeShot(pid, swing) {
 
 /**
  * Practice swing. Full shots and chips: meter only (power vs the caddie's target), so the player
- * can feel the swing length without a preview of the result. Putts: the first practice putt on each
- * green also shows the ghost roll (to read the green once); after that, meter only.
+ * can feel the swing length without a preview of the result. Putts: the first practice stroke of each
+ * putt (each new ball position) also shows the ghost roll; more practice strokes for it are meter only.
  */
 function practiceShot(pid, swing) {
   const r = state.round;
@@ -699,15 +753,16 @@ function practiceShot(pid, swing) {
   const target = swing.target ? Math.round(swing.target * 100) : null;
   let txt = `Practice swing · ${pct}%${target ? ` (target ${target}%)` : ''}`;
   state.practiceGhosts = state.practiceGhosts ?? new Set();
-  const key = `${pid}:${r.hole.number}`;
+  // One ghost per putt: keyed by the ball's position, so every new putt gets its first-stroke preview.
+  const key = `${pid}:${r.hole.number}:${b.strokes}:${b.pos[0].toFixed(2)},${b.pos[1].toFixed(2)}`;
   if (club.putter && !state.practiceGhosts.has(key)) {
     state.practiceGhosts.add(key);
     const clubSpeed = clubSpeedFor(club, swing, LEVELS[state.settings.level]);
     const played = applyDifficulty(swing, state.settings.difficulty);
     const launch = launchFromSwing(club, { clubSpeed, faceAngle: played.faceAngle, path: played.path, strike: played.strike }, b.lie);
     const sim = simulateShot(b.pos, launch, state.aim, state.course, shotEnv(), { hole: { x: r.hole.pin[0], y: r.hole.pin[1] }, seed: 7 });
-    scene.playGhostBall(sim.path); // a ghost ball actually rolls the putt, once per green
-    txt = `Practice putt · would finish ${fmtShort(Math.hypot(sim.end[0] - r.hole.pin[0], sim.end[1] - r.hole.pin[1]))} from the hole (shown once per green)`;
+    scene.playGhostBall(sim.path); // a ghost ball actually rolls the putt, once per putt
+    txt = `Practice putt · would finish ${fmtShort(Math.hypot(sim.end[0] - r.hole.pin[0], sim.end[1] - r.hole.pin[1]))} from the hole (ghost shown on the first practice stroke of each putt)`;
   }
   banner(`<small>${txt}</small>`, 3000);
   net.send({ t: 'practice-result', to: pid, text: txt, units: state.settings.units });
@@ -844,8 +899,9 @@ function showShotStats(clubSpeed, launch, sim) {
     ['Spin', `${Math.round(launch.spinRpm)} rpm`],
     ['Carry', sim ? fmtDist(sim.carry) : '…'],
     ['Total', sim ? fmtDist(sim.total) : '…'],
-    ['Face', fmtAngle(state.lastSwing?.faceAngle, 'open', 'closed')],
-    ['Path', fmtAngle(state.lastSwing?.path, 'in-out', 'out-in')],
+    // What the ball flew with at this difficulty; the phone's raw reading in brackets when different.
+    ['Face', fmtPlayed(state.lastPlayed?.faceAngle, state.lastSwing?.faceAngle, 'open', 'closed')],
+    ['Path', fmtPlayed(state.lastPlayed?.path, state.lastSwing?.path, 'in-out', 'out-in')],
     ['Tempo', state.lastSwing?.tempo ? `${state.lastSwing.tempo.toFixed(1)}:1` : '–'],
   ];
   el.innerHTML = cells.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
@@ -876,6 +932,10 @@ function fmtDist(m) {
 }
 function fmtShort(m) {
   return state.settings.units === 'yd' ? `${Math.round(m * 3.281)} ft` : `${m.toFixed(1)} m`;
+}
+function fmtPlayed(v, raw, pos, neg) {
+  const a = fmtAngle(v, pos, neg);
+  return raw != null && Number.isFinite(raw) && Math.abs(raw - (v ?? 0)) >= 1 ? `${a} <small>(${Math.abs(raw).toFixed(0)}° read)</small>` : a;
 }
 function fmtAngle(v, pos, neg) { if (v == null || !Number.isFinite(v)) return '–'; return Math.abs(v) < 0.5 ? 'square' : `${Math.abs(v).toFixed(1)}° ${v > 0 ? pos : neg}`; }
 function fmtToPar(v) { return v === 0 ? 'E' : v > 0 ? `+${v}` : `${v}`; }

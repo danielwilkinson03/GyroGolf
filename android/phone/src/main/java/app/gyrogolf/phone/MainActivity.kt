@@ -18,11 +18,14 @@ import org.json.JSONObject
 /**
  * Phone controller. The UI and the swing detector are the shared JavaScript (public/controller +
  * shared/swing.js); Kotlin supplies the native gyroscope stream, the LAN WebSocket, vibration,
- * QR scanning, network discovery and keeps the screen awake in portrait.
+ * QR scanning, network discovery and keeps the screen awake in portrait. It can also host the game
+ * itself ([HostSession]): render it here and stream the picture to the TV app.
  */
 class MainActivity : ComponentActivity() {
     lateinit var web: WebView
     private lateinit var bridge: PhoneBridge
+    /** This phone running and rendering the game, with the TV as its screen. */
+    val host by lazy { HostSession(this) }
     var pendingLink: String? = null
 
     private val scanner = registerForActivityResult(ScanContract()) { result ->
@@ -85,5 +88,5 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); web.onResume(); bridge.resume() }
     override fun onPause() { bridge.pause(); web.onPause(); super.onPause() }
-    override fun onDestroy() { bridge.destroy(); web.destroy(); super.onDestroy() }
+    override fun onDestroy() { host.stop(); bridge.destroy(); web.destroy(); super.onDestroy() }
 }

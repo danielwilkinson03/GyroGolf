@@ -69,8 +69,8 @@ jobs:
           git push -f origin refs/tags/latest
           NOTES="GyroGolf build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}.
 
-          - gyrogolf-tv.apk: Google TV / Android TV app (package app.gyrogolf.tv)
-          - gyrogolf-phone.apk: phone controller (package app.gyrogolf.phone)
+          - gyrogolf-tv.apk: Google TV / Android TV app (package app.gyrogolf.tv): screen for a phone host, plus the fallback on-TV game
+          - gyrogolf-phone.apk: phone app (package app.gyrogolf.phone): controller, and game host that renders and streams to the TV
 
           Install/update with adb — see INSTALL.md."
           if gh release view latest >/dev/null 2>&1; then

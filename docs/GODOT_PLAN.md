@@ -1,75 +1,90 @@
-# GyroGolf on Godot: render somewhere else, show it on the TV
+# GyroGolf: the phone is the console, the TV is the monitor
 
-## Goal
+## Decision (Nov 2026)
 
-Near-photoreal graphics that don't depend on the TV's own hardware. A console works the same way:
-the PS5 renders and the TV only shows the picture.
+The **host phone runs the whole game and renders it**; the TV app only decodes and shows the picture.
+A Pixel 9 Pro (Tensor G4) has many times the GPU and RAM of the Hisense TV (1.8 GB, Mali), so the
+graphics budget is no longer set by the TV.
 
 ```
- phone (controller app, unchanged)  ──ws://host:8765/ws──▶  GAME HOST (Godot)  ──picture──▶  TV
-   gyro → SwingDetector                same protocol           renders + simulates           HDMI, or a
-   QR / discovery / manual IP           as today                                             streaming app
+ other phones (controllers) ──ws://phone:8765/ws──┐
+                                                  ▼
+ HOST PHONE: controller UI on its own screen + game server + physics/rules + 3D render
+      │ private off-screen display (TV resolution) ─▶ hardware H.264 encoder (zero-copy)
+      └──────────── TCP :8766, 20 Mbps, 1080p60 ───────────▶ TV app: hardware decoder ─▶ screen
 ```
 
-## Game hosts (one Godot project, three exports)
+- The existing on-TV game stays in the TV app as the **fallback** until the new path reaches parity.
+- A Windows PC host stays an optional **Ultra** target later (same game, same protocol, picture by HDMI or streaming).
 
-| Host | Renders | Picture reaches the TV via | Tier |
-|---|---|---|---|
-| **Windows PC** (first target) | Forward+ renderer, full PBR, SDFGI/SSAO, volumetric fog, dense grass, real 3D trees | **HDMI** cable, or **streaming**: Sunshine on the PC + Moonlight on the TV (both free, Moonlight has an Android TV app), or Steam Link | High / Ultra |
-| Console-class box later (Nvidia Shield, Google TV Streamer, mini PC) | Mobile or Forward+ renderer | HDMI | Medium / High |
-| **On the TV itself** (Android TV export, `app.gyrogolf.tv2`) | Mobile/Compatibility renderer | it *is* the TV | Low (fallback) |
+## Answers to the design questions
 
-The current WebView TV app (`app.gyrogolf.tv`) keeps working, unchanged, until the Godot version
-reaches parity.
+**1. Picture path phone → TV: own stream (option b).**
+- **(a) Cast second screen: not possible.**
+  - The Cast Remote Display API (`CastRemoteDisplayClient` / `CastRemoteDisplayLocalService`) is deprecated, is a no-op on Android 12 and later, and its support check always returns false.
+  - Pixel "Cast screen" is system mirroring and offers apps no Presentation display.
+  - A custom Cast receiver would be a web page running on the TV, which means TV rendering again (and it needs a paid Cast developer registration).
+- **(b) Own stream: chosen and built in Phase 1.**
+  - The phone creates a *private virtual display* whose surface is the input surface of the MediaCodec H.264 encoder. The game draws into it as an Android `Presentation`.
+  - Frames go GPU → encoder with no copies.
+  - Over TCP (`TCP_NODELAY`, low-latency Wi-Fi lock), the TV app feeds Android's hardware decoder in `KEY_LOW_LATENCY` mode and renders straight to a `SurfaceView`.
+  - If the network falls behind, the TV skips to the next key frame instead of lagging, and the phone drops frames and asks the encoder for a key frame.
+  - The TV app advertises itself as `_gyroscreen._tcp`, so the phone lists it automatically; typing its IP also works.
+- **(c) Plain screen mirroring** still works as a last resort: the existing TV app plus phone mirroring. It is not needed.
+- **Latency:**
+  - The TV logs *capture → decoded* latency every 2 s, from a phone↔TV clock sync.
+  - **Latency test** (lobby, host only) shows the same millisecond clock on the phone and on the TV picture. A photo of both gives glass-to-glass.
+  - Target: under 100 ms. The shot plays after the swing, so this is fine for golf.
 
-## What stays the same
+**2. The phone is also the club.**
+- The gyroscope runs on its own thread at `THREAD_PRIORITY_URGENT_DISPLAY`, at 200 Hz, with hardware timestamps.
+- The detector (`shared/swing.js`) is unchanged and replay-tested against the 6 real recordings, so frame-rate hiccups can't change a swing's result: every sample carries its own time.
+- Phase 1 caveat: the controller page and the game page share Android's single WebView renderer process. A heavy moment in the game (course load) can delay UI updates, though not the gyro timing. If testing shows any effect, the game moves to a separate `:host` process; Godot (Phase 2) removes the shared renderer anyway.
 
-- **Phone app and protocol:** `hello / join / joined / lobby / phase / turn / shot / swing /
-  swing-progress / aim / club / shape / practice / settings / start / next / restart-round /
-  quit-round / remove-disconnected / clear-players / kicked / search / import / …`. The phone
-  connects to whichever host is running.
-- **Room codes, QR join (`gyrogolf://join?h=&p=&r=`), resume, lobby behaviour.**
-- **Game logic.** The swing detection stays on the phone. The ball physics, rules, difficulty,
-  importer and conditions (`shared/*.js`) are ported to GDScript one-to-one and checked against the
-  same test vectors. The replay fixtures and physics expectations become shared JSON test data, so
-  JS and GDScript must agree.
+**3. Thermals and battery over an 18-hole round (1–2 h).**
+- The Android thermal API drives the game:
+  - status *moderate*: 30 fps;
+  - *severe* or worse: 30 fps at 75% resolution;
+  - back to 60 fps when it cools.
+- Thermal headroom, battery % and charging state are in the host bar on the phone and in the `GyroGolfPerf` logs every 2 s.
+- The phone shows "plug the phone in" below 25% when not charging. Recommend playing on the charger.
 
-## Host responsibilities
+**4. Multiplayer.**
+- The host phone runs the WebSocket server (port 8765) and advertises `_gyrogolf._tcp`, exactly like the TV did.
+- The room code and QR code are drawn on the TV picture, so other phones join the host phone with the unchanged protocol.
+- The host's own controller joins over the loopback.
 
-- **WebSocket server:** Godot 4 `TCPServer` plus `WebSocketPeer.accept_stream()` on port 8765, path
-  `/ws`, running the room logic from `shared/rooms.js`.
-- **Discovery:**
-  - Android TV: a small Kotlin Godot plugin registering `_gyrogolf._tcp` (same as today).
-  - Windows: mDNS responder for the same service name, plus a UDP broadcast fallback the phone app
-    will also listen for.
-  - QR and manual IP work everywhere.
-- **Streaming notes:**
-  - Sunshine/Moonlight forward the PC's picture and sound, while the phone talks straight to the PC
-    over Wi-Fi. Their input paths are not used.
-  - The lobby shows the PC's IP and QR code, so joining is the same as today.
-  - Latency target: under 50 ms glass-to-glass on a wired PC and 5 GHz Wi-Fi TV, which is fine for
-    golf because the shot plays after the swing.
-- **Perf telemetry:** a `GyroGolfPerf` JSON line every 5 s (logcat on Android, stdout plus a log
-  file on Windows), plus a `{t:"perf"}` WebSocket message to the host phone for a dev overlay.
+**5. Engine.**
+- **Phase 1** (this build) streams the *current* game, rendered on the phone at a new **Ultra** tier: native 1080p, antialiasing, real-time 4K shadow maps, finest terrain everywhere, 20k trees, sharper ground texture.
+  - This proves the pipeline, latency and thermals with real rounds instead of a greybox.
+  - The jump in visual quality comes in Phases 2–3.
+- **Phase 2: Godot 4 on the phone** (Vulkan Mobile renderer), embedded through Godot's Android library in the same `Presentation`/virtual display, so the stream, server, discovery and thermal code are reused unchanged.
+  - The swing detector stays in the controller.
+  - Physics, rules, difficulty and the importer are ported to GDScript and must pass the same JSON test vectors as the JS.
+- **Phase 3 art:**
+  - CC0 PBR textures (Poly Haven, ambientCG);
+  - real 3D trees with impostors;
+  - GPU grass;
+  - bunkers and water;
+  - physical sky;
+  - broadcast cameras.
+  - Quality tiers are driven by the phone's capability and its thermal headroom. Licences go in `LICENSES/ASSETS.md`.
 
-## Phases (revised for render-elsewhere)
+## Phases
 
-1. **Skeleton:**
-   - A Godot 4 project with Windows and Android TV exports.
-   - The WebSocket server speaking today's protocol; discovery; QR and room code; the lobby.
-   - A greybox hole. The unchanged phone app joins and swings.
-   - CI builds the Windows `.zip` and the `app.gyrogolf.tv2` APK onto the same `latest` release.
-2. **Port the game:** course import (OSM → terrain/surfaces), physics, rules and drops, difficulty,
-   mini-map, HUD, power meter, resume, perf stats.
-3. **Art, tiered:**
-   - Every tier: CC0 PBR materials (Poly Haven, ambientCG), HDRI skies, tree models with impostors,
-     GPU grass, bunkers, water, cascaded shadows.
-   - Ultra/High on PC; Low on the Android TV export.
-   - Asset licences listed in `LICENSES/ASSETS.md`.
-4. **Polish:** broadcast cameras, tracer, audio, shot history, settings.
+1. **Pipeline (built, build 8):**
+   - Phone hosts and renders (current game, Ultra tier) and streams H.264 to the TV app.
+   - Discovery, the latency test, thermal and battery handling, perf telemetry.
+   - The TV app is a monitor plus the fallback game.
+2. **Godot renderer on the phone:**
+   - greybox Augusta hole in the same pipeline;
+   - then port the course import, physics, rules, HUD, mini-map, meter and resume.
+   - Each step is checked against the JS test vectors.
+3. **Art** (above).
+4. **Polish:** tracer, audio (streamed with the video), shot history, settings, optional Windows Ultra host.
 
-## Setup on your Windows PC (Phase 1 will pin exact versions after CI proves them)
+## Measurements wanted from each test build
 
-- Godot 4.x (the exact version will be pinned) plus its export templates.
-- Sunshine on the PC and Moonlight on the TV, only if you stream rather than use HDMI.
-- No Android SDK or JDK needed locally: CI builds the Android exports.
+Capture→decode latency (p50/p95), glass-to-glass (latency-test photo), TV decoded fps and drops, phone
+encoder fps, Wi-Fi kbps, thermal status and headroom over 20 minutes, battery % per hour, swing feel
+unchanged.

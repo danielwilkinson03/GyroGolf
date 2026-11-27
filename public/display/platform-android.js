@@ -12,6 +12,8 @@ import { fetchConditions } from '../../shared/conditions.js';
 import { proxyImporterDeps } from '../common/png.js';
 
 const N = window.GyroNative;
+// Loaded by the TV app, or by a phone that hosts the game and streams it to the TV (?host=phone).
+const phoneHost = new URLSearchParams(location.search).get('host') === 'phone';
 const rooms = new Rooms({ canHost: (conn) => conn.local === true });
 const clients = new Map(); // cid -> conn
 const hooks = (window.__ggNative = window.__ggNative ?? {});
@@ -58,7 +60,14 @@ class LocalNet {
 
 export const platform = {
   kind: 'android',
-  lowPower: true,
+  phoneHost,
+  lowPower: true, // TV-sized memory budgets for textures (a phone host shares RAM with the controller)
+  // A phone host renders on a flagship phone GPU: allow the Ultra tier and antialiasing.
+  tierCap: phoneHost ? 'ultra' : null,
+  antialias: phoneHost,
+  onThermal(fn) { hooks.onThermal = fn; },
+  onLatencyTest(fn) { hooks.onLatencyTest = fn; },
+  onScreenInfo(fn) { hooks.onScreenInfo = fn; },
   createNet: (onOpen) => new LocalNet(onOpen),
   async joinInfo(code) {
     N.setRoom(code); // advertised over network discovery so phones can find this TV
@@ -67,11 +76,10 @@ export const platform = {
     const svg = await QRCode.toString(text, { type: 'svg', margin: 1, color: { dark: '#0b2a14', light: '#ffffff' } });
     return {
       svg,
-      lines: [
-        ['Open the GyroGolf app on your phone and scan', ''],
-        ['Or enter this address', `${host.ip}:${host.port}`],
-      ],
-      warn: host.ip === '0.0.0.0' ? 'The TV is not connected to a network.' : null,
+      lines: phoneHost
+        ? [['Other players: open the GyroGolf app and scan', ''], ['Or enter this address', `${host.ip}:${host.port}`]]
+        : [['Open the GyroGolf app on your phone and scan', ''], ['Or enter this address', `${host.ip}:${host.port}`]],
+      warn: host.ip === '0.0.0.0' ? (phoneHost ? 'The phone is not on Wi-Fi.' : 'The TV is not connected to a network.') : null,
     };
   },
   listCourses: () => fetch('/api/courses').then((r) => r.json()),

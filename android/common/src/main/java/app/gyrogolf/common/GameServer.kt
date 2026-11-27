@@ -1,4 +1,4 @@
-package app.gyrogolf.tv
+package app.gyrogolf.common
 
 import android.util.Log
 import org.java_websocket.WebSocket
@@ -13,7 +13,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * Plain ws:// server on the LAN that the phone controllers connect to. It is a dumb pipe: every
  * frame goes to the page's room logic (shared/rooms.js), which decides what to send back.
  */
-class GameServer(private val activity: MainActivity) {
+/** Receives socket events; [hook] is called from server threads. */
+fun interface ServerHooks { fun hook(name: String, vararg args: Any) }
+
+class GameServer(private val hooks: ServerHooks) {
     var port = DEFAULT_PORT
         private set
     private val clients = ConcurrentHashMap<Int, WebSocket>()
@@ -28,19 +31,19 @@ class GameServer(private val activity: MainActivity) {
                 val id = ids.incrementAndGet()
                 conn.setAttachment(id)
                 clients[id] = conn
-                activity.callHook("onClientOpen", id)
+                hooks.hook("onClientOpen", id)
             }
 
             override fun onClose(conn: WebSocket, code: Int, reason: String?, remote: Boolean) {
                 val id = conn.getAttachment<Int>() ?: return
                 clients.remove(id)
-                activity.callHook("onClientClose", id)
+                hooks.hook("onClientClose", id)
             }
 
             override fun onMessage(conn: WebSocket, message: String) {
                 val id = conn.getAttachment<Int>() ?: return
                 if (message.length > 64_000) return
-                activity.callHook("onClientMessage", id, message)
+                hooks.hook("onClientMessage", id, message)
             }
 
             override fun onError(conn: WebSocket?, ex: Exception) { Log.w(TAG, "socket error", ex) }
@@ -60,7 +63,7 @@ class GameServer(private val activity: MainActivity) {
 
     fun closeAll() {
         if (clients.isNotEmpty()) Log.i(TAG, "page reloaded: closing ${clients.size} phone connection(s) so they rejoin")
-        for (c in clients.values) c.close(1012, "TV page reloaded")
+        for (c in clients.values) c.close(1012, "Game page reloaded")
     }
 
     fun shutdown() {

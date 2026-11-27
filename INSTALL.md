@@ -111,6 +111,19 @@ drawer. On the phone, tap **Scan the TV's QR code**, pick the TV from the discov
 the address shown on the TV (e.g. `192.168.1.20:8765`). Phone and TV must be on the same network.
 Guest networks and "AP/client isolation" block devices from reaching each other.
 
+### Play on TV with the phone rendering (best graphics)
+
+1. Open GyroGolf on the TV. It waits for a phone (port **8766**) and shows its IP in the lobby hint.
+2. On the host phone, under **📺 Play on TV — this phone renders**, tap the TV in the list (or type
+   its IP), enter your name and tap **Start on this TV**.
+3. The TV switches to the phone's picture. The phone keeps the controller UI and joins its own game.
+   Other players join the host phone by scanning the QR code on the TV picture.
+4. **Stop hosting** is in the phone lobby. Pressing Back twice on the TV returns it to its own lobby,
+   and the phone keeps reconnecting.
+
+Keep the phone on its charger for long rounds. Its thermal state, battery and stream stats show in
+the bar at the top of its screen.
+
 ## Check versions, logs and debugging
 
 ```bash
@@ -118,11 +131,11 @@ adb -s <TV_SERIAL> shell dumpsys package app.gyrogolf.tv | grep versionName
 ```
 
 ```bash
-adb -s <TV_SERIAL> logcat -s GyroGolfServer GyroGolfApi GyroGolfNsd chromium
+adb -s <TV_SERIAL> logcat -s GyroGolfTv GyroGolfScreen GyroGolfPerf GyroGolfServer GyroGolfNsd chromium
 ```
 
 ```bash
-adb -s <PHONE_SERIAL> logcat -s GyroGolfPhone chromium
+adb -s <PHONE_SERIAL> logcat -s GyroGolfHost GyroGolfStream GyroGolfPerf GyroGolfPhone chromium
 ```
 
 Both apps allow WebView debugging: with the device connected over adb, open `chrome://inspect`
@@ -131,7 +144,7 @@ in desktop Chrome to see the game's console, network requests and frame rate.
 **Performance:** press Back during a round, then choose **Show FPS** for an on-screen readout
 (fps, p50/p95 frame time, CPU ms per frame, quality preset, render scale). The same numbers are in
 `window.__ggPerf` (read it from the `chrome://inspect` console). Graphics presets (Auto / Low /
-Medium / High) are on the TV lobby's **Graphics** button and in the phone host's settings. Auto is
+Medium / High, plus Ultra when a phone hosts) are on the TV lobby's **Graphics** button and in the phone host's settings. Auto is
 Low on TVs. Every preset lowers its render resolution when frames run slow and raises it again once
 they're consistently fast.
 

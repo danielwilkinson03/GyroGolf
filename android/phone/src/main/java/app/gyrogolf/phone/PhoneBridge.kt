@@ -63,7 +63,8 @@ class PhoneBridge(private val activity: MainActivity) {
     // ---------------- Gyroscope (~200 Hz) ----------------
     private val sensors = activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val gyro: Sensor? = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-    private val sensorThread = HandlerThread("gyro").apply { start() }
+    // Highest normal priority so rendering the game on this phone (when hosting) never delays samples.
+    private val sensorThread = HandlerThread("gyro", android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     private val sensorHandler = Handler(sensorThread.looper)
     private val pending = ConcurrentLinkedQueue<DoubleArray>()
     @Volatile private var baseNs = 0L
@@ -197,6 +198,29 @@ class PhoneBridge(private val activity: MainActivity) {
         return "Android/data/${activity.packageName}/files/recordings/$name"
     }
 
+    // ---------------- Hosting the game on this phone (TV = screen only) ----------------
+    private val screens = NsdBrowser(activity, app.gyrogolf.common.Advertiser.SCREEN_TYPE, "onScreenFound")
+
+    /** Look for TVs running the GyroGolf TV app (they advertise _gyroscreen._tcp). */
+    @JavascriptInterface
+    fun findScreens() = screens.start()
+
+    @JavascriptInterface
+    fun stopFindScreens() = screens.stop()
+
+    /** Run the game here and show it on the TV at host:port (the TV app's screen port, 8766). */
+    @JavascriptInterface
+    fun startHost(host: String, port: Int) = activity.runOnUiThread { activity.host.start(host, port) }
+
+    @JavascriptInterface
+    fun stopHost() = activity.runOnUiThread { activity.host.stop() }
+
+    @JavascriptInterface
+    fun isHosting(): Boolean = activity.host.running
+
+    @JavascriptInterface
+    fun latencyTest(on: Boolean) = activity.host.latencyTest(on)
+
     // ---------------- LAN discovery of TVs ----------------
     private val nsd = activity.getSystemService(Context.NSD_SERVICE) as NsdManager
     private var discovery: NsdManager.DiscoveryListener? = null
@@ -254,6 +278,7 @@ class PhoneBridge(private val activity: MainActivity) {
 
     fun destroy() {
         stopDiscovery()
+        screens.stop()
         unregisterGyro()
         sensorThread.quitSafely()
         current?.close()

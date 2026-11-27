@@ -137,7 +137,7 @@ $('btn-join').onclick = async () => {
     }
     const addr = parseAddress($('in-host').value);
     if (!addr) { state.autoJoin = false; $('join-err').textContent = 'Enter the TV address shown on screen, e.g. 192.168.1.20:8765 — or scan the QR code.'; return; }
-    localStorage.setItem('gg-host', `${addr.host}:${addr.port}`);
+    if (addr.host !== '127.0.0.1') localStorage.setItem('gg-host', `${addr.host}:${addr.port}`);
     platform.stopDiscovery?.();
     net.connectTo(addr.host, addr.port);
   }
@@ -185,6 +185,82 @@ if (platform.needsAddress) {
   if (link) setTimeout(() => useJoinLink(link), 300);
 }
 
+// ---------------- hosting: this phone runs the game, the TV is the screen ----------------
+const SCREEN_PORT = 8766;
+if (platform.canHost) {
+  $('host-box').classList.remove('hidden');
+  const screens = new Map();
+  $('in-screen').value = localStorage.getItem('gg-screen') ?? '';
+  platform.findScreens((tv) => {
+    screens.set(tv.host, tv);
+    if (!$('in-screen').value.trim()) $('in-screen').value = tv.host;
+    $('found-screens').innerHTML = [...screens.values()].map((t) => `<button data-host="${esc(t.host)}:${t.port}">📺 ${esc(t.name)}<span>${esc(t.host)} · tap to use</span></button>`).join('');
+    for (const b of $('found-screens').querySelectorAll('button')) b.onclick = () => { $('in-screen').value = b.dataset.host; vibrate(10); };
+  });
+  $('btn-host').onclick = async () => {
+    const m = $('in-screen').value.trim().match(/^([\w.-]+)(?::(\d{2,5}))?$/);
+    if (!m) { $('join-err').textContent = 'Enter the TV address (shown in the TV app lobby), or pick a TV above.'; return; }
+    state.name = $('in-name').value.trim() || state.name || 'Player 1';
+    $('in-name').value = state.name;
+    localStorage.setItem('gg-name', state.name);
+    localStorage.setItem('gg-screen', m[2] ? `${m[1]}:${m[2]}` : m[1]);
+    $('join-err').textContent = '';
+    setHostBar('📺 Connecting to the TV…');
+    platform.startHost(m[1], Number(m[2] ?? SCREEN_PORT));
+    await enableSensors(); // inside the tap
+    platform.keepAwake();
+  };
+  platform.onHostState((st) => {
+    state.hosting = ['connecting', 'streaming', 'reconnecting'].includes(st.state) ? st.state : null;
+    $('host-controls-phone').classList.toggle('hidden', !state.hosting);
+    if (st.state === 'failed') { setHostBar(null); $('join-err').textContent = st.text; show('join'); }
+    else if (st.state === 'stopped') {
+      setHostBar(null);
+      net.disconnect?.();
+      state.joined = false; state.autoJoin = false;
+      sessionStorage.removeItem('gg-pid');
+      $('join-err').textContent = st.text;
+      show('join');
+    } else setHostBar(`📺 ${st.text}`);
+  });
+  // The game page is up and has a room: join it over the loopback like any other phone.
+  platform.onHostRoom((r) => {
+    platform.stopFindScreens();
+    $('in-host').value = `${r.host}:${r.port}`;
+    $('in-code').value = r.room;
+    if (!state.joined || state.code !== r.room) $('btn-join').click();
+  });
+  platform.onHostStats((st) => {
+    const b = st.battery ?? {};
+    const tv = st.tvScreen ?? {};
+    const parts = [`📺 ${st.state === 'streaming' ? 'On ' + esc(st.tv) : 'Reconnecting to the TV…'}`];
+    if (tv.fps >= 0) parts.push(`${tv.fps} fps`);
+    if (tv.latencyMs >= 0) parts.push(`${tv.latencyMs} ms`);
+    if (b.pct >= 0) parts.push(`🔋 ${b.pct}%${b.charging ? '⚡' : ''}`);
+    const hot = st.thermal >= 2;
+    const low = b.pct >= 0 && b.pct < 25 && !b.charging;
+    if (hot) parts.push(st.thermal >= 3 ? '🔥 hot — graphics eased' : 'warm');
+    if (low) parts.push('plug the phone in');
+    setHostBar(parts.join(' · '), hot || low);
+  });
+  $('btn-stop-host').onclick = async () => { if (await askConfirm('Stop hosting? The round on the TV ends for everyone.', 'Stop hosting')) platform.stopHost(); };
+  let latencyOn = false, latencyTimer = null;
+  $('btn-latency').onclick = () => {
+    latencyOn = !latencyOn;
+    platform.latencyTest(latencyOn);
+    $('btn-latency').textContent = latencyOn ? 'Hide latency clock' : 'Latency test';
+    $('latency-clock').classList.toggle('hidden', !latencyOn);
+    clearInterval(latencyTimer);
+    if (latencyOn) latencyTimer = setInterval(() => { $('latency-clock').textContent = String(Date.now() % 100000).padStart(5, '0'); }, 1);
+  };
+}
+function setHostBar(text, warn = false) {
+  const el = $('host-bar');
+  el.classList.toggle('hidden', !text);
+  el.classList.toggle('warn', !!warn);
+  if (text) el.innerHTML = text;
+}
+
 // ---------------- lobby ----------------
 function renderLobby() {
   const m = state.lobby;
@@ -212,10 +288,10 @@ function renderLobby() {
     $('sel-quality').value = m.settings.quality ?? 'auto';
     $('sel-difficulty').value = m.settings.difficulty ?? 'normal';
     // The TV caps graphics to what it can sustain; show that here.
-    const order = ['low', 'medium', 'high'];
+    const order = ['low', 'medium', 'high', 'ultra'];
     for (const o of $('sel-quality').options) {
       const over = order.indexOf(o.value) > order.indexOf(m.tierCap ?? 'high');
-      o.textContent = o.textContent.replace(/ \(TV max: \w+\)$/, '') + (over ? ` (TV max: ${m.tierCap})` : '');
+      o.textContent = o.textContent.replace(/ \((TV|device) max: \w+\)$/, '') + (over ? ` (device max: ${m.tierCap})` : '');
     }
   }
 }

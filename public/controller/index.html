@@ -17,6 +17,14 @@
       <div id="found-tvs" class="results"></div>
       <label>TV address<input id="in-host" inputmode="url" autocomplete="off" placeholder="192.168.1.20:8765" /></label>
     </div>
+    <div id="host-box" class="card host-box hidden">
+      <b>📺 Play on TV — this phone renders</b>
+      <p class="muted small">Best graphics: the game runs on this phone and the TV only shows the picture. Open the GyroGolf app on the TV first. Plug the phone in for long rounds.</p>
+      <div id="found-screens" class="results"></div>
+      <label>TV address<input id="in-screen" inputmode="url" autocomplete="off" placeholder="192.168.1.30" /></label>
+      <button id="btn-host" class="big">Start on this TV</button>
+      <p class="muted small center">— or join a game already running —</p>
+    </div>
     <label>Room code<input id="in-code" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD" /></label>
     <label>Your name<input id="in-name" maxlength="16" placeholder="Name" /></label>
     <button id="btn-join" class="big">Join game</button>
@@ -45,12 +53,16 @@
         <label>Units<select id="sel-units"><option value="yd">Yards</option><option value="m">Metres</option></select></label>
       </div>
       <label>Difficulty<select id="sel-difficulty"><option value="easy">Easy — forgiving swing, softer wind, green reads</option><option value="normal">Normal</option><option value="pro">Pro — your swing as measured, full wind, no reads</option></select></label>
-      <label>TV graphics<select id="sel-quality"><option value="auto">Auto (adapts to the TV)</option><option value="low">Low — smoothest</option><option value="medium">Medium</option><option value="high">High — best looking</option></select></label>
+      <label>Graphics<select id="sel-quality"><option value="auto">Auto (adapts to the TV)</option><option value="low">Low — smoothest</option><option value="medium">Medium</option><option value="high">High — best looking</option><option value="ultra">Ultra — phone host only</option></select></label>
       <button id="btn-resume" class="big hidden">Resume saved round</button>
       <button id="btn-start" class="big">Start round</button>
       <button id="btn-clear" class="secondary">Clear all players</button>
     </div>
     <p id="lobby-wait" class="muted">Waiting for the host to start…</p>
+    <div id="host-controls-phone" class="row hidden">
+      <button id="btn-latency" class="secondary">Latency test</button>
+      <button id="btn-stop-host" class="secondary">Stop hosting</button>
+    </div>
     <button id="btn-calibrate" class="secondary">Calibrate swing</button>
     <button id="btn-settings" class="secondary">Controller settings</button>
   </section>
@@ -172,6 +184,8 @@
   </div>
 
   <div id="status" class="status hidden"></div>
+  <div id="host-bar" class="host-bar hidden"></div>
+  <div id="latency-clock" class="latency-clock hidden"></div>
   <script type="module" src="./controller.js"></script>
 </body>
 </html>

@@ -43,6 +43,8 @@ class NativeNet extends EventTarget {
     this.isOpen = false;
     N.connect(url);
   }
+  /** Forget the current game (e.g. this phone stopped hosting it). */
+  disconnect() { this.url = null; this.isOpen = false; N.disconnect(); }
   send(msg) {
     if (this.isOpen) N.send(JSON.stringify(msg));
     else this.queue.push(msg);
@@ -81,6 +83,18 @@ export const platform = {
   initialLink() { return N.initialLink() || null; },
   onLink(fn) { hooks.onLink = fn; },
   version: () => N.appVersion(),
+
+  // Hosting: this phone runs + renders the game and streams it to a TV running the GyroGolf TV app.
+  canHost: typeof N.startHost === 'function',
+  findScreens(fn) { hooks.onScreenFound = (j) => fn(typeof j === 'string' ? JSON.parse(j) : j); N.findScreens(); },
+  stopFindScreens() { N.stopFindScreens?.(); },
+  startHost(host, port) { N.startHost(host, port); },
+  stopHost() { N.stopHost(); },
+  isHosting: () => N.isHosting?.() ?? false,
+  latencyTest(on) { N.latencyTest?.(!!on); },
+  onHostState(fn) { hooks.onHostState = (j) => fn(JSON.parse(j)); },
+  onHostRoom(fn) { hooks.onHostRoom = (j) => fn(JSON.parse(j)); },
+  onHostStats(fn) { hooks.onHostStats = (j) => fn(JSON.parse(j)); },
   deviceName: () => N.deviceName?.() ?? 'android',
   /** Save a recording to the app's files (adb-pullable) and open the share sheet. Returns where. */
   saveRecording: (name, json) => N.saveRecording?.(name, json) || null,

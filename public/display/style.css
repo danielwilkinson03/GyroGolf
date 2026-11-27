@@ -128,3 +128,7 @@ input.focusable { background: #fff; color: var(--ink); flex: 1; }
 #loading.overlay { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; background: #0b2a14; z-index: 4; }
 #loading-text { margin-top: 0; }
 .loading-hint { color: var(--muted); font-size: 1.8vh; }
+
+.latency-clock { position: fixed; left: 50%; transform: translateX(-50%); bottom: 3vh; z-index: 99; font: 700 9vh/1 ui-monospace, monospace; color: #fff; background: #000; padding: 1vh 2vw; border-radius: 1vh; }
+.latency-clock.hidden { display: none; }
+.phone-host .lobby-buttons, .phone-host .lobby-hint { display: none; }

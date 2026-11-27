@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "GyroGolf"
-include(":tv", ":phone")
+include(":common", ":tv", ":phone")
