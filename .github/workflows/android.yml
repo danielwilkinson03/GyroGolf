@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+env:
+  GODOT_VERSION: "4.5.1"
+
+
 concurrency:
   group: android-release
   cancel-in-progress: false
@@ -19,7 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -45,11 +49,44 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease :phone:testReleaseUnitTest
 
+      # ---- Godot renderer preview (Phase 2): app.gyrogolf.preview ----
+      - name: Cache Godot ${{ env.GODOT_VERSION }}
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-cache
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Export the Godot renderer preview APK
+        run: |
+          set -e
+          V="$GODOT_VERSION"
+          mkdir -p ~/godot-cache
+          cd ~/godot-cache
+          [ -f Godot_v${V}-stable_linux.x86_64 ] || { curl -sSL -o g.zip "https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_linux.x86_64.zip" && unzip -oq g.zip && rm g.zip; }
+          [ -f templates.tpz ] || curl -sSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_export_templates.tpz"
+          mkdir -p ~/.local/share/godot/export_templates
+          rm -rf tplx && unzip -oq templates.tpz -d tplx && rm -rf ~/.local/share/godot/export_templates/${V}.stable && mv tplx/templates ~/.local/share/godot/export_templates/${V}.stable
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-${V%.*}.tres
+          cd "$GITHUB_WORKSPACE"
+          node scripts/export-godot.mjs
+          KP=android/keystore/keystore.properties
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/android/keystore/gyrogolf.jks"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$(grep '^keyAlias=' $KP | cut -d= -f2)"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(grep '^storePassword=' $KP | cut -d= -f2)"
+          sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/; s/^version\/name=.*/version\/name=\"0.3.${GITHUB_RUN_NUMBER}\"/" godot/export_presets.cfg
+          mkdir -p build/godot
+          G=~/godot-cache/Godot_v${V}-stable_linux.x86_64
+          $G --headless --path godot --import || true
+          $G --headless --path godot --export-release Android ../build/godot/gyrogolf-preview.apk
+          test -s build/godot/gyrogolf-preview.apk
+
       - name: Collect and verify APKs
         run: |
           mkdir -p dist
           cp android/tv/build/outputs/apk/release/tv-release.apk dist/gyrogolf-tv.apk
           cp android/phone/build/outputs/apk/release/phone-release.apk dist/gyrogolf-phone.apk
+          cp build/godot/gyrogolf-preview.apk dist/gyrogolf-preview.apk
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           for f in dist/*.apk; do
             "$APKSIGNER" verify --print-certs "$f" | grep -E "SHA-256"
@@ -71,6 +108,7 @@ jobs:
 
           - gyrogolf-tv.apk: Google TV / Android TV app (package app.gyrogolf.tv): screen for a phone host, plus the fallback on-TV game
           - gyrogolf-phone.apk: phone app (package app.gyrogolf.phone): controller, and game host that renders and streams to the TV
+          - gyrogolf-preview.apk: Godot renderer preview (package app.gyrogolf.preview), runs on the phone: flies broadcast cameras around the demo course
 
           Install/update with adb — see INSTALL.md."
           if gh release view latest >/dev/null 2>&1; then
@@ -78,4 +116,4 @@ jobs:
           else
             gh release create latest --title "GyroGolf (latest build ${GITHUB_RUN_NUMBER})" --notes "$NOTES" --latest
           fi
-          gh release upload latest dist/gyrogolf-tv.apk dist/gyrogolf-phone.apk dist/SHA256SUMS.txt --clobber
+          gh release upload latest dist/gyrogolf-tv.apk dist/gyrogolf-phone.apk dist/gyrogolf-preview.apk dist/SHA256SUMS.txt --clobber

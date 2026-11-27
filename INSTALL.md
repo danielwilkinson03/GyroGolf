@@ -111,6 +111,16 @@ drawer. On the phone, tap **Scan the TV's QR code**, pick the TV from the discov
 the address shown on the TV (e.g. `192.168.1.20:8765`). Phone and TV must be on the same network.
 Guest networks and "AP/client isolation" block devices from reaching each other.
 
+### Godot renderer preview (phone)
+
+`gyrogolf-preview.apk` (package `app.gyrogolf.preview`) is the new renderer on its own. It flies
+broadcast cameras around the demo course: tap for the next view, and use a long press or Back for
+the next hole. The fps counter is in the top-left corner.
+
+```bash
+adb -s <PHONE_SERIAL> install -r gyrogolf-preview.apk
+```
+
 ### Play on TV with the phone rendering (best graphics)
 
 1. Open GyroGolf on the TV. It waits for a phone (port **8766**) and shows its IP in the lobby hint.

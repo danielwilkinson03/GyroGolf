@@ -72,14 +72,23 @@ graphics budget is no longer set by the TV.
 
 ## Phases
 
-1. **Pipeline (built, build 8):**
+1. **Pipeline (built, builds 8–9):**
    - Phone hosts and renders (current game, Ultra tier) and streams H.264 to the TV app.
    - Discovery, the latency test, thermal and battery handling, perf telemetry.
    - The TV app is a monitor plus the fallback game.
-2. **Godot renderer on the phone:**
-   - greybox Augusta hole in the same pipeline;
-   - then port the course import, physics, rules, HUD, mini-map, meter and resume.
-   - Each step is checked against the JS test vectors.
+2. **Godot renderer on the phone (started, build 10):**
+   - Done: `godot/` project (Godot 4.5.1, Mobile/Vulkan). It renders the course from
+     `scripts/export-godot.mjs`, which uses the same terrain, surfaces and tree list as the physics.
+     It has CC0 photo-scanned turf, sand and soil, real 3D trees in two LODs, ponds, a scattering sky
+     with clouds, ACES tone mapping, 4-split shadows and broadcast cameras. It ships as the
+     standalone `gyrogolf-preview.apk` so it can be judged on the phone.
+   - `docs/renders/` holds each build's old-versus-new screenshots (same hole, same camera), rendered
+     in CI-like conditions with `godot --path godot -- --shot=<dir>`.
+   - Next:
+     - run the course export on the phone, so imported courses like Augusta appear;
+     - host the Godot view in the phone-host `Presentation`, so it streams to the TV;
+     - port ball flight, HUD, mini-map and meter (checked against the JS test vectors);
+     - grass tufts, mowing detail, bunker lips, tree variety, water reflections.
 3. **Art** (above).
 4. **Polish:** tracer, audio (streamed with the video), shot history, settings, optional Windows Ultra host.
 
