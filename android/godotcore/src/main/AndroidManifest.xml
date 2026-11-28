@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Lets the app know when its screen is being cast/recorded (switches to the TV layout). -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
+    <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
+    <application android:usesCleartextTraffic="true">
+        <meta-data
+            android:name="org.godotengine.plugin.v2.GyroGolf"
+            android:value="app.gyrogolf.core.GyroGolfPlugin" />
+    </application>
+</manifest>

@@ -18,6 +18,7 @@ static func build(c: CourseData, parent: Node3D) -> void:
 		for lod in 2:
 			lods.append(tree_mesh(kind, lod, bark, conif if kind > 0 else broad))
 		meshes.append(lods)
+	border(c, parent, meshes)
 	# Group trees by cell and kind.
 	var groups := {}
 	var rng := RandomNumberGenerator.new()
@@ -57,6 +58,35 @@ static func build(c: CourseData, parent: Node3D) -> void:
 				mmi.visibility_range_begin_margin = 30.0
 			parent.add_child(mmi)
 
+## A band of woodland just outside the course so the edges never look like the end of the world.
+static func border(c: CourseData, parent: Node3D, meshes: Array) -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 21
+	var xs := {0: [], 1: [], 2: []}
+	var x0 := c.s_min.x; var y0 := c.s_min.y; var x1 := x0 + c.width_m(); var y1 := y0 + c.height_m()
+	var step := 13.0
+	var x := x0 - 220.0
+	while x < x1 + 220.0:
+		var y := y0 - 220.0
+		while y < y1 + 220.0:
+			var inside := x > x0 and x < x1 and y > y0 and y < y1
+			if not inside and rng.randf() < 0.8:
+				var px := x + rng.randf_range(-5, 5); var py := y + rng.randf_range(-5, 5)
+				var h := rng.randf_range(12, 22)
+				var k := rng.randi_range(0, 2)
+				var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(h * 0.55, h, h * 0.55))
+				var gz := c.height_at(clampf(px, x0, x1), clampf(py, y0, y1)) - 1.0
+				xs[k].append(Transform3D(basis, Vector3(px, gz, -py)))
+			y += step
+		x += step
+	for k in 3:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes[k][1]
+		mm.instance_count = xs[k].size()
+		for i in xs[k].size(): mm.set_instance_transform(i, xs[k][i])
+		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mmi)
+
 static func leaf_mat(file: String, tint: Color) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/foliage.gdshader")
@@ -84,13 +114,13 @@ static func tree_mesh(kind: int, lod: int, bark: Material, leaves: Material) -> 
 			for k in (5 if lod == 0 else 3):
 				var d := rand_dir(rng)
 				clumps.append(Vector3(d.x * 0.26, 0.7 + d.y * 0.14, d.z * 0.26))
-			var cards := 54 if lod == 0 else 12
+			var cards := 80 if lod == 0 else 12
 			for k in cards:
 				var cc: Vector3 = clumps[k % clumps.size()]
 				var d := rand_dir(rng)
 				var p := cc + Vector3(d.x * 0.2, d.y * 0.15, d.z * 0.2)
 				var out := (p - Vector3(0, 0.62, 0)).normalized()
-				card(crown, p, out, (0.36 if lod == 0 else 0.62) * (0.8 + rng.randf() * 0.4), rng, occl(p, Vector3(0, 0.7, 0), 0.45))
+				card(crown, p, out.lerp(rand_dir(rng), 0.35).normalized(), (0.28 if lod == 0 else 0.62) * (0.8 + rng.randf() * 0.4), rng, occl(p, Vector3(0, 0.7, 0), 0.45))
 		1: # conifer: whorls of drooping twig cards to the top
 			cylinder(trunk, Vector3.ZERO, Vector3(0, 0.97, 0), 0.04, 0.006, 6 if lod == 0 else 4)
 			var levels := 9 if lod == 0 else 4

@@ -49,7 +49,8 @@ async function page(srcDir, outDir, bundleName) {
   await fs.copyFile(path.join(ROOT, srcDir, 'style.css'), path.join(outDir, 'style.css'));
 }
 
-// Usage: build-web.mjs [tv|phone]  (default: both)
+// Usage: build-web.mjs [tv|phone|core]  (default: tv + phone)
+//   core -> godot/core/ : the headless game core the phone-only Godot app runs (+ bundled courses)
 const targets = process.argv[2] ? [process.argv[2]] : ['tv', 'phone'];
 const tv = path.join(OUT, 'tv');
 const phone = path.join(OUT, 'phone');
@@ -80,7 +81,24 @@ await page('public/controller', path.join(phone, 'controller'), 'controller.js')
 await bundle('public/controller/controller.js', path.join(phone, 'controller', 'controller.js'));
 }
 
-for (const d of targets.map((t) => path.join(OUT, t))) {
+if (targets.includes('core')) {
+  const dir = path.join(ROOT, 'godot', 'core');
+  await fs.rm(dir, { recursive: true, force: true });
+  await fs.mkdir(dir, { recursive: true });
+  let html = await fs.readFile(path.join(ROOT, 'public/core/index.html'), 'utf8');
+  await fs.writeFile(path.join(dir, 'index.html'), html.replace('<script type="module" src="./android.js"></script>', '<script src="./core.js"></script>'));
+  await bundle('public/core/android.js', path.join(dir, 'core.js'));
+  await fs.mkdir(path.join(dir, 'courses'), { recursive: true });
+  const metas = [];
+  for (const f of (await fs.readdir(path.join(ROOT, 'courses'))).filter((f) => f.endsWith('.json'))) {
+    const data = JSON.parse(await fs.readFile(path.join(ROOT, 'courses', f), 'utf8'));
+    await fs.writeFile(path.join(dir, 'courses', `${data.id}.json`), JSON.stringify(data));
+    metas.push(courseMeta(data));
+  }
+  await fs.writeFile(path.join(dir, 'courses', 'index.json'), JSON.stringify(metas));
+}
+
+for (const d of targets.filter((t) => t !== 'core').map((t) => path.join(OUT, t))) {
   const files = await fs.readdir(d, { recursive: true });
   console.log(`${path.relative(ROOT, d)}: ${files.filter((f) => f.includes('.')).join(', ')}`);
 }

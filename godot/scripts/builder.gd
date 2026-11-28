@@ -33,6 +33,7 @@ static func build(c: CourseData, parent: Node3D) -> void:
 				parent.add_child(mi)
 				mi.set_instance_shader_parameter("stripe_dir", dir)
 	build_water(c, parent)
+	build_far(c, parent)
 	for h in c.holes:
 		build_pin(c, h, parent)
 		build_tee(c, h, parent)
@@ -103,23 +104,29 @@ static func terrain_material(c: CourseData) -> ShaderMaterial:
 	var n := c.s_cols * c.s_rows
 	var a := PackedByteArray(); a.resize(n * 4)
 	var b := PackedByteArray(); b.resize(n * 4)
+	var cpath := PackedByteArray(); cpath.resize(n * 4)
 	for k in n:
 		var v: int = c.surface[k]
 		var o := k * 4
 		a[o] = 255 if v == s.fairway else 0
 		a[o + 1] = 255 if v == s.green else 0
-		a[o + 2] = 255 if (v == s.fringe or v == s.tee) else 0
+		a[o + 2] = 255 if v == s.fringe else 0
 		a[o + 3] = 255 if v == s.bunker else 0
 		b[o] = 255 if v == s.water else 0
 		b[o + 1] = 255 if v == s.deep_rough else 0
 		b[o + 2] = 255 if v == s.woods else 0
-		b[o + 3] = 255 if (v == s.out or v == s.path) else 0
+		b[o + 3] = 255 if v == s.out else 0
+		cpath[o] = 255 if v == s.path else 0
+		cpath[o + 1] = 255 if v == s.tee else 0
 	var ia := Image.create_from_data(c.s_cols, c.s_rows, false, Image.FORMAT_RGBA8, a)
+	ia.generate_mipmaps()
 	var ib := Image.create_from_data(c.s_cols, c.s_rows, false, Image.FORMAT_RGBA8, b)
+	var ic := Image.create_from_data(c.s_cols, c.s_rows, false, Image.FORMAT_RGBA8, cpath)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/terrain.gdshader")
 	m.set_shader_parameter("splat_a", ImageTexture.create_from_image(ia))
 	m.set_shader_parameter("splat_b", ImageTexture.create_from_image(ib))
+	m.set_shader_parameter("splat_c", ImageTexture.create_from_image(ic))
 	# Texel centres: cell (0,0) is centred on s_min.
 	m.set_shader_parameter("surf_rect", Vector4(c.s_min.x - c.res / 2, c.s_min.y - c.res / 2, c.width_m(), c.height_m()))
 	var T := "res://assets/textures/"
@@ -236,3 +243,41 @@ static func build_tee(c: CourseData, h: Dictionary, parent: Node3D) -> void:
 		mk.material_override = m
 		mk.position = Vector3(p.x, c.height_at(p.x, p.y) + 0.06, -p.y)
 		parent.add_child(mk)
+
+## Scenery to the horizon: tree-covered rolling hills around the course, fading into the haze.
+static func build_far(c: CourseData, parent: Node3D) -> void:
+	var cx := c.s_min.x + c.width_m() / 2
+	var cy := c.s_min.y + c.height_m() / 2
+	var r0 := Vector2(c.width_m(), c.height_m()).length() * 0.5
+	var noise := FastNoiseLite.new(); noise.seed = 4; noise.frequency = 0.0015; noise.fractal_octaves = 4
+	var base := c.height_at(cx, cy)
+	var A := 96
+	var R := 28
+	var verts := PackedVector3Array(); var norms := PackedVector3Array(); var idx := PackedInt32Array()
+	for j in R + 1:
+		var t := float(j) / R
+		var rad := r0 * 0.92 + pow(t, 1.8) * 6000.0
+		for i in A:
+			var ang := TAU * i / A
+			var x := cx + cos(ang) * rad
+			var y := cy + sin(ang) * rad
+			var edge := c.height_at(clampf(x, c.s_min.x, c.s_min.x + c.width_m()), clampf(y, c.s_min.y, c.s_min.y + c.height_m()))
+			var hills := (noise.get_noise_2d(x, y) * 0.5 + 0.5) * (25.0 + 140.0 * t)
+			var z := lerpf(edge - 1.5, base + hills, smoothstep(0.0, 0.25, t))
+			verts.append(Vector3(x, z, -y)); norms.append(Vector3.UP)
+	for j in R:
+		for i in A:
+			var p0 := j * A + i; var p1 := j * A + (i + 1) % A
+			var q0 := p0 + A; var q1 := p1 + A
+			idx.append_array([p0, p1, q0, p1, q1, q0])
+	var arr := []; arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts; arr[Mesh.ARRAY_NORMAL] = norms; arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var st := SurfaceTool.new(); st.create_from(m, 0); st.generate_normals(); m = st.commit()
+	var mi := MeshInstance3D.new(); mi.mesh = m
+	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/far.gdshader")
+	mat.set_shader_parameter("forest_a", Tex.load_tex("res://assets/textures/forest_albedo.jpg"))
+	mat.set_shader_parameter("macro_noise", Tex.noise_tex(512, 0.01, 7))
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)

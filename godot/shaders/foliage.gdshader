@@ -21,7 +21,8 @@ void fragment() {
 	vec4 t = texture(leaves, UV);
 	if (t.a < 0.45) discard;
 	ALBEDO = t.rgb * tint * COLOR.rgb * 0.9;
-	ROUGHNESS = 0.75;
-	SPECULAR = 0.25;
-	BACKLIGHT = vec3(0.35, 0.45, 0.15);
+	// Leaves are matte: a strong sky reflection made white/grey patches on crown tops.
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.04;
+	BACKLIGHT = vec3(0.25, 0.35, 0.1) * t.rgb * 2.0;
 }

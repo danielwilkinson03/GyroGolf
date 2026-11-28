@@ -3,6 +3,12 @@
 Wii-Sports-style golf where **your phone is the club** and **your TV shows the course**:
 real courses from around the world, played in the course's real, live weather.
 
+> **New (build 11):** GyroGolf is becoming a **phone-only** game: `gyrogolf.apk` (package
+> `app.gyrogolf`). The phone senses the swing, runs the game and renders it with Godot, and a
+> **Cast to TV** button mirrors it to a Chromecast / Google TV. See [docs/PLAN.md](docs/PLAN.md),
+> [docs/CORE_PROTOCOL.md](docs/CORE_PROTOCOL.md) and [INSTALL.md](INSTALL.md). The TV app and
+> browser versions below stay until the phone game reaches parity.
+
 - **Phone = club.** Hold your phone like a golf grip and swing. The gyroscope measures how fast
   you swing, whether the face is open or closed at impact, your swing path and your tempo.
 - **TV = course.** Open the display page on anything connected to the TV: cast a browser tab,

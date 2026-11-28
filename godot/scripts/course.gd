@@ -20,29 +20,27 @@ var s_min := Vector2.ZERO
 var surface := PackedByteArray()
 var trees := PackedFloat32Array() # x, y, h, w, kind
 
-func load_course(dir: String) -> bool:
-	var m = JSON.parse_string(FileAccess.get_file_as_string(dir + "/meta.json"))
-	if m == null:
-		return false
-	meta = m
-	id = m.id
-	name = m.name
-	holes = m.holes
-	var t = m.terrain
+## From the core's {t:"course"} event (same model as the physics: shared/course.js).
+func from_event(e: Dictionary) -> bool:
+	meta = e
+	id = e.id
+	name = e.name
+	holes = e.holes
+	var t = e.terrain
 	t_cols = int(t.cols); t_rows = int(t.rows); cell = float(t.cellSize)
 	t_min = Vector2(t.minX, t.minY)
-	heights = FileAccess.get_file_as_bytes(dir + "/heights.bin").to_float32_array()
-	var s = m.surface
+	heights = Marshalls.base64_to_raw(e.heights).to_float32_array()
+	var s = e.surface
 	s_cols = int(s.cols); s_rows = int(s.rows); res = float(s.res)
 	s_min = Vector2(s.minX, s.minY)
-	var img := Image.new()
-	img.load_png_from_buffer(FileAccess.get_file_as_bytes(dir + "/surface.png"))
-	surface = img.get_data()
-	trees = FileAccess.get_file_as_bytes(dir + "/trees.bin").to_float32_array()
+	surface = Marshalls.base64_to_raw(e.surfaceCodes)
+	trees = Marshalls.base64_to_raw(e.trees).to_float32_array()
 	return heights.size() == t_cols * t_rows and surface.size() == s_cols * s_rows
 
 ## Same bilinear interpolation as Course.heightAt.
 func height_at(x: float, y: float) -> float:
+	if heights.is_empty():
+		return 0.0
 	var gx := clampf((x - t_min.x) / cell, 0.0, t_cols - 1.001)
 	var gy := clampf((y - t_min.y) / cell, 0.0, t_rows - 1.001)
 	var ix := int(gx); var iy := int(gy)

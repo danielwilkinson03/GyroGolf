@@ -111,15 +111,37 @@ drawer. On the phone, tap **Scan the TV's QR code**, pick the TV from the discov
 the address shown on the TV (e.g. `192.168.1.20:8765`). Phone and TV must be on the same network.
 Guest networks and "AP/client isolation" block devices from reaching each other.
 
-### Godot renderer preview (phone)
+### GyroGolf: the phone-only game (`gyrogolf.apk`, package `app.gyrogolf`)
 
-`gyrogolf-preview.apk` (package `app.gyrogolf.preview`) is the new renderer on its own. It flies
-broadcast cameras around the demo course: tap for the next view, and use a long press or Back for
-the next hole. The fps counter is in the top-left corner.
+This is the game from build 11 on. The phone senses the swing, runs the game and draws it.
 
 ```bash
-adb -s <PHONE_SERIAL> install -r gyrogolf-preview.apk
+adb -s <PHONE_SERIAL> install -r gyrogolf.apk
 ```
+
+```bash
+adb -s <PHONE_SERIAL> shell am start -n app.gyrogolf/com.godot.game.GodotApp
+```
+
+1. Open **GyroGolf** (landscape). The first time, tap **Calibrate swing** and take 3 full swings.
+2. Pick the course, difficulty and weather, then **Start round**.
+3. Aim with the « ‹ Aim › » buttons or by dragging across the course. Change club with ‹ › and the
+   shot shape with the three buttons. Then tap **READY** and swing the phone like a club: top of the
+   phone toward the ball, screen facing the target.
+4. **To play on the TV:** tap **📺 Cast to TV** (in the start menu or ☰) and pick your TV. This needs
+   a TV with Chromecast / Google TV built in, or a Chromecast / Google TV Streamer plugged into it.
+   Phone and TV must be on the same Wi-Fi. If the button doesn't open the cast picker, pull down
+   Quick Settings → **Screen cast**.
+5. Keep the phone plugged in for long rounds. ☰ → **Show FPS** shows fps, thermal state, battery and
+   cast state.
+
+Logs:
+
+```bash
+adb -s <PHONE_SERIAL> logcat -s GyroGolfCore GyroGolfPerf godot chromium
+```
+
+The old TV and controller apps below still ship until the phone game reaches parity.
 
 ### Play on TV with the phone rendering (best graphics)
 

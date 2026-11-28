@@ -17,7 +17,8 @@ import java.net.URL
  *   GET /api/courses/<id>  -> one course JSON (imported ones live in app storage)
  *   GET /proxy?url=…       -> allow-listed HTTPS fetch (OpenStreetMap, terrain tiles, Open-Meteo)
  */
-class LocalApi(private val context: Context, private val userAgent: String) {
+/** [assetPrefix]: where the bundled courses live inside the APK assets ("" for the old apps, "core/" in the Godot app). */
+class LocalApi(private val context: Context, private val userAgent: String, private val assetPrefix: String = "") {
     private val dir = File(context.filesDir, "courses").apply { mkdirs() }
 
     fun handle(url: Uri): WebResourceResponse? {
@@ -40,7 +41,7 @@ class LocalApi(private val context: Context, private val userAgent: String) {
         dir.listFiles { f -> f.name.endsWith(".meta.json") }?.sortedBy { it.name }?.forEach {
             runCatching { out.put(JSONObject(it.readText())) }
         }
-        val bundled = context.assets.open("courses/index.json").bufferedReader().use { JSONArray(it.readText()) }
+        val bundled = context.assets.open("${assetPrefix}courses/index.json").bufferedReader().use { JSONArray(it.readText()) }
         for (i in 0 until bundled.length()) out.put(bundled.get(i))
         return out
     }
@@ -50,7 +51,7 @@ class LocalApi(private val context: Context, private val userAgent: String) {
         val f = File(dir, "$id.json")
         if (f.exists()) return WebResourceResponse("application/json", "utf-8", f.inputStream())
         return try {
-            WebResourceResponse("application/json", "utf-8", context.assets.open("courses/$id.json"))
+            WebResourceResponse("application/json", "utf-8", context.assets.open("${assetPrefix}courses/$id.json"))
         } catch (e: Exception) {
             error(404, "not found")
         }
