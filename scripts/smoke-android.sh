@@ -8,10 +8,16 @@ set -uo pipefail
 APK=$1; OUT=$2; SERIAL=${3:-}
 ADB="adb ${SERIAL:+-s $SERIAL}"
 mkdir -p "$OUT"
+dump_logs() {
+  $ADB logcat -d > "$OUT/logcat-$1.txt" 2>/dev/null
+  echo "---- crash buffer ----"; $ADB logcat -d -b crash 2>/dev/null | tail -60
+  echo "---- app log (errors and game tags) ----"
+  $ADB logcat -d 2>/dev/null | grep -E "GyroGolf|godot|AndroidRuntime|DEBUG|libc|FATAL|chromium.*(Error|error)" | tail -120
+}
 fail() {
   echo "SMOKE FAIL: $*"
   $ADB exec-out screencap -p > "$OUT/fail.png" 2>/dev/null
-  $ADB logcat -d > "$OUT/logcat.txt" 2>/dev/null
+  dump_logs fail
   exit 1
 }
 wait_stage() { # stage timeout_s -> prints the JSON
@@ -28,12 +34,29 @@ field() { python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(eval(sys
 
 $ADB wait-for-device
 $ADB install -r "$APK" || fail "install"
-$ADB logcat -c
-$ADB shell am force-stop app.gyrogolf
-T0=$(date +%s)
-$ADB shell am start -W -n app.gyrogolf/com.godot.game.GodotApp || fail "launch"
 
-MENU=$(wait_stage menu 300) || fail "start menu never appeared (stuck on Starting…?)"
+# Optional Godot arguments for the run, e.g. SMOKE_ARGS="--rendering-driver opengl3" (emulators whose
+# software Vulkan can't run the game). Passed the way Godot's Android activity reads them.
+launch() {
+  $ADB logcat -c; $ADB logcat -b crash -c 2>/dev/null
+  $ADB shell am force-stop app.gyrogolf
+  if [ -n "${SMOKE_ARGS:-}" ]; then
+    $ADB shell am start -W -n app.gyrogolf/com.godot.game.GodotApp --esa command_line_params "$(echo "$SMOKE_ARGS" | tr ' ' ',')"
+  else
+    $ADB shell am start -W -n app.gyrogolf/com.godot.game.GodotApp
+  fi
+}
+T0=$(date +%s)
+launch || fail "launch"
+MENU=$(wait_stage menu 300)
+RC=$?
+if [ $RC -ne 0 ] && [ -n "${SMOKE_FALLBACK_ARGS:-}" ]; then
+  echo "first launch failed (rc=$RC: 2 = app crashed); logs:"; dump_logs first
+  echo "retrying with: $SMOKE_FALLBACK_ARGS"
+  SMOKE_ARGS="$SMOKE_FALLBACK_ARGS"; T0=$(date +%s); launch
+  MENU=$(wait_stage menu 300); RC=$?
+fi
+[ $RC -eq 0 ] || fail "start menu never appeared (rc=$RC: 1 = timeout / stuck on Starting…, 2 = app crashed)"
 echo "menu after $(( $(date +%s) - T0 )) s: $MENU"
 $ADB exec-out screencap -p > "$OUT/smoke-menu.png"
 [ "$(field "$MENU" "d['ok']")" = "True" ] || fail "start menu not fully on screen: $MENU"

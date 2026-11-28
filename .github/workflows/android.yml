@@ -144,7 +144,7 @@ jobs:
           profile: pixel_7
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
-          script: bash scripts/smoke-android.sh smoke-apk/gyrogolf-smoke.apk smoke-out
+          script: SMOKE_FALLBACK_ARGS="--rendering-driver opengl3" bash scripts/smoke-android.sh smoke-apk/gyrogolf-smoke.apk smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
