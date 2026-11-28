@@ -15,14 +15,31 @@ func _ready() -> void:
 	if Engine.has_singleton("GyroGolf"):
 		plugin = Engine.get_singleton("GyroGolf")
 		plugin.connect("core_event", _on_core)
-		plugin.connect("device_event", func(j): device.emit(JSON.parse_string(j)))
+		plugin.connect("device_event", func(j):
+			var d = JSON.parse_string(j)
+			if d.t == "coreRestarted": is_ready = false
+			device.emit(d))
+		# The core may already be up (its one-off coreReady signal fired before we connected).
+		_check_ready.call_deferred()
 	else:
 		ws = WebSocketPeer.new()
 		ws.inbound_buffer_size = 64 * 1024 * 1024
 		ws.max_queued_packets = 4096
 		ws.connect_to_url("ws://127.0.0.1:%d" % int(OS.get_environment("GG_CORE_PORT") if OS.get_environment("GG_CORE_PORT") != "" else "8790"))
 
-func _process(_dt: float) -> void:
+var poll_t := 0.0
+
+func _check_ready() -> void:
+	if not is_ready and plugin and plugin.isCoreReady():
+		_on_core('{"t":"coreReady"}')
+
+func _process(dt: float) -> void:
+	# Belt and braces: keep asking until the core answers (covers a WebView restart too).
+	if plugin and not is_ready:
+		poll_t += dt
+		if poll_t > 0.25:
+			poll_t = 0.0
+			_check_ready()
 	if ws:
 		ws.poll()
 		if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -34,6 +51,9 @@ func _on_core(json: String) -> void:
 	if typeof(e) != TYPE_DICTIONARY:
 		return
 	if e.t == "coreReady":
+		if is_ready and queue.is_empty():
+			event.emit(e) # a restarted core: let the game re-initialise
+			return
 		is_ready = true
 		for q in queue:
 			_send(q)

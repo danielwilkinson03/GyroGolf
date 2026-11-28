@@ -56,6 +56,21 @@ class GyroGolfPlugin(godot: Godot) : GodotPlugin(godot) {
     )
 
     private val main = Handler(Looper.getMainLooper())
+    private var holder: FrameLayout? = null
+
+    /** (Re)create the core's WebView; after a renderer crash the game re-initialises from scratch. */
+    private fun makeCore(activity: Activity) {
+        val w = GameWebView.create(activity, api, CoreBridge(), "core/index.html") { gone ->
+            Log.w(TAG, "core WebView renderer gone; rebuilding")
+            holder?.removeView(gone)
+            gone.destroy()
+            coreReady = false
+            emitDevice(JSONObject().put("t", "coreRestarted"))
+            main.post { this.activity?.let { makeCore(it) } }
+        }
+        holder?.addView(w, FrameLayout.LayoutParams(1, 1))
+        web = w
+    }
     private var web: WebView? = null
     private var coreReady = false
     private val pendingCmds = ArrayList<String>()
@@ -69,17 +84,10 @@ class GyroGolfPlugin(godot: Godot) : GodotPlugin(godot) {
         api = LocalApi(activity, "GyroGolf/${version(activity)} (phone golf game)", "core/")
         memory = PerfMemory(activity)
         val holder = FrameLayout(activity)
-        val w = GameWebView.create(activity, api, CoreBridge(), "core/index.html") { gone ->
-            Log.w(TAG, "core WebView renderer gone; rebuilding")
-            (gone.parent as? FrameLayout)?.removeView(gone)
-            gone.destroy()
-            coreReady = false
-            emitDevice(JSONObject().put("t", "coreRestarted"))
-        }
-        // Tiny and invisible: the core draws nothing, but an attached WebView keeps its timers running.
-        holder.addView(w, FrameLayout.LayoutParams(1, 1))
+        this.holder = holder
+        // Invisible: the core draws nothing, but an attached WebView keeps its timers running.
         holder.alpha = 0f
-        web = w
+        makeCore(activity)
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         watchCast(activity)
         watchThermal(activity)
@@ -118,6 +126,14 @@ class GyroGolfPlugin(godot: Godot) : GodotPlugin(godot) {
         // The core runs the same page code as the TV app; these keep it happy if it asks.
         @JavascriptInterface fun logPerf(json: String) = Log.i("GyroGolfPerf", json)
     }
+
+    /**
+     * Whether the core has finished loading. Godot asks this right after connecting its signals:
+     * the core can be ready before Godot's scene exists, and a one-off "coreReady" signal sent before
+     * the connection was lost (build 11 sat on "Starting…" forever).
+     */
+    @UsedByGodot
+    fun isCoreReady(): Boolean = coreReady
 
     /** A command for the game core (JSON, see docs/CORE_PROTOCOL.md). */
     @UsedByGodot
@@ -297,6 +313,10 @@ class GyroGolfPlugin(godot: Godot) : GodotPlugin(godot) {
         for (k in listOf("thermal", "headroom", "battery", "charging", "batteryTempC", "saver", "cast", "gyroHz")) if (d.has(k)) o.put(k, d.get(k))
         Log.i("GyroGolfPerf", o.toString())
     }
+
+    /** Smoke-test milestones (scripts/smoke-android.sh reads them): adb logcat -s GyroGolfSmoke */
+    @UsedByGodot
+    fun smoke(json: String) { Log.i("GyroGolfSmoke", json) }
 
     @UsedByGodot
     fun vibrate(ms: Int) {

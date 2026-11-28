@@ -128,7 +128,7 @@ adb -s <PHONE_SERIAL> shell am start -n app.gyrogolf/com.godot.game.GodotApp
 3. Aim with the « ‹ Aim › » buttons or by dragging across the course. Change club with ‹ › and the
    shot shape with the three buttons. Then tap **READY** and swing the phone like a club: top of the
    phone toward the ball, screen facing the target.
-4. **To play on the TV:** tap **📺 Cast to TV** (in the start menu or ☰) and pick your TV. This needs
+4. **To play on the TV:** tap **Cast to TV** (in the start menu or ☰) and pick your TV. This needs
    a TV with Chromecast / Google TV built in, or a Chromecast / Google TV Streamer plugged into it.
    Phone and TV must be on the same Wi-Fi. If the button doesn't open the cast picker, pull down
    Quick Settings → **Screen cast**.
@@ -140,6 +140,11 @@ Logs:
 ```bash
 adb -s <PHONE_SERIAL> logcat -s GyroGolfCore GyroGolfPerf godot chromium
 ```
+
+Smoke test, on a real phone too: `scripts/smoke-android.sh gyrogolf.apk out/ <PHONE_SERIAL>`. It
+launches the app, checks that the start menu is fully on screen, taps **Start round**, and checks that
+hole 1 is playable. CI runs the same test on an Android emulator before every release, and the
+release has its screenshots attached: `smoke-menu.png` and `smoke-hole1.png`.
 
 The old TV and controller apps below still ship until the phone game reaches parity.
 

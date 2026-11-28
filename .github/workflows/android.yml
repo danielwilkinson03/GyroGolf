@@ -91,6 +91,9 @@ jobs:
           $G --headless --path godot --import || true
           $G --headless --path godot --install-android-build-template --export-release Android ../build/godot/gyrogolf.apk
           test -s build/godot/gyrogolf.apk
+          # Same game for the x86_64 emulator used by the smoke test (not published).
+          $G --headless --path godot --export-release "Android Smoke" ../build/godot/gyrogolf-smoke.apk
+          test -s build/godot/gyrogolf-smoke.apk
 
       - name: Collect and verify APKs
         run: |
@@ -109,6 +112,58 @@ jobs:
           name: gyrogolf-apks
           path: dist/
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gyrogolf-smoke-apk
+          path: build/godot/gyrogolf-smoke.apk
+
+  # Launch the real game on an Android emulator: start menu fully on screen -> Start round -> hole 1.
+  # Nothing is published unless this passes (build 11 shipped unplayable: stuck on "Starting…" and an
+  # off-screen menu).
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: gyrogolf-smoke-apk
+          path: smoke-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Smoke test on an emulator (phone-shaped, landscape game)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          script: bash scripts/smoke-android.sh smoke-apk/gyrogolf-smoke.apk smoke-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-results
+          path: smoke-out/
+
+  publish:
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: gyrogolf-apks
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: smoke-results
+          path: smoke-out
       - name: Publish to the rolling "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -120,6 +175,8 @@ jobs:
           - gyrogolf.apk: THE GAME (package app.gyrogolf). Phone-only: swing, play and render on the phone; Cast the screen to a TV.
           - gyrogolf-tv.apk / gyrogolf-phone.apk: the old TV + controller apps, kept until the phone game reaches parity.
 
+          Smoke-tested on an Android emulator before publishing: smoke-menu.png (start menu) and smoke-hole1.png (hole 1) are attached.
+
           Install/update with adb — see INSTALL.md."
           if gh release view latest >/dev/null 2>&1; then
             gh release edit latest --title "GyroGolf (latest build ${GITHUB_RUN_NUMBER})" --notes "$NOTES" --latest
@@ -127,4 +184,4 @@ jobs:
             gh release create latest --title "GyroGolf (latest build ${GITHUB_RUN_NUMBER})" --notes "$NOTES" --latest
           fi
           gh release delete-asset latest gyrogolf-preview.apk -y 2>/dev/null || true
-          gh release upload latest dist/gyrogolf.apk dist/gyrogolf-tv.apk dist/gyrogolf-phone.apk dist/SHA256SUMS.txt --clobber
+          gh release upload latest dist/gyrogolf.apk dist/gyrogolf-tv.apk dist/gyrogolf-phone.apk dist/SHA256SUMS.txt smoke-out/smoke-menu.png smoke-out/smoke-hole1.png --clobber

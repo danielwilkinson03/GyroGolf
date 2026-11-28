@@ -38,6 +38,8 @@ var device := {"thermal": 0, "battery": -1, "charging": false, "saver": false, "
 var frame_ms: Array[float] = []
 var perf_t := 0.0
 var res_t := 0.0
+var start_btn: Button
+var smoke_turn_done := false
 var shots_dir := ""
 var shot_no := 0
 var auto_events: Array = []
@@ -55,6 +57,7 @@ func _ready() -> void:
 	hud.action.connect(on_action)
 	hud.say("Starting…")
 	Engine.max_fps = 60
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 # ---------------- world ----------------
 func setup_world() -> void:
@@ -161,7 +164,7 @@ func on_event(e: Dictionary) -> void:
 			if args.has("auto"): auto_start()
 			else: show_start_menu()
 		"loading":
-			hud.close_overlay(); hud.show_controls(false); hud.say(e.text)
+			hud.close_overlay(); hud.show_controls(false); hud.show_game_panels(false); hud.say(e.text)
 		"course":
 			hud.say("Building the course…")
 			await get_tree().process_frame
@@ -170,6 +173,7 @@ func on_event(e: Dictionary) -> void:
 			hud.say("")
 		"hole":
 			hole = e
+			hud.show_game_panels(true)
 			hud.minimap.set_hole(e)
 			hud.minimap.balls = []
 			hud.minimap.preview = []
@@ -196,6 +200,9 @@ func on_event(e: Dictionary) -> void:
 				prefs.calPrompted = true
 				hud.banner("Tip: ☰ → Calibrate swing (3 full swings) so power and face read right", 6.0)
 			auto_on_turn(e)
+			if not smoke_turn_done:
+				smoke_turn_done = true
+				smoke_report.call_deferred("turn", {"hole": int(e.hole), "club": e.club})
 		"swingState":
 			if e.state == "cancelled":
 				hud.meter.visible = false
@@ -459,8 +466,9 @@ func step_ghost(dt: float) -> void:
 # ---------------- menus ----------------
 func show_start_menu() -> void:
 	hud.show_controls(false)
+	hud.show_game_panels(false)
 	hud.say("")
-	var box := hud.open_overlay("⛳ GyroGolf")
+	var box := hud.open_overlay("GyroGolf")
 	var st: Dictionary = prefs.get("settings", {})
 	var sel := {"course": courses[0].id if courses.size() > 0 else "", "difficulty": st.get("difficulty", "normal"), "conditions": st.get("conditions", "live"), "holes": st.get("holes", "all"), "units": st.get("units", "yd")}
 	var cr := hud.row(box)
@@ -475,25 +483,26 @@ func show_start_menu() -> void:
 	hud.cycler(r2, "Holes", ["all", "front", "back"], ["All", "Front 9", "Back 9"], sel.holes, func(v): sel.holes = v)
 	hud.cycler(r2, "Units", ["yd", "m"], ["Yards", "Metres"], sel.units, func(v): sel.units = v)
 	if prefs.get("needsCal", false):
-		var w := hud.label("⚠️ Calibrate your swing first (3 full swings) so power and face read right.", 26)
+		var w := hud.label("Calibrate your swing first (3 full swings) so power and face read right.", 26)
 		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(w)
 	var r3 := hud.row(box)
-	r3.add_child(hud.button("📺 Cast to TV", func(): cast(), Vector2(330, 90)))
+	r3.add_child(hud.button("Cast to TV", func(): cast(), Vector2(330, 90)))
 	r3.add_child(hud.button("Calibrate swing", func(): core.cmd({"t": "calibrate"}), Vector2(330, 90)))
-	var go := hud.button("Start round", func():
+	start_btn = hud.button("Start round", func():
 		units = sel.units
 		core.cmd({"t": "start", "courseId": sel.course, "difficulty": sel.difficulty, "conditions": sel.conditions, "holes": sel.holes, "units": sel.units}), Vector2(330, 90))
-	r3.add_child(go)
+	r3.add_child(start_btn)
 	var hint := hud.label("Hold the phone like a club: top of the phone toward the ball, screen facing the target.", 22)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
+	smoke_report.call_deferred("menu", {"courses": courses.map(func(c): return c.name)})
 
 func show_pause_menu() -> void:
 	var box := hud.open_overlay("Menu")
 	var r := hud.row(box)
 	r.add_child(hud.button("Resume", func(): hud.close_overlay(), Vector2(300, 90)))
-	r.add_child(hud.button("📺 Cast to TV", func(): cast(), Vector2(300, 90)))
+	r.add_child(hud.button("Cast to TV", func(): cast(), Vector2(300, 90)))
 	r.add_child(hud.button("Calibrate", func(): hud.close_overlay(); core.cmd({"t": "calibrate"}), Vector2(300, 90)))
 	var r2 := hud.row(box)
 	r2.add_child(hud.button("Show FPS", func(): hud.perf_lbl.visible = not hud.perf_lbl.visible, Vector2(300, 90)))
@@ -584,10 +593,39 @@ func perf(dt: float) -> void:
 			"tris": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 			"scale": snappedf(get_viewport().scaling_3d_scale, 0.01), "fpsCap": Engine.max_fps,
 			"cast": device.get("cast", false), "hole": int(hole.get("number", 0)),
+			"vramMb": int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
+			"texMb": int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0),
 		}
-		hud.perf_lbl.text = "%d fps · p95 %.1f ms · gpu %.1f ms · %dk tris · %d draws · scale %.2f · thermal %s · 🔋 %s%% · %s" % [d.fps, d.p95, d.gpuMs, d.tris / 1000, d.draws, d.scale, str(device.get("thermal", "?")), str(device.get("battery", "?")), "casting" if d.cast else "not casting"]
+		hud.perf_lbl.text = "%d fps · p95 %.1f ms · gpu %.1f ms · %dk tris · %d draws · scale %.2f · thermal %s · battery %s%% · %s" % [d.fps, d.p95, d.gpuMs, d.tris / 1000, d.draws, d.scale, str(device.get("thermal", "?")), str(device.get("battery", "?")), "casting" if d.cast else "not casting"]
 		core.log_perf(d)
 		frame_ms.clear()
+
+# ---------------- smoke test (CI emulator + phones) ----------------
+## One logcat line per milestone (tag GyroGolfSmoke): whether the key UI is fully on screen, in
+## screen pixels, so scripts/smoke-android.sh can check it and tap the real buttons.
+func smoke_report(stage: String, extra: Dictionary) -> void:
+	for i in 3: await get_tree().process_frame
+	var d := {"stage": stage}
+	d.merge(extra)
+	if stage == "menu":
+		d.overlay = hud.on_screen(hud.overlay)
+		d.start = hud.on_screen(start_btn)
+	elif stage == "turn":
+		d.ready = hud.on_screen(hud.ready_btn)
+		d.minimap = hud.on_screen(hud.minimap)
+		d.club = hud.on_screen(hud.club_lbl)
+	var ok := true
+	for k in d:
+		if typeof(d[k]) == TYPE_DICTIONARY and d[k].has("ok") and not d[k].ok: ok = false
+	d.ok = ok
+	var line := JSON.stringify(d)
+	if core.plugin and core.plugin.has_method("smoke"): core.plugin.smoke(line)
+	else: print("GyroGolfSmoke ", line)
+	if shots_dir != "": await snap("smoke-" + stage)
+	# Desktop smoke run (--smoke): press Start like a player would, quit once hole 1 is up.
+	if args.has("smoke"):
+		if stage == "menu": start_btn.pressed.emit()
+		elif stage == "turn": get_tree().quit(0 if ok else 2)
 
 # ---------------- scripted run (desktop tests + screenshots) ----------------
 func auto_start() -> void:
