@@ -70,6 +70,7 @@ class GyroGolfPlugin(godot: Godot) : GodotPlugin(godot) {
         }
         holder?.addView(w, FrameLayout.LayoutParams(1, 1))
         web = w
+        Log.i(TAG, "game core loading")
     }
     private var web: WebView? = null
     private var coreReady = false
@@ -99,7 +100,8 @@ class GyroGolfPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun onMainPause() { stopGyro(); super.onMainPause() }
     override fun onMainDestroy() {
         stopGyro()
-        sensorThread.quitSafely()
+        sensorThread?.quitSafely()
+        sensorThread = null
         main.removeCallbacks(deviceTick)
         web?.destroy()
         super.onMainDestroy()
@@ -146,8 +148,20 @@ class GyroGolfPlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     // ---------------- gyroscope: 200 Hz, own thread ----------------
-    private val sensorThread = HandlerThread("gyro", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
-    private val sensorHandler = Handler(sensorThread.looper)
+    // Created on demand: Godot can destroy and recreate its activity with the same plugin object
+    // (e.g. falling back from Vulkan to OpenGL), and a quit thread can't take sensor events.
+    private var sensorThread: HandlerThread? = null
+    private var sensorHandler: Handler = Handler(Looper.getMainLooper())
+
+    private fun sensorLooper(): Handler {
+        val t = sensorThread
+        if (t == null || !t.isAlive) {
+            val nt = HandlerThread("gyro", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
+            sensorThread = nt
+            sensorHandler = Handler(nt.looper)
+        }
+        return sensorHandler
+    }
     private val pending = ConcurrentLinkedQueue<DoubleArray>()
     @Volatile private var gyroOn = false
     @Volatile private var baseNs = 0L
@@ -192,9 +206,10 @@ class GyroGolfPlugin(godot: Godot) : GodotPlugin(godot) {
         if (gyroOn) return
         val sm = a.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val g = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE) ?: return
+        val h = sensorLooper()
         gyroOn = true
-        sm.registerListener(listener, g, 5_000, sensorHandler) // 200 Hz
-        sensorHandler.post(flusher)
+        sm.registerListener(listener, g, 5_000, h) // 200 Hz
+        h.post(flusher)
     }
 
     private fun stopGyro() {

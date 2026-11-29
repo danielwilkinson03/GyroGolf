@@ -33,7 +33,13 @@ object GameWebView {
             allowFileAccess = false
             allowContentAccess = false
         }
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            // JavaScript console -> logcat (adb logcat -s GyroGolfJS), so a page that fails to load shows why.
+            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                Log.i("GyroGolfJS", "${m.messageLevel()} ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                return true
+            }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url

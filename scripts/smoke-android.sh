@@ -11,8 +11,9 @@ mkdir -p "$OUT"
 dump_logs() {
   $ADB logcat -d > "$OUT/logcat-$1.txt" 2>/dev/null
   echo "---- crash buffer ----"; $ADB logcat -d -b crash 2>/dev/null | tail -60
-  echo "---- app log (errors and game tags) ----"
-  $ADB logcat -d 2>/dev/null | grep -E "GyroGolf|godot|AndroidRuntime|DEBUG|libc|FATAL|chromium.*(Error|error)" | tail -120
+  echo "---- game log (first 80 lines, then last 40 perf lines) ----"
+  $ADB logcat -d 2>/dev/null | grep -E "GyroGolf(Core|Smoke|JS)|GyroGolf:| godot |AndroidRuntime|FATAL|chromium|Console" | grep -v GyroGolfPerf | head -80
+  $ADB logcat -d 2>/dev/null | grep GyroGolfPerf | tail -5
 }
 fail() {
   echo "SMOKE FAIL: $*"
@@ -23,7 +24,7 @@ fail() {
 wait_stage() { # stage timeout_s -> prints the JSON
   for _ in $(seq "$2"); do
     local line
-    line=$($ADB logcat -d -s GyroGolfSmoke:I | grep "\"stage\":\"$1\"" | tail -1)
+    line=$($ADB logcat -d | grep "GyroGolfSmoke: " | grep "\"stage\":\"$1\"" | tail -1)
     if [ -n "$line" ]; then echo "${line#*GyroGolfSmoke: }"; return 0; fi
     if $ADB logcat -d -b crash | grep -q "app.gyrogolf"; then return 2; fi
     sleep 1

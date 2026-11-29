@@ -156,6 +156,7 @@ func build_course(e: Dictionary) -> void:
 func on_event(e: Dictionary) -> void:
 	match e.t:
 		"coreReady":
+			print("GyroGolf: core ready, asking for courses")
 			core.cmd({"t": "init"})
 		"courses":
 			courses = e.list
@@ -593,6 +594,7 @@ func perf(dt: float) -> void:
 			"tris": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 			"scale": snappedf(get_viewport().scaling_3d_scale, 0.01), "fpsCap": Engine.max_fps,
 			"cast": device.get("cast", false), "hole": int(hole.get("number", 0)),
+			"coreReady": core.is_ready, "menu": hud.overlay.visible,
 			"vramMb": int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
 			"texMb": int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0),
 		}
@@ -619,8 +621,8 @@ func smoke_report(stage: String, extra: Dictionary) -> void:
 		if typeof(d[k]) == TYPE_DICTIONARY and d[k].has("ok") and not d[k].ok: ok = false
 	d.ok = ok
 	var line := JSON.stringify(d)
-	if core.plugin and core.plugin.has_method("smoke"): core.plugin.smoke(line)
-	else: print("GyroGolfSmoke ", line)
+	if core.plugin: core.plugin.smoke(line)
+	print("GyroGolfSmoke: ", line)
 	if shots_dir != "": await snap("smoke-" + stage)
 	# Desktop smoke run (--smoke): press Start like a player would, quit once hole 1 is up.
 	if args.has("smoke"):
