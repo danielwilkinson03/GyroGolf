@@ -25,6 +25,11 @@ jobs:
         with:
           path: ~/.cache/gyrogolf-godot
           key: godot-${{ hashFiles('tools/env.sh') }}
+      - uses: actions/cache@v4 # compressing the textures again takes minutes
+        with:
+          path: game/.godot
+          key: import-${{ hashFiles('tools/env.sh', 'game/project.godot', 'game/assets/**', 'game/audio/**') }}
+          restore-keys: import-
       - run: tools/test.sh
       - name: Pictures of the app
         run: |
@@ -55,6 +60,11 @@ jobs:
             ~/.local/share/godot/export_templates
             ~/.gradle/caches
           key: android-${{ hashFiles('tools/env.sh', 'tools/android_env.sh', 'android/**/*.kts') }}
+      - uses: actions/cache@v4 # compressing the textures again takes minutes
+        with:
+          path: game/.godot
+          key: import-${{ hashFiles('tools/env.sh', 'game/project.godot', 'game/assets/**', 'game/audio/**') }}
+          restore-keys: import-
       - name: Build
         env:
           KEYSTORE_BASE64: ${{ matrix.arch == 'arm64' && secrets.GYROGOLF_KEYSTORE_BASE64 || '' }}
