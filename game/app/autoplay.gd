@@ -1,0 +1,40 @@
+class_name Autoplay
+extends Node
+## Plays the demo course by itself, for automated checks on an emulator. Started with
+## `-- --autoplay`. Prints "AUTOPLAY <stage>" lines that tools/emulator_check.sh waits for.
+
+var _app: App
+var _seen := {}
+
+
+func _ready() -> void:
+	_app = get_parent()
+	print("AUTOPLAY menu")
+	await get_tree().create_timer(8.0).timeout
+	_app.ui.command.emit(&"start_round", { config = { course_id = "demo", weather = &"calm" }, players = [] })
+	while not _app.game:
+		await get_tree().process_frame
+	_app.game.event.connect(_on_event)
+
+
+func _on_event(name: StringName, data: Dictionary) -> void:
+	if name == &"turn" and not data.preview.is_empty():
+		_mark("tee")
+		await get_tree().create_timer(8.0).timeout
+		var s := SwingResult.new()
+		s.putt = data.putting
+		s.power = data.target_power
+		s.omega = data.target_power * (_app.settings.profile.putt_omega if s.putt else _app.settings.profile.full_omega)
+		_app.ui.command.emit(&"swing", { swing = s.to_dict(), practice = false })
+	elif name == &"shot":
+		_mark("flight")
+	elif name == &"outcome":
+		_mark("landed")
+	elif name == &"scorecard":
+		_mark("holed")
+
+
+func _mark(stage: String) -> void:
+	if not _seen.has(stage):
+		_seen[stage] = true
+		print("AUTOPLAY " + stage)
