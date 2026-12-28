@@ -13,11 +13,30 @@ All textures in `game/assets/textures/` are derived from **ambientCG** materials
 | `leaves_broad.png` (leaf clusters composed by a script in the old game) | LeafSet024 |
 | `leaves_conifer.png` | LeafSet019 |
 
+## Golfer
+
 The golfer (`game/assets/golfer/`) starts from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
 trousers), licensed **CC0 1.0 Universal**: http://www.makehumancommunity.org. `art/golfer/sources.py` downloads fixed
 versions of the two packages that carry it, `anny` 0.6.2 on PyPI (only its CC0 `data/mpfb2` folder) and `ara3d-data`
 1.4.0 on npm (only its MakeHuman files, none of its motion capture). The cap, belt, glove and every animation were made
 for this game by the scripts in `art/golfer/`.
+
+## Course items
+
+The models in `game/assets/items/` are original, made by the scripts in `art/items/`. Some of their pictures use
+**Poly Haven** textures, licensed **CC0 1.0 Universal**: https://polyhaven.com/license
+
+| Used on | Poly Haven asset |
+|---|---|
+| Bridge | https://polyhaven.com/a/rough_wood |
+| Bench, litter bin, tee peg, clubhouse door | https://polyhaven.com/a/oak_veneer_01 |
+| Clubhouse stone | https://polyhaven.com/a/rustic_stone_wall_02 |
+| Clubhouse roof | https://polyhaven.com/a/roof_slates_02 |
+| Clubhouse terrace | https://polyhaven.com/a/grey_stone_path |
+
+Numbers on the ball and distance posts use Aileron (CC0), the typeface built into Pillow.
+
+## Typefaces
 
 The typefaces in `game/ui/fonts/` are **Barlow** and **Barlow Condensed**, © 2017 The Barlow Project
 Authors, SIL Open Font License 1.1 (`game/ui/fonts/OFL.txt`): https://github.com/jpt/barlow
