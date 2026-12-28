@@ -32,7 +32,7 @@ adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
-adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--,--autoplay" || fail "could not open"
+adb shell am start -W -n "$APP/com.godot.game.GodotAppLauncher" --esa command_line_params "--,--autoplay" || fail "could not open"
 wait_for menu 180
 sleep 3; picture 1-menu
 wait_for tee 300
