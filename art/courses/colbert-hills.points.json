@@ -1,0 +1,23 @@
+{
+ "ref": "r13772939",
+ "box": [39.203, -96.6545, 39.2215, -96.627],
+ "retag": {
+  "r13772939": {
+   "leisure": "golf_course",
+   "name": "Colbert Hills Golf Course",
+   "natural": "grassland"
+  },
+  "w1579458734": {
+   "golf": "tee"
+  },
+  "w1579458735": {
+   "golf": "tee"
+  },
+  "w1579458736": {
+   "golf": "tee"
+  },
+  "w1579458737": {
+   "golf": "tee"
+  }
+ }
+}

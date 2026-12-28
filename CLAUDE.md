@@ -13,7 +13,7 @@ Godot is downloaded on first use; nothing else to install.
 - Rebuild trees, grass, ground and skies: the scripts in `art/nature/`, with Python 3.13 and `pip install bpy numpy pillow scipy`. Run `fetch.py` first; each script's first lines say what it makes. Change the script, not the model files.
 - See every screen and menu: `tools/ui_pictures.sh [out-dir] [name]` saves each one at phone and TV sizes and reports anything cut off, overlapping or too small to tap.
 - Try a real course import (needs internet): `"$GODOT" --headless --path game -s res://tests/import_tool.gd -- <out-dir> "course name"` after `source tools/env.sh`. It saves the course and a picture from above, and an automated golfer plays every hole. Look at the picture after changing `importer/`.
-- Add a course that the map has only an outline of: `art/courses/trace.py` traces its holes from public laser surveys (its first lines say how), then `game/tests/bake_course.gd` builds the course file. Check hole lengths against the printed scorecard and look at both pictures. Never invent a hole.
+- Add a course that the map has only an outline of, or fix one it has wrong: `art/courses/trace.py` traces holes from public laser surveys and aerial photos (its first lines say how), then `game/tests/bake_course.gd` builds the course file. Check hole lengths against the printed scorecard and look at both pictures. Never invent a hole.
 - Run any scene the same way: `xvfb-run -a "$GODOT" --path game res://path/to/scene.tscn` after `source tools/env.sh`.
 - Build: `tools/build.sh arm64` makes `build/gyrogolf-arm64.apk` (the first run downloads about 2 GB).
 - `.github/workflows/app.yml` tests, builds and plays a hole on an emulator, then publishes the download as release `pr-<number>` for a pull request or `latest` for the default branch. Its pictures are in the `emulator` artifact and on the release.
@@ -25,7 +25,7 @@ Godot is downloaded on first use; nothing else to install.
 ## Layout
 - `game/`: the Godot project. One folder per piece, see `docs/ARCHITECTURE.md`.
 - `android/`: the native plugin (sensors, casting, sharing). Only `game/platform/platform.gd` talks to it; `game/addons/gyrogolf/` puts it in the app
-- `art/`: Blender scripts that make the models: `nature/` for the course, `golfer/` for the golfer, `items/` for clubs, ball and course items. `courses/` traces real courses from laser surveys
+- `art/`: Blender scripts that make the models: `nature/` for the course, `golfer/` for the golfer, `items/` for clubs, ball and course items. `courses/` traces real courses from laser surveys and aerial photos
 - `tools/`: scripts to test, picture and build
 - `test/fixtures/swings/`: real gyroscope recordings from a Pixel 9 Pro. The README there explains the format.
 - `docs/PRODUCT.md`: what this is for and how to settle a product question. Read before adding or changing a feature.

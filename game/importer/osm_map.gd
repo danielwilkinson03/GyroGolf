@@ -91,7 +91,7 @@ static func surface_of(t: Dictionary) -> int:
 			"tee": return Surface.TEE
 			"bunker": return Surface.BUNKER
 			"water_hazard", "lateral_water_hazard": return Surface.WATER
-			"rough": return Surface.ROUGH
+			"rough", "driving_range": return Surface.ROUGH
 			"fringe", "collar", "apron": return Surface.FRINGE
 			"cartpath", "path": return Surface.PATH
 	if t.has("golf"):
@@ -128,7 +128,7 @@ func _add_course(e: Dictionary, t: Dictionary, ref: String) -> void:
 	var total := 0.0
 	for rings: Array in pieces:
 		total += Shapes.area(rings[0])
-	var c := { name = str(t.get("name", "")), pieces = pieces, area = total }
+	var c := { name = str(t.get("name", "")), pieces = pieces, area = total, wild = t.get("natural") == "grassland" }
 	if is_this:
 		course = c
 	else:

@@ -255,7 +255,8 @@ static func _give_back_tees(drafts: Array[Draft], left: PackedVector2Array) -> v
 			for d in drafts:
 				var off := left[i] - d.start()
 				var ahead := d.ahead()
-				if off.dot(ahead) > 0.0 or off.length() > 180.0 or absf(off.cross(ahead)) > maxf(35.0, -off.dot(ahead) * 0.4) or left[i].distance_to(d.pin) < 45.0:
+				var aside := maxf(35.0, -off.dot(ahead) * 0.4) if off.length() < 180.0 else 40.0
+				if off.dot(ahead) > 0.0 or off.length() > 230.0 or absf(off.cross(ahead)) > aside or left[i].distance_to(d.pin) < 45.0:
 					continue
 				var step := off.length()
 				for q in d.tees:
