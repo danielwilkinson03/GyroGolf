@@ -7,7 +7,7 @@ signal flyover_finished
 signal shot_finished                    ## the ball has stopped on screen
 signal shot_time(t: float)              ## each frame while a shot plays, 0 = impact
 
-const TEE_HEIGHT := 0.045
+const TEE_HEIGHT := 0.0599          ## centre of a ball sitting on the tee peg
 const FAR := 2500.0
 
 enum Mode { STILL, FLYOVER, ADDRESS, SHOT }
@@ -24,7 +24,7 @@ var _ball: StageBall
 var _others := {}                       ## id -> StageBall
 var _other_spots := {}
 var _tracer := Ribbon.new()
-var _tee_peg := MeshInstance3D.new()
+var _tee_peg: Node3D = preload("res://assets/items/tee_peg.glb").instantiate()
 
 var _view := {}                         ## address view being eased towards
 var _take: CameraTrack                  ## the flyover
@@ -48,12 +48,6 @@ func _ready() -> void:
 	add_child(_guide)
 	add_child(_golfer)
 	add_child(_tracer)
-	var peg := CylinderMesh.new()
-	peg.top_radius = 0.006
-	peg.bottom_radius = 0.002
-	peg.height = TEE_HEIGHT
-	peg.radial_segments = 10
-	_tee_peg.mesh = peg
 	add_child(_tee_peg)
 	_clear_hole()
 
@@ -159,7 +153,7 @@ func _show_turn(turn: TurnInfo) -> void:
 	_mode = Mode.ADDRESS
 	_raised = TEE_HEIGHT if turn.lie == Surface.TEE and turn.setup.club_id == &"DR" else 0.0
 	_tee_peg.visible = _raised > 0.0
-	_tee_peg.position = turn.ball + Vector3.UP * TEE_HEIGHT * 0.5
+	_tee_peg.position = turn.ball
 	_guide.show_turn(course, turn, player.difficulty == &"pro")
 	if changed:
 		_golfer.address(course, player, maxi(_players.keys().find(turn.player_id), 0), turn, not same)
