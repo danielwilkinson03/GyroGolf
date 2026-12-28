@@ -21,7 +21,7 @@ Godot is downloaded on first use; nothing else to install.
 ## Layout
 - `game/`: the Godot project. One folder per piece, see `docs/ARCHITECTURE.md`.
 - `android/`: the native plugin (sensors, casting, sharing). Only `game/platform/platform.gd` talks to it; `game/addons/gyrogolf/` puts it in the app
-- `art/`: Blender scripts that make the models, added by the graphics piece
+- `art/`: Blender scripts that make the models, added by the graphics piece. Clubs, ball and course items: `art/items/README.md`
 - `tools/`: scripts to test, picture and build
 - `test/fixtures/swings/`: real gyroscope recordings from a Pixel 9 Pro. The README there explains the format.
 - `docs/PRODUCT.md`: what this is for and how to settle a product question. Read before adding or changing a feature.
