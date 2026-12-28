@@ -95,6 +95,24 @@ func test_stands_on_the_ground() -> void:
 		check(lowest > 0.0 and rest < 0.08, "%s: lower foot between %.3f and %.3f m" % [clip, lowest, rest])
 
 
+## Even the longest club stays out of the ground while the golfer stands about.
+func test_carried_club_clears_the_ground() -> void:
+	for clip: String in ["idle", "celebrate", "react_bad"]:
+		var lowest := INF
+		var t := 0.0
+		while t <= _player.get_animation(clip).length:
+			_pose(clip, t)
+			lowest = minf(lowest, (_bone("club") * Vector3(0.0, CLUBS.driver[0], 0.0)).y)
+			t += 0.05
+		check(lowest > 0.03, "%s: the driver's end gets to %.3f m" % [clip, lowest])
+
+
+## Mirrored for a left-hander, a double-sided material is lit inside out.
+func test_left_handers_are_lit_properly() -> void:
+	for part: String in ["skin", "shirt", "trousers", "glove", "belt", "shoes", "cap", "hair", "hair_cap"]:
+		check(_part(part).cull_mode == BaseMaterial3D.CULL_BACK, part + " is double-sided")
+
+
 func test_weight() -> void:
 	var triangles := {}
 	for mesh: MeshInstance3D in _golfer.find_children("*", "MeshInstance3D", true, false):

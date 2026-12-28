@@ -7,6 +7,10 @@ const TEXTURES := "res://assets/golfer/textures/"
 ## Metres from the camera at which the next, lighter model takes over.
 const DETAIL_ENDS: Array[float] = [22.0, 60.0, 0.0]
 
+## Parts whose inside can be seen: at sleeves, waist and cuffs, and through hair. It is a pass of its own, up
+## close only, because a CULL_DISABLED material is lit inside out when a left-hander's model is mirrored.
+const OPEN: Array[String] = ["shirt", "trousers", "glove", "hair", "hair_cap"]
+
 const BLACK := Color(0.045, 0.036, 0.03)
 const BROWN := Color(0.11, 0.065, 0.035)
 const BLOND := Color(0.42, 0.29, 0.15)
@@ -25,6 +29,7 @@ const LOOKS: Array[Dictionary] = [
 ]
 
 var _materials := {}           ## part name: StandardMaterial3D, this golfer's own
+var _insides := {}             ## part name: ShaderMaterial, for the OPEN parts
 var _parts := {}               ## part name: Array of MeshInstance3D, one for each detail level
 
 
@@ -35,11 +40,18 @@ func _ready() -> void:
 		if not _parts.has(part):
 			_parts[part] = []
 			_materials[part] = _material(part)
+			if part in OPEN:
+				_insides[part] = ShaderMaterial.new()
+				_insides[part].shader = load("res://assets/golfer/inside.gdshader")
 		_parts[part].append(mesh)
 		mesh.material_override = _materials[part]
+		if level == 0:
+			mesh.material_overlay = _insides.get(part)
 		mesh.visibility_range_begin = 0.0 if level == 0 else DETAIL_ENDS[level - 1]
 		mesh.visibility_range_end = DETAIL_ENDS[level]
 		mesh.extra_cull_margin = 1.0                # a swing reaches outside the resting shape
+	for part: String in ["glove", "shoes"]:
+		_paint(part, part + ".jpg", Color.WHITE)
 	wear(0, Color(0.16, 0.29, 0.46))
 
 
@@ -69,6 +81,10 @@ func _paint(part: String, file: String, tint: Color) -> void:
 	var m: StandardMaterial3D = _materials[part]
 	m.albedo_texture = load(TEXTURES + file)
 	m.albedo_color = tint
+	if part in OPEN:
+		var inside: ShaderMaterial = _insides[part]
+		inside.set_shader_parameter("picture", m.albedo_texture)
+		inside.set_shader_parameter("tint", tint)
 
 
 func _material(part: String) -> StandardMaterial3D:
@@ -81,8 +97,8 @@ func _material(part: String) -> StandardMaterial3D:
 			m.roughness = 0.15
 		"hair", "hair_cap", "brows", "lashes":
 			m.roughness = 0.6
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			if part in ["brows", "lashes"]:         # too fine to cut out, and tiny, so blending is cheap
+				m.cull_mode = BaseMaterial3D.CULL_DISABLED
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				m.albedo_texture = load(TEXTURES + part + ".png")
 			else:
@@ -99,14 +115,10 @@ func _material(part: String) -> StandardMaterial3D:
 			m.ao_light_affect = 0.3
 			m.roughness_texture = surface
 			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			if part in ["shirt", "trousers", "glove"]:      # the inside shows at sleeves, waist and cuffs
-				m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			if part == "belt":
 				m.metallic = 1.0
 				m.metallic_texture = surface
 				m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-			if part in ["glove", "shoes"]:
-				m.albedo_texture = load(TEXTURES + part + ".jpg")
 	return m
 
 

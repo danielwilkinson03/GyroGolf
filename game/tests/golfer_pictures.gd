@@ -4,6 +4,7 @@ extends Node3D
 const STAND_IN_CLUB := { driver = 1.14, iron = 0.94, chip = 0.90, putt = 0.86 }
 
 var _golfer: Golfer
+var _everyone: Array[Golfer] = []
 var _player: AnimationPlayer
 var _camera := Camera3D.new()
 var _club := MeshInstance3D.new()
@@ -47,10 +48,11 @@ func _pictures(out: String) -> void:
 		await _save(out, "%s_%.2f_%d" % [shot[0], shot[1], int(shot[2].z * 10.0)])
 	# Left-handers are the same model mirrored, as the stage does it.
 	_golfer.scale.x = -1.0
-	_pose("swing_iron", 1.0)
-	_camera.look_at_from_position(Vector3(-3.4, 1.3, 0.6), Vector3(0.6, 0.93, 0.0))
-	_camera.fov = 34
-	await _save(out, "left_handed")
+	_camera.fov = 26
+	for clip: Array in [["swing_iron", 1.0, 0.6], ["celebrate", 0.6, -2.0]]:
+		_pose(clip[0], clip[1])
+		_camera.look_at_from_position(Vector3(-2.6, 1.4, clip[2]), Vector3(0.8, 1.1, 0.0))
+		await _save(out, "left_handed_" + clip[0])
 	_golfer.scale.x = 1.0
 	# Everybody in the clothes list, standing in a row.
 	for i in range(1, Golfer.LOOKS.size()):
@@ -63,6 +65,13 @@ func _pictures(out: String) -> void:
 	_camera.look_at_from_position(Vector3(8.0, 1.6, 3.3), Vector3(-0.9, 0.95, 3.3))
 	_camera.fov = 27
 	await _save(out, "looks")
+	for clip: Array in [["swing_driver", 1.0], ["celebrate", 0.6]]:
+		for golfer in _everyone:
+			var player: AnimationPlayer = golfer.get_node("AnimationPlayer")
+			player.play(clip[0])
+			player.seek(clip[1], true)
+			player.pause()
+		await _save(out, "looks_" + clip[0])
 	# The lighter models, from where the game first shows them.
 	for level: int in [1, 2]:
 		_camera.look_at_from_position(Vector3(Golfer.DETAIL_ENDS[level - 1] + 1.0, 1.6, 3.3), Vector3(-0.9, 0.95, 3.3))
@@ -113,6 +122,7 @@ func _add_golfer(at: Vector3) -> Golfer:
 	var golfer: Golfer = (load("res://assets/golfer/golfer.glb") as PackedScene).instantiate()
 	golfer.position = at
 	add_child(golfer)
+	_everyone.append(golfer)
 	return golfer
 
 
