@@ -35,12 +35,13 @@ func _run() -> void:
 
 
 func _wait(condition: Callable, seconds: float) -> bool:
+	# Nobody looks while it waits, and without a graphics chip every drawn picture takes a second or more.
+	RenderingServer.render_loop_enabled = false
 	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
-	while not condition.call():
-		if Time.get_ticks_msec() > end:
-			return false
+	while not condition.call() and Time.get_ticks_msec() < end:
 		await get_tree().process_frame
-	return true
+	RenderingServer.render_loop_enabled = true
+	return condition.call()
 
 
 func _shoot(path: String) -> void:

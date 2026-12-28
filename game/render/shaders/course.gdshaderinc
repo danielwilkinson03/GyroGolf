@@ -76,10 +76,12 @@ float cloud_shadow(vec2 p) {
 }
 
 // Slow colour drift over tens of metres: real turf is never one green.
-vec3 turf_drift(vec2 p, vec3 color, float amount) {
-	float big = textureLod(course_noise, p * 0.0047, 0.0).g - 0.5;
-	float mid = textureLod(course_noise, p * 0.031 + 0.37, 0.0).b - 0.5;
-	float v = (big * 0.9 + mid * 0.7) * amount;
+vec2 turf_noise(vec2 p) {
+	return vec2(textureLod(course_noise, p * 0.0047, 0.0).g, textureLod(course_noise, p * 0.031 + 0.37, 0.0).b) - 0.5;
+}
+
+vec3 turf_tone(vec2 noise, vec3 color, float amount) {
+	float v = (noise.x * 0.9 + noise.y * 0.7) * amount;
 	color *= 1.0 + v * 0.75;
 	color = mix(color, color * vec3(1.35, 1.10, 0.75), clamp(v * 1.1 + course_look.x * 0.5, 0.0, 0.85));
 	return color * course_grass_tint;

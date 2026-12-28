@@ -107,10 +107,22 @@ func show_hole(hole: HoleData) -> void:
 func set_quality(level: StringName) -> void:
 	_quality = level
 	var step := maxi([&"low", &"medium", &"high"].find(level), 0)
+	# Every phone with a proper graphics chip runs on Vulkan. OpenGL means an emulator drawing on the processor,
+	# which would need seconds for one full picture.
+	var plain := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	if plain:
+		step = 0
+		if is_inside_tree():
+			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+			get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED
+		_light.sun.shadow_enabled = false
+		if _grass:
+			_grass.hide()
+			_grass.set_process(false)
 	if _grass:
 		_grass.density = [0.25, 0.5, 1.0][step]
 	if _trees:
 		_trees.set_reach([0.55, 0.75, 1.0][step])
 	_light.set_shadow_reach([50.0, 70.0, 85.0][step])
 	if is_inside_tree():
-		get_viewport().scaling_3d_scale = [0.7, 0.8, 1.0][step]
+		get_viewport().scaling_3d_scale = 0.35 if plain else [0.7, 0.8, 1.0][step]

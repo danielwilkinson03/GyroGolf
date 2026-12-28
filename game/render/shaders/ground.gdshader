@@ -66,13 +66,11 @@ Layer read_layer(float layer, vec2 uv, vec2 dx, vec2 dy) {
 }
 
 // Two differently turned copies of a tile, swapped by noise, hide the repeats.
-Layer untiled(float layer, vec2 p, float metres, float pick) {
+Layer untiled(float layer, vec2 p, vec4 slope, float metres, float pick) {
 	vec2 uv = p / metres;
-	vec2 dx = dFdx(uv);
-	vec2 dy = dFdy(uv);
 	// A little sharper than the default, which blurs turf seen at a low angle.
-	dx *= 0.65;
-	dy *= 0.65;
+	vec2 dx = slope.xy * 0.65 / metres;
+	vec2 dy = slope.zw * 0.65 / metres;
 	const mat2 R = mat2(vec2(0.819, 0.574), vec2(-0.574, 0.819));
 	float w = smoothstep(0.42, 0.58, pick);
 	Layer a = read_layer(layer, uv, dx, dy);
@@ -111,32 +109,42 @@ void fragment() {
 	float rough = 0.92;
 	float spec = 0.25;
 
-	// Rough, with longer, paler grass in the deep parts.
-	Layer g = untiled(ROUGH, p, 1.8, pick);
-	float deep = smoothstep(-1.5, 1.0, zb.b + wobble * 3.0);
-	float clump = texture(course_noise, p * 0.11).a;
-	g.color *= mix(1.0, 0.72 + 0.6 * clump, 0.35 + 0.65 * deep);
-	g.color = turf_drift(p, g.color, 1.0);
-	if (deep > 0.01) {
-		Layer d = untiled(DRY, p, 2.4, pick);
-		g.color = mix(g.color, mix(g.color * vec3(1.35, 1.15, 0.8), d.color, 0.55 * clump), deep);
-	}
-	// In a desert nothing is watered beyond the rough: bare ground with dry tufts.
-	float bare = course_grid.w * max(deep, smoothstep(-2.5, 1.5, zb.a)) * smoothstep(0.75, 0.45, clump);
-	if (bare > 0.01) {
-		Layer e = untiled(SAND, p, 3.1, pick);
-		e.color *= course_sand * vec3(0.95, 0.82, 0.72) / vec3(0.62, 0.52, 0.37) * 0.6;
-		lay(g, e, (bare - 0.5) * 3.0, 0.8, 0.5);
-	}
-	float woods = smoothstep(-2.5, 1.5, zb.a + wobble * 5.0) * (1.0 - course_grid.w);
-	if (woods > 0.01) {
-		Layer w = untiled(WOODS, p, 2.2, pick);
-		float keep = smoothstep(0.35, 0.7, clump + 0.25 * (1.0 - woods));   // grass survives in patches
-		w.color = mix(w.color, g.color * 0.8, keep * 0.75);
-		lay(g, w, (woods - 0.5) * 3.0, 0.8, 0.6);
-	}
+	vec4 slope = vec4(dFdx(p), dFdy(p));
+	vec2 drift_here = turf_noise(p);
+	// Reading the pictures is most of the cost, so skip every layer that lies fully under another one.
+	float over_fairway = max(za.g, max(za.a, zb.r));
+	float over_rough = max(over_fairway, max(za.r, max(za.b, zb.g)));
+	float full = 0.7 + px;
 
-	g.color *= mix(0.62, 1.0, smoothstep(3.0, 26.0, dist));      // shaded by the standing blades drawn near the camera
+	Layer g = Layer(vec3(0.05, 0.08, 0.02), vec3(0.0, 0.0, 1.0), 0.5);
+	float clump = texture(course_noise, p * 0.11).a;
+	if (over_rough < full) {
+		// Rough, with longer, paler grass in the deep parts.
+		g = untiled(ROUGH, p, slope, 1.8, pick);
+		float deep = smoothstep(-1.5, 1.0, zb.b + wobble * 3.0);
+		g.color *= mix(1.0, 0.72 + 0.6 * clump, 0.35 + 0.65 * deep);
+		g.color = turf_tone(drift_here, g.color, 1.0);
+		if (deep > 0.01) {
+			Layer d = untiled(DRY, p, slope, 2.4, pick);
+			g.color = mix(g.color, mix(g.color * vec3(1.35, 1.15, 0.8), d.color, 0.55 * clump), deep);
+		}
+		// In a desert nothing is watered beyond the rough: bare ground with dry tufts.
+		float bare = course_grid.w * max(deep, smoothstep(-2.5, 1.5, zb.a)) * smoothstep(0.75, 0.45, clump);
+		if (bare > 0.01) {
+			Layer e = untiled(SAND, p, slope, 3.1, pick);
+			e.color *= course_sand * vec3(0.95, 0.82, 0.72) / vec3(0.62, 0.52, 0.37) * 0.6;
+			lay(g, e, (bare - 0.5) * 3.0, 0.8, 0.5);
+		}
+		float woods = smoothstep(-2.5, 1.5, zb.a + wobble * 5.0) * (1.0 - course_grid.w);
+		if (woods > 0.01) {
+			Layer w = untiled(WOODS, p, slope, 2.2, pick);
+			float keep = smoothstep(0.35, 0.7, clump + 0.25 * (1.0 - woods));   // grass survives in patches
+			w.color = mix(w.color, g.color * 0.8, keep * 0.75);
+			lay(g, w, (woods - 0.5) * 3.0, 0.8, 0.6);
+		}
+
+		g.color *= mix(0.62, 1.0, smoothstep(3.0, 26.0, dist));      // shaded by the standing blades drawn near the camera
+	}
 
 	// Mown turf.
 	vec2 mow = texture(course_mow, uv).rg * 2.0 - 1.0;
@@ -147,13 +155,13 @@ void fragment() {
 	vec2 flat_view = normalize(view.xz + 1e-4);
 	vec2 lean = vec2(0.0);
 	float first_cut = za.r + 1.8;
-	if (first_cut > -0.5) {                             // a shorter collar around the fairway
-		Layer c = untiled(FAIRWAY, p, 1.5, pick);
-		c.color = turf_drift(p, c.color, 0.9) * 0.93;
+	if (first_cut > -0.5 && over_rough < full) {                             // a shorter collar around the fairway
+		Layer c = untiled(FAIRWAY, p, slope, 1.5, pick);
+		c.color = turf_tone(drift_here, c.color, 0.9) * 0.93;
 		lay(g, c, first_cut, max(0.10, px), 0.25);
 	}
-	if (za.r > -0.5) {
-		Layer f = untiled(FAIRWAY, p, 1.1, pick);
+	if (za.r > -0.5 && over_fairway < full) {
+		Layer f = untiled(FAIRWAY, p, slope, 1.1, pick);
 		float across = dot(p, cross_mow) / stripe_width;
 		float edge = clamp(fwidth(across) * 1.5, 0.02, 0.5);
 		float s = abs(fract(across * 0.5) * 2.0 - 1.0);
@@ -162,32 +170,32 @@ void fragment() {
 		stripe = mix(-0.25, stripe, smoothstep(1.7, 2.0, za.r)) * stripes;
 		float in_fairway = smoothstep(-0.1, 0.1, za.r);
 		lean = mow * stripe * in_fairway;
-		f.color = turf_drift(p, f.color, 0.65) * vec3(1.16, 1.14, 1.0);
+		f.color = turf_tone(drift_here, f.color, 0.65) * vec3(1.16, 1.14, 1.0);
 		// Grass bent away from you shows its bright side, bent towards you its dark tips.
 		f.color *= 1.0 - 0.13 * dot(flat_view, mow) * stripe + 0.05 * stripe;
 		lay(g, f, za.r, max(0.05, px), 0.12);
 	}
 	// Painted in the same order as Surface.PAINT_ORDER: a path never crosses a green.
 	if (zb.g > -0.3) {
-		Layer c = untiled(PATH, p, 2.6, pick);
+		Layer c = untiled(PATH, p, slope, 2.6, pick);
 		c.color *= vec3(0.50, 0.49, 0.47) * (0.8 + 0.4 * texture(course_noise, p * 0.05).g);
 		lay(g, c, zb.g + wobble * 0.12, max(0.04, px), 0.1);
 		rough = mix(rough, 0.85, smoothstep(0.0, 0.1, zb.g));
 		lean *= smoothstep(0.1, -0.1, zb.g);
 	}
 	if (za.b > -0.5) {
-		Layer c = untiled(FAIRWAY, p, 0.9, pick);
-		c.color = turf_drift(p, c.color, 0.5) * vec3(1.02, 1.04, 0.95);
+		Layer c = untiled(FAIRWAY, p, slope, 0.9, pick);
+		c.color = turf_tone(drift_here, c.color, 0.5) * vec3(1.02, 1.04, 0.95);
 		lay(g, c, za.b, max(0.05, px), 0.12);
 		lean *= smoothstep(0.1, -0.1, za.b);
 	}
 	if (za.g > -0.5) {
-		Layer t = untiled(GREEN, p, 0.55, pick);
+		Layer t = untiled(GREEN, p, slope, 0.55, pick);
 		float a1 = abs(fract(dot(p, normalize(mow + cross_mow)) / 2.6) * 2.0 - 1.0);
 		float e1 = clamp(fwidth(dot(p, mow)) * 1.2, 0.03, 0.5);
 		float stripe = smoothstep(0.5 - e1, 0.5 + e1, a1) * 2.0 - 1.0;
 		stripe = mix(-0.25, stripe, smoothstep(0.9, 1.1, za.g)) * stripes;
-		t.color = turf_drift(p, t.color, 0.32) * vec3(1.10, 1.24, 1.04);
+		t.color = turf_tone(drift_here, t.color, 0.32) * vec3(1.10, 1.24, 1.04);
 		t.color *= 1.0 + 0.14 * stripe * (0.5 + dot(flat_view, normalize(mow + cross_mow)));
 		t.normal *= vec3(0.5, 0.5, 1.0);
 		lay(g, t, za.g, max(0.03, px), 0.06);
@@ -195,7 +203,7 @@ void fragment() {
 	}
 
 	if (za.a > -0.6) {
-		Layer s = untiled(SAND, p, 1.9, pick);
+		Layer s = untiled(SAND, p, slope, 1.9, pick);
 		s.color *= course_sand / vec3(0.62, 0.52, 0.37) * 0.58;
 		// Raked lines, slightly wavy, fading out before they shimmer.
 		vec2 rake = normalize(vec2(0.8, 0.6));
