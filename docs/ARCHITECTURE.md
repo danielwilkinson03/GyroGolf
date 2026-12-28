@@ -8,7 +8,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | Folder | Public face | Does |
 |---|---|---|
 | `contracts/` | all the shared data types | Data only. Shared: see "Changing a contract" |
-| `app/` | `App`, `Game` | `App` wires everything together. `Game` runs a round and owns the truth |
+| `app/` | `App`, `Game`, `PerformanceGuard` | `App` wires everything together. `Game` runs a round and owns the truth. `PerformanceGuard` sets the picture quality and frame limit, and logs speed and heat |
 | `platform/` + `/android/` | `Platform` (autoload) | Motion sensors, vibration, casting, heat, logs, sharing, QR links |
 | `swing/` | `SwingDetector`, `Calibration` | Motion samples in, `SwingResult` out |
 | `physics/` | `BallPhysics`, `Clubs`, `Caddie` | Swing to ball flight, bounce, roll; club advice and preview |
