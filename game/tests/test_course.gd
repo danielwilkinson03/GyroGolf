@@ -102,9 +102,9 @@ func test_island_green_stays_dry() -> void:
 	check(c.height_at(30, 0) < c.height_at(0, 0), "water is below the green")
 
 
-func test_desert_between_mapped_rough() -> void:
+func test_wild_land_between_mapped_rough() -> void:
 	var hole := _way(2, { golf = "hole", ref = "1" }, [Vector2(-200, 0), Vector2(150, 0)])
-	# Mown grass round the hole, drawn as one outline that almost closes round a patch of desert.
+	# Mown grass round the hole, drawn as one outline that almost closes round a patch of wild land.
 	var rough := _way(3, { golf = "rough" }, [Vector2(-260, -60), Vector2(260, -60), Vector2(260, 300), Vector2(-260, 300), Vector2(-260, 62),
 		Vector2(-200, 62), Vector2(-200, 240), Vector2(200, 240), Vector2(200, 60), Vector2(-260, 60), Vector2(-260, -60)])
 	for mapped: bool in [true, false]:
@@ -114,10 +114,10 @@ func test_desert_between_mapped_rough() -> void:
 		b._drafts = HolePlan.build(map)[0].holes
 		b._rect = Rect2(-600, -600, 1200, 1200)
 		b._collect_shapes()
-		b._add_desert()
-		var is_desert := func(p: Vector2) -> bool: return b._shapes[Surface.DEEP_ROUGH].any(func(rings: Array) -> bool: return Shapes.contains(rings, p))
+		b._add_unmown_land()
+		var is_wild := func(p: Vector2) -> bool: return b._shapes[Surface.DEEP_ROUGH].any(func(rings: Array) -> bool: return Shapes.contains(rings, p))
 		for spot: Array in [[Vector2(0, 150), mapped], [Vector2(0, -200), mapped], [Vector2(0, 0), false], [Vector2(0, 270), false]]:
-			check(is_desert.call(spot[0]) == spot[1], "desert at %s, rough mapped: %s" % [spot[0], mapped])
+			check(is_wild.call(spot[0]) == spot[1], "wild land at %s, rough mapped: %s" % [spot[0], mapped])
 	# Two holes, and only the first has its rough mapped: the other keeps its grass.
 	var second := _way(4, { golf = "hole", ref = "2" }, [Vector2(-200, -400), Vector2(150, -400)])
 	var both := _map([hole, rough, second])
@@ -126,9 +126,20 @@ func test_desert_between_mapped_rough() -> void:
 	builder._drafts = HolePlan.build(both)[0].holes
 	builder._rect = Rect2(-600, -600, 1200, 1200)
 	builder._collect_shapes()
-	builder._add_desert()
+	builder._add_unmown_land()
 	var bare := func(p: Vector2) -> bool: return builder._shapes[Surface.DEEP_ROUGH].any(func(rings: Array) -> bool: return Shapes.contains(rings, p))
 	check(bare.call(Vector2(0, -200)) and not bare.call(Vector2(0, -370)), "grass stays round the hole without mapped rough")
+
+
+func test_only_wild_courses_get_wild_land() -> void:
+	var hole := _way(2, { golf = "hole", ref = "1" }, [Vector2(-200, 0), Vector2(150, 0)])
+	var mown := [Vector2(-260, -60), Vector2(260, -60), Vector2(260, 60), Vector2(-260, 60), Vector2(-260, -60)]
+	for wild: bool in [true, false]:
+		for tag: String in ["rough", "driving_range"]:
+			var map := _map([hole, _way(3, { golf = tag }, mown)])
+			map.course.wild = wild
+			var deep := _build(map).surface_at(0, 100) == Surface.DEEP_ROUGH
+			check(deep == (wild and tag == "rough"), "wild land beside a mapped %s, wild course: %s" % [tag, wild])
 
 
 func test_cutting_keeps_ground_shut_in_by_a_hole() -> void:

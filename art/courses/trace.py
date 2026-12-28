@@ -1,11 +1,14 @@
 """Traces a course that OpenStreetMap only has an outline of, from public laser surveys.
 
     pip install numpy scipy pillow scikit-image pyproj "laspy[lazrs]"
-    python trace.py stagg-hill wildcat-creek indian-hill [--pictures DIR]
+    python trace.py stagg-hill wildcat-creek indian-hill [--pictures DIR] [--photo]
 
 `<course>.points.json` says where things are, in survey grid cells (x right, y down): a person or
 Claude reads them off the picture and the printed scorecard. This finds each one's real edge in the
-survey and writes `<course>.json`, in the same form as OpenStreetMap's own data.
+survey and writes `<course>.json`, in the same form as OpenStreetMap's own data. Outlines under
+`drawn` were read off a public aerial photo instead (`--photo` puts it behind the pictures), for
+edges the survey is too old or too faint to show. `retag` corrects OpenStreetMap's own tags, by id
+(w for way, r for relation). A course that OpenStreetMap has already mapped needs only those two.
 `game/tests/bake_course.gd` then builds the course file from that and OpenStreetMap's surroundings.
 """
 import argparse
@@ -18,7 +21,7 @@ from scipy import ndimage as nd
 from skimage import measure
 from skimage.graph import route_through_array
 
-from survey import Survey
+from survey import Sheet, Survey
 
 HERE = Path(__file__).parent
 
@@ -32,6 +35,34 @@ def outline(mask, tolerance=1.0):
     smooth = np.pad(nd.gaussian_filter(mask.astype(float), 1.2), 1)
     ring = max(measure.find_contours(smooth, 0.5), key=len) - 1
     return [(float(x), float(y)) for y, x in measure.approximate_polygon(ring, tolerance)]
+
+
+def rounded(line, closed):
+    """Cuts the corners off a hand-drawn line, keeping the ends of an open one."""
+    p = np.array(line, float)
+    for _ in range(2):
+        a, b = (p, np.roll(p, -1, axis=0)) if closed else (p[:-1], p[1:])
+        cut = np.stack([0.75 * a + 0.25 * b, 0.25 * a + 0.75 * b], axis=1).reshape(-1, 2)
+        p = cut if closed else np.vstack([p[:1], cut, p[-1:]])
+    return [(float(x), float(y)) for x, y in p]
+
+
+DRAWN = {
+    "fairway": {"golf": "fairway"},
+    "tee": {"golf": "tee"},
+    "bunker": {"golf": "bunker"},
+    "grassland": {"natural": "grassland"},
+    "water": {"natural": "water", "water": "pond"},
+    "cartpath": {"golf": "cartpath"},
+}
+
+
+def drawn(points):
+    out = []
+    for kind, lines in points.get("drawn", {}).items():
+        closed = kind != "cartpath"
+        out += [(DRAWN[kind], rounded(line, closed), closed) for line in lines]
+    return out
 
 
 class Tracer:
@@ -103,12 +134,6 @@ class Tracer:
         pieces = [labels == i for i in range(1, count + 1)]
         return [outline(q, 1.5) for q in pieces if q.sum() * self.survey.metres**2 > 80]
 
-    def fairway_strip(self, strip):
-        found = self.strip(strip["line"], strip["width"])
-        for end in (strip["line"][0], strip["line"][-1]):
-            found |= self.near(end, strip["width"] / 2)
-        return outline(found & ~nd.binary_dilation(self.greens, disk(3)))
-
     def hollows(self):
         """Bunkers and ponds: lower and darker than the ground around, and not under trees."""
         s = self.survey
@@ -140,14 +165,10 @@ class Tracer:
         for hole in points["holes"]:
             if "fairway_at" in hole:
                 out += [({"golf": "fairway"}, ring, True) for ring in self.fairway(hole)]
-            if "fairway_strip" in hole:
-                out.append(({"golf": "fairway"}, self.fairway_strip(hole["fairway_strip"]), True))
             for p in hole.get("tee_at", []):
                 out.append(({"golf": "tee"}, self.tee(p), True))
             for s in hole.get("tee_strips", []):
                 out.append(({"golf": "tee"}, outline(self.strip(s["line"], s["width"]), 0.8), True))
-        if "spare_fairway" in points:
-            out.append(({"golf": "fairway"}, self.fairway_strip(points["spare_fairway"]), True))
         hollows = self.hollows()
         for p in points["bunkers"]:
             out.append(({"golf": "bunker"}, outline(nd.binary_dilation(self.blob_at(hollows, p, 0), disk(1)), 0.6), True))
@@ -157,7 +178,7 @@ class Tracer:
             out.append(({"golf": "bunker"}, ring, True))
         for p in points.get("ponds", []):
             out.append(({"natural": "water", "water": "pond"}, outline(nd.binary_dilation(self.blob_at(hollows, p, 0), disk(1))), True))
-        return out + [({"golf": "cartpath"}, line, False) for line in self.paths()]
+        return out + drawn(points) + [({"golf": "cartpath"}, line, False) for line in self.paths()]
 
     def check_lengths(self):
         for hole in self.points["holes"]:
@@ -165,15 +186,15 @@ class Tracer:
             yards = np.hypot(*np.diff(line, axis=0).T).sum() * self.survey.metres / 0.9144
             print(f"  hole {hole['hole']}: {yards:.0f} yards, card {hole['card_yards']} ({100 * (yards / hole['card_yards'] - 1):+.0f}%)")
 
-    def picture(self, shapes, path):
+    def picture(self, shapes, path, photo):
         low, high = np.percentile(self.light, [2, 98])
         grey = (np.clip((self.light - low) / (high - low), 0, 1) * 255).astype(np.uint8)
-        image = Image.fromarray(np.dstack([grey] * 3))
+        image = self.survey.photo() if photo else Image.fromarray(np.dstack([grey] * 3))
         draw = ImageDraw.Draw(image)
         colours = {"green": "lime", "fairway": "gold", "tee": "magenta", "bunker": "cyan", "cartpath": "red", "hole": "deepskyblue"}
         for tags, line, closed in shapes:
             line = [tuple(p) for p in line]
-            draw.line(line + line[:1] if closed else line, fill=colours.get(tags.get("golf"), "blue"), width=3)
+            draw.line(line + line[:1] if closed else line, fill=colours.get(tags.get("golf"), "blue"), width=1 if photo else 3)
             if "ref" in tags:
                 draw.text(line[0], tags["ref"], fill="red", font_size=34)
         image.save(path)
@@ -183,25 +204,30 @@ def main():
     ask = argparse.ArgumentParser()
     ask.add_argument("courses", nargs="+")
     ask.add_argument("--pictures", type=Path, help="save what was traced over the survey picture here")
+    ask.add_argument("--photo", action="store_true", help="use the aerial photo behind those pictures")
     ask.add_argument("--cache", type=Path, default=Path("/tmp/survey"))
     args = ask.parse_args()
     for name in args.courses:
         points = json.loads((HERE / f"{name}.points.json").read_text())
-        tracer = Tracer(points, args.cache)
-        shapes = tracer.trace()
+        tracer = Tracer(points, args.cache) if "survey" in points else None
+        sheet = tracer.survey if tracer else Sheet(points["box"], args.cache)
+        shapes = tracer.trace() if tracer else drawn(points)
         elements = []
         for i, (tags, line, closed) in enumerate(shapes):
-            geometry = [tracer.survey.lat_lon(p) for p in line]
+            geometry = [sheet.lat_lon(p) for p in line]
             if closed and geometry[0] != geometry[-1]:
                 geometry.append(geometry[0])
             elements.append({"type": "way", "id": 9000000000 + i, "tags": tags, "geometry": geometry})
         rows = ",\n".join(json.dumps(e, separators=(",", ":")) for e in elements)
-        (HERE / f"{name}.json").write_text(f'{{"ref":"{points["ref"]}","elements":[\n{rows}\n]}}\n')
+        retag = json.dumps(points.get("retag", {}), separators=(",", ":"))
+        (HERE / f"{name}.json").write_text(f'{{"ref":"{points["ref"]}","retag":{retag},"elements":[\n{rows}\n]}}\n')
         print(name, len(elements), "shapes")
+        if not tracer:
+            continue
         tracer.check_lengths()
         if args.pictures:
             args.pictures.mkdir(parents=True, exist_ok=True)
-            tracer.picture(shapes, args.pictures / f"{name}.png")
+            tracer.picture(shapes, args.pictures / f"{name}.png", args.photo)
 
 
 if __name__ == "__main__":
