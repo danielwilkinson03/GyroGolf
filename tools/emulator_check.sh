@@ -11,9 +11,15 @@ fail() {
   adb exec-out screencap -p >"$OUT/failed.png"
   adb logcat -d >"$OUT/logcat.txt"
   adb logcat -d -b crash | tail -60
-  grep -E " godot |AndroidRuntime" "$OUT/logcat.txt" | tail -60
+  grep -E " godot |AndroidRuntime|ActivityTaskManager|ANR in" "$OUT/logcat.txt" | tail -80
   # The log is the only thing every checker can reach, so the last screen goes in it too.
-  echo "failed.jpg as base64:"; adb exec-out screencap -j | base64 -w 0; echo
+  python3 - "$OUT/failed.png" <<'P'
+import base64, io, sys
+from PIL import Image
+small = io.BytesIO()
+Image.open(sys.argv[1]).convert("RGB").resize((800, 360)).save(small, "JPEG", quality=60)
+print("failed.jpg as base64:", base64.b64encode(small.getvalue()).decode())
+P
   exit 1
 }
 wait_for() { # stage seconds
@@ -41,7 +47,9 @@ adb root; sleep 3; adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
-adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--,--autoplay" || fail "could not open"
+# The emulator's software Vulkan stops drawing after a few frames, so the app runs on OpenGL here.
+# This checks that the app works on Android; tools/screenshots.sh checks the real Vulkan picture.
+adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility,--,--autoplay" || fail "could not open"
 wait_for menu 180
 sleep 3; picture 1-menu
 wait_for tee 300

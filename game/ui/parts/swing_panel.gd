@@ -14,7 +14,7 @@ const WORDS := {
 	&"missed": ["Swing not counted", "Settle over the ball and swing again."],
 }
 
-var _title := Kit.label("", "Title")
+var _title := Kit.label("", "Heading")
 var _hint := Kit.label("", "Body")
 var _meter := SwingMeter.new()
 var _light := ColorRect.new()
@@ -23,15 +23,17 @@ var _tapped_ms := -DOUBLE_TAP_MS
 
 
 func _init() -> void:
-	for l: Label in [_title, _hint]:
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_light.custom_minimum_size.y = 14
-	var col := Kit.column([_light, _title, _hint, _meter], 14)
-	var plate := Kit.panel(col, "Sheet")
+	_meter.custom_minimum_size.x = 600
+	_meter.size_flags_vertical = SIZE_SHRINK_CENTER
+	var words := Kit.column([_title, _hint], 0)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	# A low strip, so the golfer and the ball stay in view during the swing.
+	var plate := Kit.panel(Kit.column([_light, Kit.row([Kit.grow(words, 0.8), Kit.grow(_meter)], 48)], 8))
 	plate.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(plate)
-	plate.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
-	plate.grow_horizontal = GROW_DIRECTION_BOTH
+	plate.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
 	plate.grow_vertical = GROW_DIRECTION_BEGIN
 	add_child(_cancel)
 	_cancel.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
