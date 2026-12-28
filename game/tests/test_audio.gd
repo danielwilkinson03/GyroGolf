@@ -145,7 +145,7 @@ func test_atmosphere_follows_weather() -> void:
 	var calm: Dictionary = set_weather.call({ wind_ms = 1.0, gust_ms = 1.0 })
 	var storm: Dictionary = set_weather.call({ wind_ms = 15.0, gust_ms = 22.0, rain_mm_h = 12.0, thunder = true })
 	check(calm.gale == 0.0 and calm.rain == 0.0 and calm.crickets == 0.0, "calm day: %s" % calm)
-	check(storm.gale > 0.1 and storm.downpour > 0.1 and storm.breeze > calm.breeze, "storm: %s" % storm)
+	check(storm.gale > 0.1 and storm.downpour > 0.1 and storm.birds == 0.0 and storm.breeze > calm.breeze, "storm: %s" % storm)
 	check(audio._bird_activity() == 0.0, "no birds in thunder")
 	check(set_weather.call({ sun_elevation_deg = -20.0 }).crickets > 0.0, "crickets at night")
 	set_weather.call({})

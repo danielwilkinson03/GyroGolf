@@ -1,7 +1,7 @@
 class_name GameAudio
 extends Node
-## Sound effects and course atmosphere, driven only by game events. The sound files are made by
-## source/make_sounds.py, all at the same peak level; how loud each one plays is decided here.
+## Sound effects and course atmosphere, driven only by game events. The sound files are real
+## recordings, cut and levelled by source/make_sounds.py; how loud each one plays is decided here.
 
 signal played(sound: StringName)
 
@@ -9,13 +9,13 @@ const FOLDER := "res://audio/sounds/"
 ## Sound -> how many takes of it there are.
 const TAKES: Dictionary[StringName, int] = {
 	&"strike_driver": 3, &"strike_wood": 3, &"strike_iron": 3, &"strike_wedge": 3, &"strike_putter": 3, &"strike_mishit": 2,
-	&"lie_turf": 3, &"lie_rough": 3, &"lie_sand": 3, &"lie_path": 2, &"whoosh": 3,
-	&"land_turf": 3, &"land_sand": 3, &"land_water": 2, &"land_tree": 2, &"cup": 2,
-	&"clap_small": 2, &"clap_big": 2, &"bird": 10, &"thunder": 3,
+	&"lie_turf": 3, &"lie_rough": 3, &"lie_sand": 3, &"lie_path": 2, &"whoosh": 4,
+	&"land_turf": 3, &"land_sand": 3, &"land_water": 4, &"land_tree": 2, &"cup": 3,
+	&"clap_small": 2, &"clap_big": 2, &"bird": 5, &"thunder": 3,
 	&"ui_tap": 1, &"ui_tick": 1, &"ui_club": 1, &"ui_turn": 1, &"ui_ready": 1, &"ui_address": 1, &"ui_missed": 1, &"ui_penalty": 1,
 	&"ui_notice": 1, &"ui_done": 1, &"ui_hole": 1, &"ui_scorecard": 1, &"ui_round_over": 1,
 }
-const LOOPS: Array[StringName] = [&"breeze", &"gale", &"rain", &"downpour", &"crickets"]
+const LOOPS: Array[StringName] = [&"breeze", &"gale", &"rain", &"downpour", &"crickets", &"birds"]
 const HIT_SOUNDS := { "bounce": &"land_turf", "sand": &"land_sand", "tree": &"land_tree", "splash": &"land_water", "cup": &"cup" }
 const EFFECTS := &"Effects"
 const AMBIENCE := &"Ambience"
@@ -138,7 +138,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	var wanted := _atmosphere()
 	for layer in LOOPS:
-		var level := move_toward(_levels[layer], wanted.get(layer, 0.0), delta * 0.3)
+		var level := move_toward(_levels[layer], wanted.get(layer, 0.0), delta * 0.5)
 		_levels[layer] = level
 		var p := _loops[layer]
 		p.volume_db = linear_to_db(maxf(level, 0.0001))
@@ -149,10 +149,10 @@ func _process(delta: float) -> void:
 	if not _weather:
 		return
 	if _clock >= _next_bird:
-		var chance := _bird_activity()
-		if randf() < chance:
-			_play(&"bird", randf_range(-30.0, -17.0), 0.06, AMBIENCE)
-		_next_bird = _clock + randf_range(0.8, 5.0)
+		# A nearer bird now and then, over the steady birdsong.
+		if randf() < _bird_activity():
+			_play(&"bird", randf_range(-26.0, -15.0), 0.03, AMBIENCE)
+		_next_bird = _clock + randf_range(8.0, 25.0)
 	if _weather.thunder and _clock >= _next_thunder:
 		_play(&"thunder", randf_range(-14.0, -5.0), 0.1, AMBIENCE)
 		_next_thunder = _clock + randf_range(14.0, 45.0)
@@ -167,11 +167,12 @@ func _atmosphere() -> Dictionary:
 	var rain := 0.0 if _weather.snow else _weather.rain_mm_h
 	var warm_night := _weather.sun_elevation_deg < -2.0 and _weather.temp_c > 10.0 and rain < 0.2
 	return {
-		&"breeze": 0.02 + 0.14 * clampf(wind / 9.0, 0.0, 1.0),
-		&"gale": 0.22 * clampf((wind - 6.0) / 12.0, 0.0, 1.0),
-		&"rain": 0.14 * clampf(sqrt(rain / 4.0), 0.0, 1.0),
-		&"downpour": 0.20 * clampf((rain - 3.0) / 8.0, 0.0, 1.0),
-		&"crickets": 0.05 if warm_night else 0.0,
+		&"breeze": 0.06 + 0.40 * clampf(wind / 9.0, 0.0, 1.0),
+		&"gale": 0.55 * clampf((wind - 6.0) / 12.0, 0.0, 1.0),
+		&"rain": 0.45 * clampf(sqrt(rain / 4.0), 0.0, 1.0),
+		&"downpour": 0.60 * clampf((rain - 3.0) / 8.0, 0.0, 1.0),
+		&"crickets": 0.35 if warm_night else 0.0,
+		&"birds": 0.30 * _bird_activity(),
 	}
 
 
