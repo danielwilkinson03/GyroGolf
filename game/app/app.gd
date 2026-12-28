@@ -22,6 +22,8 @@ var _course: CourseData
 var _practice := false
 var _turn_player := ""
 var _lobby: Array = []
+## Goes up when the player leaves or joins, so a round still loading knows to give up.
+var _load_serial := 0
 
 
 func _ready() -> void:
@@ -66,6 +68,11 @@ func _ready() -> void:
 	_show_menu()
 	if "--autoplay" in OS.get_cmdline_user_args():
 		add_child(Autoplay.new())
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		ui.handle_event(&"back", {})
 
 
 func _process(_delta: float) -> void:
@@ -148,7 +155,7 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 func _to_game(name: StringName, args: Dictionary) -> void:
 	if game:
 		# With other phones in the round, the host may only play its own turns.
-		var own_turn_only := session.hosting and name in [&"aim", &"club", &"shape", &"swing_state", &"swing"]
+		var own_turn_only := session.hosting and name in [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up"]
 		game.command(session.my_id if own_turn_only else "", name, args)
 	elif session.connected and not session.hosting:
 		session.send_command(name, args)
@@ -164,9 +171,9 @@ func _start_round(config: RoundConfig, player_dicts: Array) -> void:
 	for d: Dictionary in player_dicts:
 		players.append(PlayerInfo.new().from_dict(d))
 	if players.is_empty():
-		players.append(settings.player)
-	for i in players.size():
-		if players[i].id == "":
+		players.append(PlayerInfo.new().from_dict(settings.player.to_dict()))
+	if not session.hosting:
+		for i in players.size():
 			players[i].id = "p%d" % (i + 1)
 	var ready := await _load_for_round(config)
 	if ready.is_empty():
@@ -183,19 +190,27 @@ func _resume_round() -> void:
 	if ready.is_empty():
 		return
 	_new_game()
-	game.resume(_course, saved, ready.weather)
+	if not game.resume(_course, saved, ready.weather):
+		DirAccess.remove_absolute(ROUND_PATH)
+		_end_round()
+		ui.handle_event(&"notice", { text = "The saved round could not be opened." })
 
 
 func _load_for_round(config: RoundConfig) -> Dictionary:
+	_load_serial += 1
+	var serial := _load_serial
 	ui.handle_event(&"loading", { text = "Loading the course", fraction = 0.0 })
 	var course: CourseData = await library.load_course(config.course_id)
+	if serial != _load_serial:
+		return {}
 	if not course:
 		_show_menu()
 		ui.handle_event(&"notice", { text = "That course could not be opened. Try importing it again." })
 		return {}
 	session.send_course(course)
 	await _prepare_course(course)
-	return { weather = await weather.fetch(course.lat, course.lon, config.weather) }
+	var conditions: WeatherState = await weather.fetch(course.lat, course.lon, config.weather)
+	return { weather = conditions } if serial == _load_serial else {}
 
 
 func _prepare_course(course: CourseData) -> void:
@@ -222,13 +237,13 @@ func _show(name: StringName, data: Dictionary) -> void:
 			view.set_weather(WeatherState.new().from_dict(data.weather))
 		&"hole":
 			view.show_hole(HoleData.new().from_dict(data.hole))
-			if game:
-				_save(ROUND_PATH, game.save_state())
 		&"turn":
 			_turn_player = data.player_id
 		&"round_over":
 			if game:
 				DirAccess.remove_absolute(ROUND_PATH)
+	if game and name in [&"hole", &"outcome"]:
+		_save(ROUND_PATH, game.save_state())
 	# The screen first: the stage may answer at once.
 	ui.handle_event(name, data)
 	audio.handle_event(name, data)
@@ -240,7 +255,9 @@ func _in_round() -> bool:
 
 
 func _end_round() -> void:
+	_load_serial += 1
 	_disarm()
+	stage.stop()
 	if game:
 		game.queue_free()
 		game = null
@@ -298,8 +315,11 @@ static func _save(path: String, d: Dictionary) -> void:
 	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
 	if not f:
 		return
-	f.store_var(d)
+	var ok := f.store_var(d) and f.get_error() == OK
 	f.close()
+	if not ok:
+		DirAccess.remove_absolute(path + ".new")
+		return
 	DirAccess.rename_absolute(path + ".new", path)
 
 
