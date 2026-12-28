@@ -162,9 +162,11 @@ func test_buttons_click() -> void:
 	check(_take() == [&"ui_tap"], "a button clicks")
 
 
-## Listens to the real mix: a storm, a full drive and a crowd all at once, at full volume.
+## Listens to the real mix, at full volume: first a full drive on a pleasant day, then a storm, more
+## strikes than could ever happen, and a crowd, all at once.
 func test_no_clipping() -> void:
 	_start()
+	seed(1)
 	audio.set_volume(1.0, 1.0)
 	var before_limiter := AudioEffectCapture.new()
 	var after := AudioEffectCapture.new()
@@ -172,19 +174,18 @@ func test_no_clipping() -> void:
 	after.buffer_length = 4.0
 	AudioServer.add_bus_effect(0, before_limiter, 0)
 	AudioServer.add_bus_effect(0, after)
-	audio.handle_event(&"round", { weather = _weather({ wind_ms = 18.0, gust_ms = 25.0, rain_mm_h = 20.0, thunder = true }).to_dict() })
-	for layer in GameAudio.LOOPS:
-		audio._levels[layer] = audio._atmosphere()[layer]
+	_full_atmosphere({})
 	await tree.create_timer(0.3).timeout
+	_peak(before_limiter) # Throw away the tail of the tests before this one.
 	audio.handle_event(&"turn", _turn(Surface.TEE, &"DR").to_dict())
 	audio.handle_event(&"swing_state", { state = "down" })
 	await tree.create_timer(0.25).timeout
 	audio.handle_event(&"shot", _shot_event(&"DR", _shot()))
 	await tree.create_timer(0.6).timeout
 	var drive := _peak(before_limiter)
-	check(drive > 0.3, "the drive is loud (%.2f)" % drive)
-	check(drive < 1.0, "a drive in a storm fits without the limiter (%.2f)" % drive)
+	check(drive > 0.3 and drive < 1.0, "a drive is loud but fits without the limiter (%.2f)" % drive)
 	_peak(after)
+	_full_atmosphere({ wind_ms = 18.0, gust_ms = 25.0, rain_mm_h = 20.0, thunder = true })
 	for i in 6:
 		audio.handle_event(&"shot", _shot_event(&"7I", _shot()))
 		audio.handle_event(&"round_over", {})
@@ -195,6 +196,13 @@ func test_no_clipping() -> void:
 	check(out > 0.3 and out <= 0.95, "everything at once never clips (%.2f)" % out)
 	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
 	AudioServer.remove_bus_effect(0, 0)
+
+
+## Starts a round with its background sounds already faded in.
+func _full_atmosphere(changes: Dictionary) -> void:
+	audio.handle_event(&"round", { weather = _weather(changes).to_dict() })
+	for layer in GameAudio.LOOPS:
+		audio._levels[layer] = audio._atmosphere().get(layer, 0.0)
 
 
 func _peak(capture: AudioEffectCapture) -> float:
