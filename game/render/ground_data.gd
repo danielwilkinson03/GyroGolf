@@ -123,6 +123,10 @@ func _build_zones(progress: Callable) -> void:
 		done += 1
 		if done % 16 == 0:
 			progress.call(0.2 + 0.5 * done / course.areas.size())
+	# Woods found from the air have no outline, only cells in the surface grid.
+	for i in course.surfaces.size():
+		if course.surfaces[i] == Surface.WOODS and layers[1][i * 4 + 3] < 190:
+			layers[1][i * 4 + 3] = 190
 	for k in 2:
 		_zones.append(Image.create_from_data(course.s_cols, course.s_rows, false, Image.FORMAT_RGBA8, layers[k]))
 
@@ -190,7 +194,7 @@ func _edge(bytes: PackedByteArray, channel: int, rings: Array) -> void:
 			bytes[at] = maxi(bytes[at], int(127.5 - dist / REACH * 127.5))
 
 
-## Each hole is mown along its own line.
+## Each hole is mown along its own line. Near a tee the direction is stored half as long: narrow stripes.
 func _build_mowing() -> void:
 	var size := course.size_m()
 	var w := maxi(1, ceili(size.x / MOW_CELL))
@@ -208,6 +212,10 @@ func _build_mowing() -> void:
 					if dist < best:
 						best = dist
 						dir = (hole.line[-1] - hole.line[0]).normalized()
+				for tee in hole.tees:
+					if tee.distance_squared_to(p) < 260.0:
+						best = -1.0
+						dir = (hole.line[1] - hole.line[0]).normalized() * 0.5
 			bytes[(r * w + c) * 2] = int((dir.x * 0.5 + 0.5) * 255.0)
 			bytes[(r * w + c) * 2 + 1] = int((dir.y * 0.5 + 0.5) * 255.0)
 	_mow = Image.create_from_data(w, h, false, Image.FORMAT_RG8, bytes)

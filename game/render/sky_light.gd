@@ -45,12 +45,10 @@ func _init() -> void:
 	world.environment = _env
 	add_child(world)
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 110.0
-	sun.directional_shadow_split_1 = 0.06
-	sun.directional_shadow_split_2 = 0.17
-	sun.directional_shadow_split_3 = 0.45
-	sun.directional_shadow_blend_splits = true
+	# Two layers: every layer draws all the trees again, and four cost more than the rest of the picture.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 85.0
+	sun.directional_shadow_split_1 = 0.18
 	sun.directional_shadow_fade_start = 0.75
 	sun.shadow_normal_bias = 1.2
 	sun.shadow_bias = 0.04

@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the course from typical camera positions, to judge the look without playing.
-##   tools/render_views.sh out-dir [view,view...] [weather,weather...]
+##   tools/render_views.sh out-dir [view,view...] [weather,weather...] [course file] [hole]
 
 const VIEWS := {
 	tee = [1, 0.0, 1.75, 7.0, 0.0], fairway = [1, 0.45, 1.6, 5.0, 0.0], approach = [1, 0.8, 2.2, 5.0, 0.0],
@@ -11,7 +11,8 @@ const VIEWS := {
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	var course := DemoCourse.build()
+	var course := CourseLibrary.read_file(args[3]) if args.size() > 3 and args[3] else DemoCourse.build()
+	var first := int(args[4]) if args.size() > 4 else 1
 	var view := CourseView.new()
 	add_child(view)
 	var camera := Camera3D.new()
@@ -21,13 +22,16 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	var start := Time.get_ticks_msec()
+	# Nothing to look at while loading. The scene uses no fixed frame rate, so only drawing stops here.
+	RenderingServer.render_loop_enabled = false
 	await view.load_course(course)
+	RenderingServer.render_loop_enabled = true
 	print("loaded in %d ms" % (Time.get_ticks_msec() - start))
 	for weather_name: String in args[2].split(",") if args.size() > 2 else ["partly"]:
 		await view.set_weather(_weather(weather_name))
 		for id: String in args[1].split(",") if args.size() > 1 and args[1] != "all" else VIEWS.keys():
 			var v: Array = VIEWS[id]
-			var hole := course.hole(v[0])
+			var hole := course.holes[clampi(first + int(v[0]) - 2, 0, course.holes.size() - 1)]
 			view.show_hole(hole)
 			_place(camera, course, hole, v)
 			for i in 5:

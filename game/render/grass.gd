@@ -54,7 +54,7 @@ static func _ring_lists(inner: float, reach: float) -> Array:
 				var d := p.length()
 				if d > reach + 1.0 or d < inner * 0.8 - 1.5:
 					continue
-				if d > 3.0 and p.dot(dir) < d * 0.60 - 1.5:       # 53 degrees to each side
+				if d > 3.0 and p.dot(dir) < d * 0.68 - 1.2:       # 47 degrees to each side
 					continue
 				list.append_array([1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, z])
 		out.append(list)

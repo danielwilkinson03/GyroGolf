@@ -16,6 +16,7 @@ const SPECIES := {
 const KINDS: Array[Array] = [[0, 1, 2, 3], [4, 5], [8, 9], [10, 11], [6, 7]]
 const CELL := 32.0
 const LOD_ENDS: Array[float] = [32.0, 95.0, 200.0]
+const SHADOW_END := 90.0     ## farther trees use the shade picture from GroundData
 const NEAREST := 16           ## at most this many trees at full detail
 const FLOATS := 16            ## transform + custom data
 
@@ -24,7 +25,8 @@ var _pos := PackedVector3Array()
 var _species := PackedInt32Array()
 var _data := PackedFloat32Array()
 var _cells := {}
-var _groups: Array[MultiMeshInstance3D] = []
+var _groups: Array[MultiMeshInstance3D] = []      ## three per species, then one shadow caster per species
+var _shadows: Array[MultiMeshInstance3D] = []
 var _far: MultiMeshInstance3D
 var _reach := 1.0
 var _last := Vector3(INF, 0, 0)
@@ -46,11 +48,15 @@ func _init() -> void:
 				mesh.surface_set_material(s, leaves if is_leaf else bark)
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = _multimesh(mesh)
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.custom_aabb = AABB(Vector3(-5000, -500, -5000), Vector3(10000, 1500, 10000))
 			add_child(node)
 			_groups.append(node)
+			if lod == 2:
+				_shadows.append(_shadow_caster(mesh, SPECIES[id][2], leaves))
+				add_child(_shadows[-1])
 		scene.free()
+	_groups.append_array(_shadows)
 	_far = MultiMeshInstance3D.new()
 	var quad := QuadMesh.new()
 	_far.multimesh = _multimesh(quad)
@@ -219,6 +225,8 @@ func _regroup(pos: Vector3, dir: Vector3, fov: float) -> void:
 				var dist := d.length()
 				if dist > end + 3.0 or (narrow and dist > 45.0 and d.dot(flat) < dist * limit):
 					continue
+				if dist < SHADOW_END * _reach:
+					buffers[SPECIES.size() * 3 + _species[i]].append_array(_data.slice(i * FLOATS, (i + 1) * FLOATS))
 				if dist < LOD_ENDS[0] * _reach:
 					near.append(Vector2(dist, i))
 				else:
@@ -237,6 +245,22 @@ static func _multimesh(mesh: Mesh) -> MultiMesh:
 	mm.use_custom_data = true
 	mm.mesh = mesh
 	return mm
+
+
+## The simplest model stands in for the tree in the shadow pass, which would otherwise cost more than the picture.
+static func _shadow_caster(mesh: ArrayMesh, atlas: String, leaves: Material) -> MultiMeshInstance3D:
+	var simple: ArrayMesh = mesh.duplicate()
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://render/shaders/leaf_shadow.gdshader")
+	m.set_shader_parameter(&"albedo", load("res://assets/nature/%s_albedo.png" % atlas))
+	for s in simple.get_surface_count():
+		if simple.surface_get_material(s) == leaves:
+			simple.surface_set_material(s, m)
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = _multimesh(simple)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	node.custom_aabb = AABB(Vector3(-5000, -500, -5000), Vector3(10000, 1500, 10000))
+	return node
 
 
 static func _leaves(atlas: String) -> ShaderMaterial:

@@ -109,6 +109,7 @@ void fragment() {
 
 	// Mown turf.
 	vec2 mow = texture(course_mow, uv).rg * 2.0 - 1.0;
+	float stripe_width = length(mow) > 0.75 ? 5.5 : 1.3;
 	mow = length(mow) > 0.1 ? normalize(mow) : vec2(0.0, 1.0);
 	vec2 cross_mow = vec2(-mow.y, mow.x);
 	vec2 flat_view = normalize(view.xz + 1e-4);
@@ -121,7 +122,7 @@ void fragment() {
 	}
 	if (za.r > -0.5) {
 		Layer f = untiled(FAIRWAY, p, 1.1, pick);
-		float across = dot(p, cross_mow) / 5.5;
+		float across = dot(p, cross_mow) / stripe_width;
 		float edge = clamp(fwidth(across) * 1.5, 0.02, 0.5);
 		float s = abs(fract(across * 0.5) * 2.0 - 1.0);
 		float stripe = smoothstep(0.5 - edge, 0.5 + edge, s) * 2.0 - 1.0;
@@ -143,8 +144,8 @@ void fragment() {
 		float a1 = abs(fract(dot(p, normalize(mow + cross_mow)) / 2.6) * 2.0 - 1.0);
 		float e1 = clamp(fwidth(dot(p, mow)) * 1.2, 0.03, 0.5);
 		float stripe = smoothstep(0.5 - e1, 0.5 + e1, a1) * 2.0 - 1.0;
-		t.color = turf_drift(p, t.color, 0.32) * vec3(1.42, 1.42, 1.18);
-		t.color *= 1.0 + 0.045 * stripe * (0.4 + dot(flat_view, normalize(mow + cross_mow)));
+		t.color = turf_drift(p, t.color, 0.32) * vec3(1.22, 1.34, 1.22);
+		t.color *= 1.0 + 0.10 * stripe * (0.5 + dot(flat_view, normalize(mow + cross_mow)));
 		t.normal *= vec3(0.5, 0.5, 1.0);
 		lay(g, t, za.g, max(0.03, px), 0.06);
 		rough = mix(rough, 0.8, smoothstep(0.0, 0.3, za.g));
@@ -152,7 +153,7 @@ void fragment() {
 
 	if (zb.g > -0.3) {
 		Layer c = untiled(PATH, p, 2.6, pick);
-		c.color *= 0.9 + 0.25 * texture(course_noise, p * 0.05).g;
+		c.color *= vec3(0.50, 0.49, 0.47) * (0.8 + 0.4 * texture(course_noise, p * 0.05).g);
 		lay(g, c, zb.g + wobble * 0.12, max(0.04, px), 0.1);
 		rough = mix(rough, 0.85, smoothstep(0.0, 0.1, zb.g));
 	}
@@ -212,7 +213,7 @@ void fragment() {
 	float inside = step(abs(uv.x - 0.5), 0.5) * step(abs(uv.y - 0.5), 0.5);
 	float open = mix(1.0, shade.r, inside);
 	baked_sun = mix(1.0, shade.g, inside);
-	far_away = smoothstep(75.0, 100.0, dist);
+	far_away = smoothstep(62.0, 82.0, dist);
 	ALBEDO = g.color;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = rough;

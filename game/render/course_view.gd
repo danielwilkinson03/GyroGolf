@@ -94,7 +94,6 @@ func set_quality(level: StringName) -> void:
 		_grass.density = [0.0, 0.5, 1.0][step]
 	if _trees:
 		_trees.set_reach([0.55, 0.75, 1.0][step])
-	_light.sun.directional_shadow_max_distance = [70.0, 90.0, 110.0][step]
-	_light.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if step == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_light.sun.directional_shadow_max_distance = [50.0, 70.0, 85.0][step]
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = [0.7, 0.8, 1.0][step]
