@@ -8,6 +8,7 @@ extends RefCounted
 
 const REACH := 4.0            ## metres of distance stored on each side of an edge, as in course.gdshaderinc
 const MOW_CELL := 8.0
+const TOP_UNIT := 0.16        ## metres, as in ground.gdshader
 
 ## Surface -> picture (0 or 1) and colour channel.
 const CHANNELS := {
@@ -30,6 +31,7 @@ var _normal: Image
 var _zones: Array[Image] = []
 var _mow: Image
 var _open := PackedByteArray()
+var _tops := PackedByteArray()            ## treetops above the ground in units of TOP_UNIT, for reflections in water
 var _shade_cell := 2.0
 var _shade_size := Vector2i.ZERO
 var _textures: Array[Texture2D] = []
@@ -87,11 +89,12 @@ func shade_image(to_sun: Vector3) -> Image:
 		var c := (Vector2(course.trees[o], course.trees[o + 1]) + away * middle * slope - course.origin) / _shade_cell
 		_stamp(sun, w, h, c, away if away != Vector2.ZERO else Vector2.RIGHT, maxf(long / _shade_cell, 0.8), maxf(r / _shade_cell, 0.8), 0.22)
 	var both := PackedByteArray()
-	both.resize(w * h * 2)
+	both.resize(w * h * 4)
 	for i in w * h:
-		both[i * 2] = _open[i]
-		both[i * 2 + 1] = sun[i]
-	return Image.create_from_data(w, h, false, Image.FORMAT_RG8, both)
+		both[i * 4] = _open[i]
+		both[i * 4 + 1] = sun[i]
+		both[i * 4 + 2] = _tops[i]
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, both)
 
 
 func publish_shade(image: Image) -> void:
@@ -268,9 +271,20 @@ func _build_mowing() -> void:
 			for r in range(maxi(0, floori((tee.y - 16.0 - course.origin.y) / size.y * h)), mini(h, ceili((tee.y + 16.0 - course.origin.y) / size.y * h))):
 				for c in range(maxi(0, floori((tee.x - 16.0 - course.origin.x) / size.x * w)), mini(w, ceili((tee.x + 16.0 - course.origin.x) / size.x * w))):
 					var p := course.origin + Vector2((c + 0.5) / w * size.x, (r + 0.5) / h * size.y)
-					if tee.distance_squared_to(p) < 260.0:
+					if tee.distance_squared_to(p) < 260.0 and _has_tee(p):
 						_mow_cell(bytes, r * w + c, dir)
 	_mow = Image.create_from_data(w, h, false, Image.FORMAT_RG8, bytes)
+
+
+## Whether a mowing cell shows a tee, and not mostly the fairway beside it.
+func _has_tee(p: Vector2) -> bool:
+	if course.surface_at(p.x, p.y) == Surface.FAIRWAY:
+		return false
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			if course.surface_at(p.x + x * MOW_CELL * 0.45, p.y + z * MOW_CELL * 0.45) == Surface.TEE:
+				return true
+	return false
 
 
 static func _mow_cell(bytes: PackedByteArray, i: int, dir: Vector2) -> void:
@@ -321,10 +335,23 @@ func _build_open_sky() -> void:
 	_shade_size = Vector2i(ceili(size.x / _shade_cell), ceili(size.y / _shade_cell))
 	_open.resize(_shade_size.x * _shade_size.y)
 	_open.fill(255)
+	_tops.resize(_open.size())
 	for i in course.tree_count():
 		var o := i * CourseData.TREE_STRIDE
 		var r := course.trees[o + 3] * 1.25 / _shade_cell
 		_stamp(_open, _shade_size.x, _shade_size.y, (Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / _shade_cell, Vector2.RIGHT, r, r, 0.45)
+		_stamp_top((Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / _shade_cell, course.trees[o + 3] / _shade_cell, course.trees[o + 2])
+
+
+## A dome as high and wide as the tree.
+func _stamp_top(c: Vector2, r: float, tall: float) -> void:
+	r = maxf(r, 0.8)
+	for y in range(maxi(0, floori(c.y - r)), mini(_shade_size.y - 1, ceili(c.y + r)) + 1):
+		for x in range(maxi(0, floori(c.x - r)), mini(_shade_size.x - 1, ceili(c.x + r)) + 1):
+			var k := (Vector2(x + 0.5, y + 0.5) - c).length_squared() / (r * r)
+			if k < 1.0:
+				var i := y * _shade_size.x + x
+				_tops[i] = maxi(_tops[i], int(minf(tall * (1.0 - 0.45 * k) / TOP_UNIT, 255.0)))
 
 
 ## Darkens a soft-edged ellipse down to `darkest`.

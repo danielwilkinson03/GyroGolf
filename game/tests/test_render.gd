@@ -165,3 +165,13 @@ func test_a_bare_course_in_bad_weather_still_loads() -> void:
 		await view.set_weather(WeatherState.new())
 	check(view._items._flag != null, "the flag is there")
 	view.queue_free()
+
+
+func test_ponds_can_mirror_every_tree() -> void:
+	var ground := _ground()
+	var image := ground.shade_image(Vector3(0.4, 0.7, 0.4).normalized())
+	for i in range(0, course.tree_count(), 7):
+		var o := i * CourseData.TREE_STRIDE
+		var at := Vector2i(((Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / ground._shade_cell).floor())
+		var top := image.get_pixelv(at).b * 255.0 * GroundData.TOP_UNIT
+		check(top > course.trees[o + 2] * 0.5, "treetop %d is %.1f of %.1f m" % [i, top, course.trees[o + 2]])

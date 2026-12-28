@@ -5,7 +5,8 @@ extends Node
 const VIEWS := {
 	tee = [1, 0.0, 1.75, 7.0, 0.0], fairway = [1, 0.45, 1.6, 5.0, 0.0], approach = [1, 0.8, 2.2, 5.0, 0.0],
 	green = [1, 0.965, 1.5, 4.0, 0.0], ball = [1, 0.5, 0.35, 1.3, 0.0], aerial = [1, 0.25, 45.0, 60.0, 0.0],
-	cup = [1, 1.0, 0.7, 1.4, 0.001], furniture = [1, 0.0, 1.7, -14.0, 1.0],
+	sand = [1, 1.0, 1.7, 4.0, 0.0], sand_low = [1, 1.0, 0.7, 2.0, 0.0], water = [1, 1.0, 1.9, 5.0, 0.0],
+	putt = [1, 1.0, 1.1, 5.0, 0.0], cup = [1, 1.0, 0.7, 1.4, 0.001], furniture = [1, 0.0, 1.7, -14.0, 1.0],
 	par3 = [2, 0.0, 1.9, 6.0, 0.0], rough = [1, 0.4, 1.6, 5.0, 24.0], bunker = [1, 1.0, 1.6, 6.0, 23.0], trees = [1, 0.5, 1.7, 0.0, 40.0], crown = [1, 0.5, 1.7, -42.0, 58.0],
 }
 
@@ -34,7 +35,10 @@ func _ready() -> void:
 			var v: Array = VIEWS[id]
 			var hole := course.holes[clampi(first + int(v[0]) - 2, 0, course.holes.size() - 1)]
 			view.show_hole(hole)
-			_place(camera, course, hole, v)
+			if id.begins_with("sand") or id == "water":
+				_place_beside(camera, course, hole, Surface.WATER if id == "water" else Surface.BUNKER, v)
+			else:
+				_place(camera, course, hole, v)
 			for i in 5:
 				await get_tree().process_frame
 			await get_tree().create_timer(0.3).timeout
@@ -68,13 +72,32 @@ func _place(camera: Camera3D, course: CourseData, hole: HoleData, v: Array) -> v
 		target = course.pin_position(hole) + Vector3.UP
 	if v[1] == 0.5 and v[2] < 1.0:
 		target = course.ground(at.x, at.y)
-	if v[2] < 1.0 and v[1] == 1.0:
+	if v[2] < 1.2 and v[1] == 1.0:
 		var pin := course.pin_position(hole)
 		camera.look_at_from_position(pin + Vector3(dir.x * -v[3], v[2], dir.y * -v[3]), pin)
 		return
 	if v[3] < -10.0 and v[1] == 0.0:                 # looking back at the tee
 		target = course.ground(at.x, at.y)
 	camera.look_at_from_position(course.ground(from.x, from.y) + Vector3.UP * v[2], target)
+
+
+## Looks at the flag across the bunker or pond that is nearest to it.
+func _place_beside(camera: Camera3D, course: CourseData, hole: HoleData, surface: int, v: Array) -> void:
+	var edge := Vector2.INF
+	for area in course.areas:
+		if area.surface == surface:
+			for p: Vector2 in area.rings[0]:
+				if p.distance_to(hole.pin) < edge.distance_to(hole.pin):
+					edge = p
+	if not edge.is_finite():
+		push_error("no such surface on this course")
+		return
+	var out := (edge - hole.pin).normalized()
+	var at := edge
+	while course.surface_at(at.x, at.y) == surface or at.distance_to(edge) < 3.0:
+		at += out
+	at += out * v[3]
+	camera.look_at_from_position(course.ground(at.x, at.y) + Vector3.UP * v[2], course.ground(edge.x, edge.y) + Vector3.UP * 0.2)
 
 
 static func _weather(name: String) -> WeatherState:
