@@ -1,21 +1,21 @@
-extends SceneTree
+extends Node
 ## Opens the real app, plays to the first hole and saves pictures of what is on screen.
 ##   tools/screenshots.sh [out-dir]
 
 
-func _initialize() -> void:
+func _ready() -> void:
 	_run.call_deferred()
 
 
 func _run() -> void:
 	var out: String = OS.get_cmdline_user_args()[0]
 	var app: App = load("res://app/app.tscn").instantiate()
-	root.add_child(app)
+	add_child(app)
 	await _shoot(out + "/1-menu.png")
 	var seen := {}
 	app.ui.command.emit(&"start_round", { config = { course_id = "demo", weather = &"calm" }, players = [] })
 	while not app.game:
-		await process_frame
+		await get_tree().process_frame
 	app.game.event.connect(func(name: StringName, data: Dictionary) -> void: seen[name] = data)
 	if not await _wait(func() -> bool: return seen.has(&"turn") and seen[&"turn"].preview.size() > 0, 120.0):
 		return _fail("never reached a playable shot")
@@ -24,14 +24,14 @@ func _run() -> void:
 	s.power = 1.0
 	s.omega = 22.0
 	app.ui.command.emit(&"swing", { swing = s.to_dict(), practice = false })
-	await create_timer(1.5).timeout
+	await get_tree().create_timer(1.5).timeout
 	await _shoot(out + "/3-flight.png")
 	if not await _wait(func() -> bool: return seen.has(&"outcome"), 120.0):
 		return _fail("the shot never finished")
-	await create_timer(2.5).timeout
+	await get_tree().create_timer(2.5).timeout
 	await _shoot(out + "/4-second-shot.png")
 	print("SCREENSHOTS OK")
-	quit(0)
+	get_tree().quit(0)
 
 
 func _wait(condition: Callable, seconds: float) -> bool:
@@ -39,17 +39,17 @@ func _wait(condition: Callable, seconds: float) -> bool:
 	while not condition.call():
 		if Time.get_ticks_msec() > end:
 			return false
-		await process_frame
+		await get_tree().process_frame
 	return true
 
 
 func _shoot(path: String) -> void:
 	for i in 4:
-		await process_frame
+		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(path)
+	get_viewport().get_texture().get_image().save_png(path)
 
 
 func _fail(text: String) -> void:
 	printerr("SCREENSHOTS FAILED: " + text)
-	quit(1)
+	get_tree().quit(1)
