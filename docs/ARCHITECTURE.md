@@ -15,8 +15,8 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | `rules/` | `RoundRules` | Turn order, penalties, formats, scorecard |
 | `course/` + `importer/` | `CourseLibrary`, `DemoCourse` | Saved courses; search and import of real ones |
 | `weather/` | `WeatherService` | Live conditions and presets |
-| `render/` | `CourseView` | Ground, grass, trees, water, sky, rain |
-| `stage/` | `ShotStage` | Cameras, balls, tracer, aim line, flyover, golfer |
+| `render/`, `assets/`, `/art/` | `CourseView` | Ground, grass, trees, water, sky, rain, and all models and materials, including the golfer |
+| `stage/` | `ShotStage` | Cameras, balls, tracer, aim line, flyover, placing and animating the golfer |
 | `ui/` | `GameUi` | Every menu, read-out and screen |
 | `audio/` | `GameAudio` | Sound |
 | `net/` | `Session` | Several phones in one round |
@@ -64,3 +64,14 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 
 ## Changing a contract
 Adding a field with a default to a type in `contracts/`, or a new event, is fine in any PR: also add it to the tables here. Never rename, remove or change the meaning of an existing one, and don't change another piece's function signatures, without agreeing it with the rebuild foundation thread first.
+
+## Graphics: target and limits
+The look to aim for is a realistic, professionally made golf game such as PGA TOUR 2K. Godot stays, with its Mobile renderer on Vulkan: it draws physically based materials, shadows and custom shaders on the phone, and everything can be built and checked in the cloud without paid licences or a computer. The realism has to come from the models, materials, lighting and density, which is where the old game fell short. A phone cannot run console effects at full quality, so prefer baked detail over real-time effects.
+
+- **Assets** are modelled in Blender by scripts in `art/` (Python, `pip install bpy`), so they can be rebuilt and changed. They go into `game/assets/` as `.glb` in metres, +y up, facing -z, with the origin on the ground. Materials: albedo, normal, and one packed occlusion/roughness/metallic map.
+- **Textures** are at most 2048 pixels for ground and 1024 for the rest, with mipmaps, compressed for the phone on import (VRAM compressed, ASTC).
+- **Detail levels**: every repeated model has at least three, plus a far one (impostor or simple mesh). Trees, grass and rocks are drawn with `MultiMesh` or in chunks, never one node each.
+- **Budget** on a Pixel 9 Pro at 60 frames a second, a starting point to correct with measurements from the phone: 800,000 triangles in view, 300 draw calls, 400 MB of textures, one shadow-casting sun, 3D drawn at 70 to 100% of screen size.
+- **App size**: under 300 MB in all, and no single file in the repo over 50 MB.
+- **What you see is what you hit**: tree height and crown radius, bunker shape and green shape come from `CourseData`. Scale models to fit it.
+- Set `CourseView.set_quality` levels by lowering density, shadow distance and 3D resolution, in that order.
