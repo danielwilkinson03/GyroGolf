@@ -71,3 +71,10 @@ func test_resume_keeps_strokes_on_the_hole() -> void:
 	again.resume(DemoCourse.build(), saved, WeatherState.new())
 	check(again.rules.balls["a"].strokes >= 1, "the stroke survives")
 	check(game.rules.config.holes.is_empty(), "\"all holes\" stays \"all holes\"")
+
+
+func test_a_wild_swing_still_counts() -> void:
+	_begin()
+	await _ready_to_swing()
+	game.command("a", &"swing", { swing = { power = 0.8, omega = 18.0, face_deg = 140.0, path_deg = -110.0, tempo = 80.0 } })
+	check(game.phase == Game.Phase.FLYING and game._last_shot.end.is_finite(), "played")

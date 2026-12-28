@@ -112,7 +112,7 @@ static func player(d: Dictionary, id: String) -> PlayerInfo:
 		p.level = &"amateur"
 	if not p.difficulty in [&"easy", &"normal", &"pro"]:
 		p.difficulty = &"normal"
-	p.tee_index = clampi(p.tee_index, 0, 9)
+	p.tee_index = clampi(p.tee_index, 0, 2)
 	return p
 
 

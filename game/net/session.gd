@@ -251,6 +251,11 @@ func course_ready(course: CourseData) -> void:
 		_link.send(["ready", _loaded_hash])
 
 
+## Guest: the connection was lost and may come back.
+func reconnecting() -> bool:
+	return _away >= 0.0
+
+
 ## Guest: to the host. Commands only the host may give are not sent.
 func send_command(name: StringName, args: Dictionary) -> void:
 	if connected and not hosting and name in NetGuard.COMMANDS:

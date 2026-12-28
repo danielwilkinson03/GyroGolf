@@ -62,7 +62,7 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 		&"swing":
 			if phase == Phase.AIMING and _may_play(player_id) and args.get("swing") is Dictionary:
 				var swing: SwingResult = SwingResult.new().from_dict(args.swing)
-				if _is_sane(swing):
+				if _tidy(swing):
 					_swing(swing, args.get("practice") == true)
 		&"drop", &"pick_up":
 			if phase == Phase.AIMING and _may_play(player_id):
@@ -97,12 +97,19 @@ func _remove_player(id: String) -> void:
 		_next_turn()
 
 
-## The swing may come from another phone, so its numbers can't be trusted.
-static func _is_sane(s: SwingResult) -> bool:
+## The swing may come from another phone, so its numbers can't be trusted. But a real one must always
+## count, however wild: rolled wrists can measure a face more than 90 degrees open.
+static func _tidy(s: SwingResult) -> bool:
 	for v: float in [s.power, s.omega, s.face_deg, s.path_deg, s.tempo, s.strike]:
-		if not is_finite(v) or absf(v) > 100.0:
+		if not is_finite(v):
 			return false
-	return s.power >= 0.0 and s.omega >= 0.0
+	if s.power < 0.0 or s.power > 100.0 or s.omega < 0.0 or s.omega > 100.0:
+		return false
+	s.face_deg = clampf(s.face_deg, -90.0, 90.0)
+	s.path_deg = clampf(s.path_deg, -90.0, 90.0)
+	s.tempo = clampf(s.tempo, 0.0, 50.0)
+	s.strike = clampf(s.strike, 0.0, 1.0)
+	return true
 
 
 func _may_play(player_id: String) -> bool:

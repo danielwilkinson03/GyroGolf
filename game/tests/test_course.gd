@@ -316,3 +316,57 @@ func _check_slopes(c: CourseData) -> void:
 		for t in h.tees:
 			var slope := rad_to_deg(c.normal_at(t.x, t.y).angle_to(Vector3.UP))
 			check(slope < 1.2, "%s tee slopes %.1f degrees" % [name, slope])
+
+
+## Answers one request with `reply`; "" stays silent.
+func _fetch_from(reply: String, fetcher: Fetcher, seconds: float) -> Dictionary:
+	var server := TCPServer.new()
+	server.listen(0, "127.0.0.1")
+	var ask := fetcher._run.bind(func() -> Dictionary: return fetcher._ask(HTTPClient.new(), "127.0.0.1", server.get_local_port(), null, "/", PackedStringArray(), "", 1000, seconds))
+	var out := []
+	(func() -> void: out.append(await ask.call())).call()
+	var peer: StreamPeerTCP
+	while out.is_empty():
+		if server.is_connection_available():
+			peer = server.take_connection()
+		if peer and reply != "" and peer.get_available_bytes() > 0:
+			peer.get_data(peer.get_available_bytes()) # unread, it would turn the goodbye into an error
+			peer.put_data(reply.to_utf8_buffer())
+			peer.disconnect_from_host()
+			reply = ""
+		await tree.process_frame
+	return out[0]
+
+
+func test_downloads() -> void:
+	var f := Fetcher.new()
+	add_child(f)
+	var good := await _fetch_from("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nX-Test: a:b\r\n\r\nhello", f, 5.0)
+	check(good.code == 200 and good.body.get_string_from_utf8() == "hello" and good.headers.get("x-test") == "a:b", "a normal answer: %s" % good)
+	var open_ended := await _fetch_from("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhello", f, 5.0)
+	check(open_ended.code == 200 and open_ended.body.size() == 5, "an answer without a length: %s" % open_ended)
+	check((await _fetch_from("HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\nhello", f, 5.0)).code == 0, "cut short")
+
+
+func test_cancelling_a_silent_download_never_freezes() -> void:
+	var f := Fetcher.new()
+	add_child(f)
+	var start := Time.get_ticks_msec()
+	tree.create_timer(0.3).timeout.connect(func() -> void: f.cancelled = true)
+	check((await _fetch_from("", f, 30.0)).code == 0 and Time.get_ticks_msec() - start < 1500, "over at once")
+	f.cancelled = false
+	start = Time.get_ticks_msec()
+	check((await _fetch_from("", f, 0.4)).code == 0 and Time.get_ticks_msec() - start < 1500, "timed out")
+
+
+func test_cancelling_an_import_that_waits() -> void:
+	var l := _library()
+	l._importing = true
+	l._importer._fetcher = Fetcher.new()
+	l._importer._fetcher.cancelled = true
+	var out := []
+	(func() -> void: out.append(await l.import_course({}))).call()
+	l.cancel_import()
+	await wait_until(func() -> bool: return not out.is_empty(), 1.0)
+	check(out.size() == 1 and out[0].error == "Import cancelled.", "the second import is cancelled too: %s" % [out])
+	l._importer._fetcher.free()

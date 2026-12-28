@@ -15,6 +15,7 @@ var folder := "user://courses"
 var _importer := CourseImporter.new()
 var _importing := false
 var _replaced := false
+var _cancels := 0
 var _list: Array[Dictionary] = []
 
 
@@ -64,10 +65,13 @@ func search(text: String) -> Dictionary:
 ## cancelled and another import has begun, so there is nothing to tell the player. A club with several courses adds
 ## them all; `id` is the main one.
 func import_course(hit: Dictionary) -> Dictionary:
+	var cancels := _cancels
 	# A cancelled import still has to finish the step it is on.
 	while _importing and _importer.is_cancelling():
 		_replaced = true
 		await get_tree().process_frame
+		if cancels != _cancels:
+			return { ok = false, replaced = false, error = "Import cancelled.", id = "" }
 	if _importing:
 		return { ok = false, error = "Another course is still being imported.", id = "" }
 	_importing = true
@@ -90,6 +94,7 @@ func import_course(hit: Dictionary) -> Dictionary:
 
 
 func cancel_import() -> void:
+	_cancels += 1
 	_importer.cancel()
 
 

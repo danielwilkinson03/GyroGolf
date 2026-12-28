@@ -281,7 +281,7 @@ static func from_dict(p_course: CourseData, d: Dictionary) -> RoundRules:
 func _tee_off() -> void:
 	balls.clear()
 	for p in players:
-		balls[p.id] = _new_ball(course.tee_position(hole(), p.tee_index))
+		balls[p.id] = _new_ball(course.tee_position(hole(), hole().tee_for(p.tee_index)))
 
 
 static func _new_ball(tee: Vector3) -> Dictionary:

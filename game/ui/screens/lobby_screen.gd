@@ -126,7 +126,10 @@ func _show_lobby() -> void:
 		people.add_child(PlayerRow.new(p, about, buttons))
 	if ui.hosting:
 		var next := Kit.button("Choose course and start", func() -> void: ui.show_page(SetupScreen.new()), "Primary")
-		_content.add_child(Kit.row([Kit.grow(_invitation(), 1.2), Kit.grow(Kit.column([Kit.scroll(people), next]))], 72))
+		var side := Kit.column([Kit.scroll(people), next])
+		if ui.can_resume:
+			side.add_child(Kit.button("Resume saved round", func() -> void: send(&"resume_round")))
+		_content.add_child(Kit.row([Kit.grow(_invitation(), 1.2), Kit.grow(side)], 72))
 	else:
 		var waiting := Kit.column([Kit.label("You're in", "Title"), Kit.label("The round starts here when the host tees off. Keep the app open.", "Body", true)])
 		_content.add_child(Kit.row([Kit.grow(waiting), Kit.grow(Kit.scroll(people))], 72))

@@ -358,3 +358,67 @@ func _press(app: App, what: String) -> bool:
 			b.pressed.emit()
 			return true
 	return false
+
+
+func _app() -> App:
+	(await _gallery()).queue_free()
+	await tree.process_frame
+	var app: App = load("res://app/app.tscn").instantiate()
+	add_child(app)
+	return app
+
+
+## A guest's swing can be made just as the connection to the host breaks.
+func test_swing_while_reconnecting_is_not_lost_silently() -> void:
+	var app := await _app()
+	await app._prepare_course(DemoCourse.build())
+	app.ui.my_id = "me"
+	var t := TurnInfo.new()
+	t.player_id = "me"
+	var guest := PlayerInfo.new()
+	guest.id = "me"
+	app._show(&"round", { course_name = "", config = {}, weather = {}, players = [guest.to_dict()] })
+	app._show(&"hole", { hole = DemoCourse.build().holes[0].to_dict(), index = 0, count = 3 })
+	app._show(&"turn", t.to_dict())
+	var play: PlayScreen = app.ui.page()
+	var swinging := func() -> void:
+		app.detector.arm()
+		app._show(&"swing_state", { player_id = "me", state = &"arming" })
+	swinging.call()
+	check(play.mode == PlayScreen.Mode.SWING, "swinging")
+	app._show(&"turn", t.to_dict())
+	check(play.mode == PlayScreen.Mode.SWING, "news about the turn doesn't interrupt a swing")
+	app.session._away = 0.0
+	app._on_swung(SwingResult.new())
+	check(play.mode == PlayScreen.Mode.AIM, "back to aiming when it can't be sent")
+	app.session._away = -1.0
+	swinging.call()
+	app.detector.disarm()
+	app._show(&"turn", t.to_dict())
+	check(play.mode == PlayScreen.Mode.AIM, "and when it was sent but never arrived")
+
+
+func test_others_playing_does_not_stop_a_calibration() -> void:
+	var app := await _app()
+	app.ui.command.emit(&"calibrate", {})
+	Platform._moving = true
+	app._disarm()
+	check(Platform._moving, "the sensors stay on for a calibration")
+	app.calibration = null
+	Platform.recording = true
+	app._disarm()
+	check(Platform._moving, "and for a recording")
+	Platform.recording = false
+	Platform._moving = false
+
+
+func test_saved_round_can_be_hosted_again() -> void:
+	var app := await _app()
+	app.ui.can_resume = true
+	app.ui.in_lobby = true
+	app.ui.hosting = true
+	app.ui.show_page(LobbyScreen.new())
+	var sent := []
+	app.ui.command.connect(func(name: StringName, _args: Dictionary) -> void: sent.append(name))
+	check(_press(app, "Resume saved round") and sent.has(&"resume_round"), "offered in the lobby")
+	app.ui.leave_round()

@@ -430,3 +430,10 @@ func test_bad_hole_list() -> void:
 	check(_round(&"stroke", ["a"], [99]).hole_numbers.size() == 4, "all holes when none are known")
 	var r := _round(&"stroke", ["a"])
 	check(r.hole_numbers.size() == 4 and r.config.holes.is_empty(), "\"all holes\" stays that way in the saved settings")
+
+
+func test_front_tee_is_the_front_one() -> void:
+	var h := HoleData.new()
+	for count: Array in [[1, 0, 0], [2, 1, 1], [3, 1, 2], [6, 3, 5]]:
+		h.tees.resize(count[0])
+		check([h.tee_for(0), h.tee_for(1), h.tee_for(2)] == [0, count[1], count[2]], "%d tees" % count[0])

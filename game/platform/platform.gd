@@ -19,11 +19,11 @@ const SHARED_LOG := "user://gyrogolf-log.txt"
 var casting := false
 var has_motion := false
 var haptics_on := true
+var recording := false
 
 var _phone: Object
 var _log := AppLog.new(LOG_FOLDER)
 var _moving := false
-var _recording := false
 var _recorded := PackedFloat64Array()
 var _samples := 0
 var _first_ms := 0.0
@@ -140,14 +140,14 @@ func share_file(path: String) -> void:
 ## Keeps raw samples between start and stop; stop returns the saved file's path, or "" if there were none.
 func start_recording() -> void:
 	_recorded.clear()
-	_recording = true
+	recording = true
 
 
 ## The format of test/fixtures/swings, so a recording can become a test. label: such as "full-3".
 func stop_recording(label: String) -> String:
 	if _moving:
 		_deliver()
-	_recording = false
+	recording = false
 	var rows := PackedStringArray()
 	for i in range(0, _recorded.size(), SwingDetector.STRIDE):
 		var row := PackedStringArray([String.num(_recorded[i] - _recorded[0], 3)])
@@ -175,7 +175,7 @@ func _deliver() -> void:
 			_longest_gap_ms = maxf(_longest_gap_ms, samples[i] - _last_ms)
 		_last_ms = samples[i]
 		_samples += 1
-	if _recording:
+	if recording:
 		_recorded.append_array(samples)
 	motion.emit(samples)
 

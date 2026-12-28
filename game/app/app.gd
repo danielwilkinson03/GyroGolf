@@ -106,6 +106,8 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 		&"leave_round":
 			session.leave()
 			_end_round()
+		&"arm" when session.reconnecting():
+			_tell(&"notice", { text = "Reconnecting to the host. Swing when you're back in the game." })
 		&"arm":
 			_practice = args.get("practice", false)
 			detector.profile = SwingProfile.new().from_dict(settings.profile.to_dict())
@@ -134,7 +136,7 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			Platform.start_recording()
 		&"stop_recording":
 			Platform.share_file(Platform.stop_recording(str(args.get("label", "swing"))))
-			Platform.stop_motion()
+			_rest_sensors()
 		&"search_courses":
 			_tell(&"search_results", await library.search(str(args.get("text", ""))))
 		&"import_course":
@@ -289,6 +291,9 @@ func _show(name: StringName, data: Dictionary) -> void:
 		_save(ROUND_PATH, game.save_state())
 	# The screen first: the stage may answer at once.
 	_tell(name, data)
+	if name == &"turn" and not detector.armed:
+		# A swing sent just as the connection broke never arrived, and the turn is still open.
+		_close_swing()
 	stage.handle_event(name, data)
 
 
@@ -324,12 +329,27 @@ func _on_motion(samples: PackedFloat64Array) -> void:
 func _on_swung(result: SwingResult) -> void:
 	Platform.haptic(&"strike")
 	_disarm()
+	if session.reconnecting():
+		_close_swing()
+		_tell(&"notice", { text = "That swing couldn't reach the host. Play it again when you're back in the game." })
+		return
 	_to_game(&"swing", { swing = result.to_dict(), practice = _practice })
 
 
 func _disarm() -> void:
 	detector.disarm()
-	Platform.stop_motion()
+	_rest_sensors()
+
+
+## Others play on while someone calibrates or records, so their shots must not stop it.
+func _rest_sensors() -> void:
+	if not detector.armed and not calibration and not Platform.recording:
+		Platform.stop_motion()
+
+
+## Back to aiming, on this phone only.
+func _close_swing() -> void:
+	_tell(&"swing_state", { player_id = _turn_player, state = &"idle", text = "" })
 
 
 func _swing_state(state: StringName, text := "") -> void:
@@ -340,7 +360,7 @@ func _cancel_calibration() -> void:
 	if calibration:
 		calibration.cancel()
 		calibration = null
-	Platform.stop_motion()
+	_rest_sensors()
 
 
 func _calibrate() -> void:
@@ -350,7 +370,7 @@ func _calibrate() -> void:
 		settings.profile = profile
 		_save(SETTINGS_PATH, settings.to_dict())
 		calibration = null
-		Platform.stop_motion()
+		_rest_sensors()
 		_tell(&"calibration", { done = Calibration.SWINGS, total = Calibration.SWINGS, message = "Calibrated", finished = true }))
 	Platform.start_motion()
 	calibration.start(settings.profile)
