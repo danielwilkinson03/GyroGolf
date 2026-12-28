@@ -13,6 +13,12 @@ All textures in `game/assets/textures/` are derived from **ambientCG** materials
 | `leaves_broad.png` (leaf clusters composed by a script in the old game) | LeafSet024 |
 | `leaves_conifer.png` | LeafSet019 |
 
+The golfer (`game/assets/golfer/`) starts from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
+trousers), licensed **CC0 1.0 Universal**: http://www.makehumancommunity.org. `art/golfer/sources.py` downloads fixed
+versions of the two packages that carry it, `anny` 0.6.2 on PyPI (only its CC0 `data/mpfb2` folder) and `ara3d-data`
+1.4.0 on npm (only its MakeHuman files, none of its motion capture). The cap, belt, glove and every animation were made
+for this game by the scripts in `art/golfer/`.
+
 The typefaces in `game/ui/fonts/` are **Barlow** and **Barlow Condensed**, © 2017 The Barlow Project
 Authors, SIL Open Font License 1.1 (`game/ui/fonts/OFL.txt`): https://github.com/jpt/barlow
 
@@ -29,6 +35,77 @@ carries its own credit line, which the app must show.
   https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 - **Trees**: Canopy height maps by Meta and World Resources Institute, CC BY 4.0, imagery © 2016
   Vantor (https://registry.opendata.aws/dataforgood-fb-forests/).
+
+## Sounds
+
+Everything in `game/audio/sounds/` is cut from **Freesound** recordings that their authors released under
+**CC0 1.0 Universal** (public domain): https://creativecommons.org/publicdomain/zero/1.0/ . They were fetched from the
+copy at https://huggingface.co/datasets/benjamin-paine/freesound-laion-640k, which records each clip's licence.
+No credit is required; the authors are listed with thanks. A clip's page is `https://freesound.org/s/<id>/`.
+
+| Used for | Clip | Author | Id |
+|---|---|---|---|
+| `bird` | 210429 White-throated Sparrow, song close, roof, urban residential, TORONTO 5am | TRP | 616963 |
+| `bird` | Song Sparrow song Stratford A 190403 | TRP | 574404 |
+| `clap_big` | applause cheer medium crowd ext close outdoor festival performance | kyles | 629852 |
+| `clap_big` | R02-06-Medium Crowd Applause | craigsmith | 480682 |
+| `clap_small` | R19-34-Golf Crowd Applauds | craigsmith | 479967 |
+| `cup` | Golf ball in hole | Scottrex05 | 593482 |
+| `flag` | metal pole | denalwa | 57918 |
+| `land_sand` | ShovelingSand2 | mitchanary | 505168 |
+| `land_sand` | OsVaDuThDustThrowThud | The_Sean_ | 340307 |
+| `land_tree` | Wooden Branch Hit 1 1 | Joao_Janz | 504459 |
+| `land_tree` | grass rustling uncut | Clusman | 543508 |
+| `land_tree` | hit - wooden - tree 02 | Anthousai | 406281 |
+| `land_turf` | Stone Drop on Grass 3 | dichardson | 570976 |
+| `land_turf` | Paver Drop on Grass 1 | dichardson | 570972 |
+| `land_turf` | Brick Drop on Grass 1 | dichardson | 570966 |
+| `land_water` | Water splash 5 | (deleted account) | 164596 |
+| `land_water` | Water splash 6 | (deleted account) | 164595 |
+| `land_water` | Water splash 2 | (deleted account) | 164593 |
+| `land_water` | Big rock into water at  Spfd Lake | williew705 | 98451 |
+| `lie_path` | Concrete Hit  | dslrguide | 321477 |
+| `lie_path` | golf ball | Firecat_the_potato_YT | 544365 |
+| `lie_rough` | Bush Cut | Kreastricon62 | 327894 |
+| `lie_rough`, `land_tree` | old leave whip | bloodymilk | 330646 |
+| `lie_rough` | Walking in medium length cut dry grass Ver01 | thewebbster | 422590 |
+| `lie_sand`, `land_sand` | 2021-09-01-digging-004 | ilmarikoria | 586185 |
+| `lie_turf`, `lie_rough` | Single Rock hit Dirt | worthahep88 | 319222 |
+| `lie_turf`, `lie_rough` | Single Rock hit dirt 2 | worthahep88 | 319229 |
+| `lie_turf`, `lie_rough` | HEAVY BATTERY THUD IN GRASS | djouppi10 | 150490 |
+| `loop_birds` | Morning song birds | HighPeakEmma | 562249 |
+| `loop_breeze` | Wind bright trees med white noise slow variability Saint John 190928 | TRP | 574550 |
+| `loop_crickets` | Crickets At Night - Clean sound | Defelozedd94 | 522298 |
+| `loop_downpour` | Heavy Rain from Front Porch | timothyd4y | 527500 |
+| `loop_gale` | Silencyo CC Wind Mistral Rustling Gusts High Grass | silencyo | 81793 |
+| `loop_rain` | Rain on grass pt | Mjeno | 399275 |
+| `strike_driver` | Golf 12 | zolopher | 75206 |
+| `strike_driver` | Golf 15 | zolopher | 75209 |
+| `strike_driver` | Golf 3 | zolopher | 75212 |
+| `strike_iron` | Golf 1 | zolopher | 75203 |
+| `strike_iron` | Golf 10 | zolopher | 75204 |
+| `strike_iron` | Golf 11 | zolopher | 75205 |
+| `strike_mishit` | Driver 1 | cheesechrisp | 620196 |
+| `strike_putter` | putt | 170129 | 408260 |
+| `strike_putter` | Golf Ball Putt | lmbubec | 119451 |
+| `strike_wedge` | golf ball hits stereo | fluctuating_frequency | 622415 |
+| `strike_wedge`, `strike_mishit` | golf ball hits | fluctuating_frequency | 622414 |
+| `strike_wedge` | golf hitting ball | inbeeld | 21877 |
+| `strike_wood` | Golf 13 | zolopher | 75207 |
+| `strike_wood` | Golf 16 | zolopher | 75210 |
+| `strike_wood` | Golf 9 | zolopher | 75218 |
+| `thunder` | Thunder | gpag1 | 392485 |
+| `thunder` | 180727 Thunder, big claps, weird rolling STRATFORD | TRP | 572428 |
+| `ui_* notes` | Marimba - B3 (Marimba hit Outrigger B2 loud 01 | Samulis | 373577 |
+| `ui_* notes` | Marimba - F#5 (Marimba hit Outrigger G4 loud 01 | Samulis | 373586 |
+| `ui_* notes` | Marimba - B5 (Marimba hit Outrigger B4 loud 01 | Samulis | 373578 |
+| `ui_club` | removing golf club from bag | 170129 | 408261 |
+| `ui_tap` | Menu Button (Wood) | Bratish | 503273 |
+| `ui_tick` | menu click 2 | Tissman | 531851 |
+| `whoosh` | R15-01-Golf Swings | craigsmith | 479962 |
+
+## Data
+
 
 Weather comes from Open-Meteo (https://open-meteo.com), licensed CC BY 4.0: the app must credit it.
 Its free service is for non-commercial use only, so no ads or subscriptions.

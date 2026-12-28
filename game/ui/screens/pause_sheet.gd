@@ -11,7 +11,8 @@ func build() -> void:
 	var play := ui.page() as PlayScreen
 	if play and play.mode == PlayScreen.Mode.AIM:
 		if not play.turn.putting and play.turn.stroke > 1:
-			left.add_child(_item("Unplayable ball, drop for a stroke", _ask.bind("Take a drop?", "One penalty stroke. You play from a fair spot nearby.", "Drop the ball", &"drop")))
+			var cost := "Two penalty strokes to get out of the bunker, or one if you must play again from the same spot." if play.turn.lie == Surface.BUNKER else "One penalty stroke. You play from a fair spot nearby."
+			left.add_child(_item("Unplayable ball, take a drop", _ask.bind("Take a drop?", cost, "Drop the ball", &"drop")))
 		left.add_child(_item("Pick up", _ask.bind("Pick up your ball?", "Your hole ends here and scores as a pick-up.", "Pick up", &"pick_up")))
 	left.add_child(_item("On your TV" if ui.casting else "Cast to TV", func() -> void: send(&"cast")))
 	left.add_child(_item("How to play", func() -> void: ui.open(HelpSheet.new(0))))

@@ -39,7 +39,7 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 | `outcome` | player_id, strokes, penalty, message, lie, pos, done. Shown 1.8 s |
 | `scorecard`, `round_over` | see `RoundRules.scorecard()` |
 
-`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `device` (thermal, battery, charging, power_saver).
+`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `device` (thermal, battery, charging, power_saver).
 
 ### Commands to `Game`
 From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state, text}, `swing` {swing, practice}, `drop` (unplayable), `pick_up`.
@@ -67,6 +67,8 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 `stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).
 - `assets/golfer/golfer.glb` clips: `idle`, `celebrate`, `react_bad`, and `address_` and `swing_` for each of `driver`, `iron`, `chip`, `putt`.
 - Every swing clip: 0.0 s address, 1.0 top, 1.25 impact, 2.2 finish, held to 3.0.
+- `Golfer.wear(look, shirt)` on the model's root picks skin, hair, cap and trousers from 8 looks (any whole number, such as the player's place) and dyes the shirt in the player's colour.
+- Three detail levels swap by distance from the camera (`Golfer.DETAIL_ENDS`). Everything is at most 35,000 triangles up close.
 - Bone `club`: origin at the butt of the grip, +Y down the shaft, face toward -Z at address. Club models in `assets/items/club_*.glb` use the same origin and axes.
 
 ## Several phones in one round

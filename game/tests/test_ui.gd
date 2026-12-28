@@ -339,6 +339,17 @@ func test_real_app() -> void:
 	Engine.time_scale = 1.0
 	check(_press(app, "Pause") and _press(app, "Leave round") and _press(app, "Leave round"), "leave")
 	check(app.ui.page() is HomeScreen and app.ui.can_resume, "home, with the round kept")
+	# Back out while the course is still building, then play after all.
+	app.ui.command.emit(&"resume_round", {})
+	check(app.ui.page() is LoadingScreen and _press(app, "Cancel"), "loading can be cancelled")
+	for i in 30:
+		await tree.process_frame
+	check(app.ui.page() is HomeScreen and app.game == null, "and stays cancelled")
+	app.ui.command.emit(&"resume_round", {})
+	await tree.process_frame
+	_press(app, "Cancel")
+	app.ui.command.emit(&"resume_round", {})
+	check(await wait_until(func() -> bool: return app.ui.page() is PlayScreen, 60.0), "the next try still opens the round")
 
 
 func _press(app: App, what: String) -> bool:
