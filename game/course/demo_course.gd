@@ -10,9 +10,9 @@ static func build() -> CourseData:
 	c.lat = 56.34
 	c.lon = -2.80
 	c.altitude_m = 12.0
-	c.cell = 4.0
-	c.cols = 151
-	c.rows = 151
+	c.cell = 2.0
+	c.cols = 301
+	c.rows = 301
 	c.origin = Vector2(-300, -300)
 	var noise := FastNoiseLite.new()
 	noise.seed = 7
@@ -32,6 +32,7 @@ static func build() -> CourseData:
 	_hole(c, 2, 3, PackedVector2Array([Vector2(-110, -150), Vector2(40, -190)]))
 	_hole(c, 3, 5, PackedVector2Array([Vector2(110, -240), Vector2(150, -20), Vector2(60, 200)]))
 	_area(c, Surface.WATER, _blob(Vector2(-35, -168), 26, 17, 3))
+	_shape_ground(c, noise)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
@@ -42,6 +43,23 @@ static func build() -> CourseData:
 			c.trees.append_array(PackedFloat32Array([p.x, p.y, h, h * 0.24, rng.randi_range(0, 1)]))
 	c.prepare()
 	return c
+
+
+static func _shape_ground(c: CourseData, noise: FastNoiseLite) -> void:
+	var by_surface := func(surface: int) -> Array: return c.areas.filter(func(a: Dictionary) -> bool: return a.surface == surface).map(func(a: Dictionary) -> PackedVector2Array: return a.rings[0])
+	var ponds: Array[Array] = []
+	var levels := PackedFloat32Array()
+	for ring: PackedVector2Array in by_surface.call(Surface.WATER):
+		ponds.append([ring])
+		levels.append(GroundShaper.water_level(c, ring, false, false))
+	noise.frequency = 1.0 / 26.0
+	for ring: PackedVector2Array in by_surface.call(Surface.GREEN):
+		GroundShaper.green(c, [ring], {}, 0, PackedVector2Array([Shapes.bounds(ring).get_center()]), false, noise)
+	for ring: PackedVector2Array in by_surface.call(Surface.TEE):
+		GroundShaper.tee(c, [ring], {}, 0, false)
+	for ring: PackedVector2Array in by_surface.call(Surface.BUNKER):
+		GroundShaper.bunker(c, [ring])
+	GroundShaper.water(c, ponds, levels)
 
 
 static func _hole(c: CourseData, number: int, par: int, line: PackedVector2Array) -> void:
