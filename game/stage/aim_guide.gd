@@ -48,6 +48,7 @@ func show_turn(course: CourseData, turn: TurnInfo, honest: bool) -> void:
 
 func hide_all() -> void:
 	visible = false
+	_grid_for = Vector3.INF
 	_grid.visible = false
 
 

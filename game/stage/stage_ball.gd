@@ -49,7 +49,7 @@ func place(course: CourseData, camera: Camera3D, at: Vector3, sunk := false) -> 
 	var away := (camera.global_position - at).length()
 	var size := maxf(1.0, away * tan(deg_to_rad(camera.fov * 0.5)) * 2.0 * SMALLEST / RADIUS)
 	if not sunk:
-		at.y = maxf(at.y, course.height_at(at.x, at.z) + RADIUS * size * 0.9)
+		at.y = maxf(at.y, course.height_at(at.x, at.z) + RADIUS * size)
 	var moved := at - _at
 	_at = at
 	position = at

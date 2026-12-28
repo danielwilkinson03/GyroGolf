@@ -305,6 +305,7 @@ func _end_practice() -> void:
 	_shot = null
 	_new_ball(_turn.player_id, false)
 	_mode = Mode.ADDRESS
+	_tee_peg.visible = _raised > 0.0
 	_golfer.swing_state(&"idle")
 
 
