@@ -34,9 +34,8 @@ var _longest_gap_ms := 0.0
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	OS.add_logger(_log)
-	log_line("app", _about())
 	if not Engine.has_singleton("GyroGolfPhone"):
-		log_line("phone", "no phone plugin")
+		log_line("app", _about() + ", no phone plugin")
 		return
 	use_phone(Engine.get_singleton("GyroGolfPhone"))
 	# App connects to the signals above during this first frame.
@@ -57,7 +56,7 @@ func _process(_delta: float) -> void:
 func use_phone(phone: Object) -> void:
 	_phone = phone
 	has_motion = phone.hasMotion()
-	log_line("phone", "gyroscope: %s" % has_motion)
+	log_line("app", "%s, gyroscope: %s" % [_about(), has_motion])
 	phone.connect(&"cast_changed", func(on: bool) -> void:
 		casting = on
 		log_line("cast", "on" if on else "off")
@@ -180,7 +179,7 @@ func _deliver() -> void:
 
 
 func _about() -> String:
-	return "GyroGolf %s on %s, Android %s, %s" % [ProjectSettings.get_setting("application/config/version", "dev"), OS.get_model_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
+	return "GyroGolf %s on %s, Android %s, %s" % [_phone.appVersion() if _phone else "dev", OS.get_model_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
 
 
 func _save(path: String, text: String) -> bool:

@@ -70,6 +70,10 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     @UsedByGodot
+    fun appVersion(): String =
+        activity?.let { it.packageManager.getPackageInfo(it.packageName, 0).versionName } ?: "unknown"
+
+    @UsedByGodot
     fun hasMotion(): Boolean = sensors?.available ?: false
 
     @UsedByGodot
