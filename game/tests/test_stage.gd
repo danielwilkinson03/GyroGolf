@@ -206,3 +206,26 @@ func test_golfer_keeps_time_with_the_player() -> void:
 	await tree.create_timer(0.4).timeout
 	check_near(golfer._player.current_animation_position, StageGolfer.READY, 0.08, "waits just before the ball")
 	check(golfer.strike() < 0.2, "then hits at once")
+
+
+func test_every_club_reaches_the_ground() -> void:
+	var golfer := StageGolfer.new()
+	add_child(golfer)
+	for id in Clubs.ORDER:
+		for away: float in [20.0, 150.0]:
+			var turn := TurnInfo.new()
+			turn.ball = course.tee_position(course.holes[0], 0)
+			turn.lie = Surface.FAIRWAY
+			turn.distance_m = away
+			turn.setup.club_id = id
+			turn.putting = Clubs.is_putter(id)
+			golfer.address(course, PlayerInfo.new(), 0, turn, true)
+			for i in 2:
+				await tree.process_frame
+			# In the golfer's own space, where the ground is flat at height 0.
+			var lowest := INF
+			for part: MeshInstance3D in golfer._held.find_children("*", "MeshInstance3D", true, false):
+				var here := golfer.global_transform.affine_inverse() * part.global_transform
+				for corner in part.mesh.get_faces():
+					lowest = minf(lowest, (here * corner).y)
+			check(absf(lowest) < 0.02, "%s from %d m (%s): sole at %.3f m" % [id, away, golfer._kind, lowest])

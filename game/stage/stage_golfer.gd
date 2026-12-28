@@ -8,14 +8,16 @@ const CLUBS := "res://assets/items/club_%s.glb"
 const TOP := 1.0              ## seconds into every swing clip
 const IMPACT := 1.25
 const FINISH := 3.0
-## Butt to sole, as the clips assume.
-const LENGTHS := { driver = 1.14, iron = 0.94, chip = 0.9, putt = 0.86 }
+## Butt to sole in metres: what each swing clip assumes, and what each club model measures.
+const CLIP_LENGTHS := { driver = 1.14, iron = 0.94, chip = 0.9, putt = 0.86 }
+const LENGTHS := { driver = 1.14, wood = 1.14, hybrid = 0.94, iron = 0.94, wedge = 0.9, putter = 0.86 }
 ## Waits here, just before the ball, until the measured shot arrives.
 const READY := 1.12
 
 var _model: Golfer
 var _player: AnimationPlayer
 var _hand := BoneAttachment3D.new()
+var _held: Node3D
 var _club := ""
 var _kind := "driver"
 var _swinging := false
@@ -127,35 +129,11 @@ func _hold_club(id: StringName) -> void:
 		&"4H": file = "hybrid"
 		&"PW", &"GW", &"SW", &"LW": file = "wedge"
 		&"PT": file = "putter"
-	if _club == file:
-		return
-	_club = file
-	for old in _hand.get_children():
-		old.queue_free()
-	if ResourceLoader.exists(CLUBS % file):
-		_hand.add_child((load(CLUBS % file) as PackedScene).instantiate())
-	else:
-		_hand.add_child(_plain_club(LENGTHS[_kind]))
-
-
-## Shaft and head only, until the modelled clubs are in assets/items/.
-static func _plain_club(length: float) -> Node3D:
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.62, 0.64, 0.67)
-	steel.metallic = 0.8
-	steel.roughness = 0.35
-	var shaft := CylinderMesh.new()
-	shaft.top_radius = 0.0045
-	shaft.bottom_radius = 0.009
-	shaft.height = length
-	shaft.material = steel
-	var head := BoxMesh.new()
-	head.size = Vector3(0.08, 0.045, 0.03)
-	head.material = steel
-	var club := Node3D.new()
-	for part: Array in [[shaft, Vector3(0, length * 0.5, 0)], [head, Vector3(0.03, length - 0.02, 0)]]:
-		var node := MeshInstance3D.new()
-		node.mesh = part[0]
-		node.position = part[1]
-		club.add_child(node)
-	return club
+	if _club != file:
+		_club = file
+		if _held:
+			_held.queue_free()
+		_held = (load(CLUBS % file) as PackedScene).instantiate()
+		_hand.add_child(_held)
+	# The clip decides where the ground is, so a shorter club is gripped a little lower.
+	_held.position.y = CLIP_LENGTHS[_kind] - LENGTHS[file]
