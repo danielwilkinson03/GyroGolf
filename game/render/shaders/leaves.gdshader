@@ -30,7 +30,11 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(albedo, UV, -0.6);
 	// Coverage shrinks in the smaller copies of the picture, so sharpen and lift it with distance.
-	float lod = textureQueryLod(albedo, UV).x;
+	// Worked out by hand: the OpenGL renderer that the emulator uses has no textureQueryLod.
+	vec2 texels = vec2(textureSize(albedo, 0));
+	vec2 dx = dFdx(UV) * texels;
+	vec2 dy = dFdy(UV) * texels;
+	float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6));
 	float a = t.a * (1.0 + max(0.0, lod) * fill);
 	if (a < 0.42) {
 		discard;
