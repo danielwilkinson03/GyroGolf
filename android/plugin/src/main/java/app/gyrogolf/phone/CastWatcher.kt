@@ -1,0 +1,73 @@
+package app.gyrogolf.phone
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.media.MediaRouter
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.WindowManager
+import java.util.function.Consumer
+
+/**
+ * Notices when the game is on another screen. Android has no single answer, so this combines three:
+ * the app's window is being captured (Android 15+, how Google Cast sends the screen; a screen
+ * recording looks the same), a remote video route is selected, or a second display is plugged in.
+ */
+class CastWatcher(private val activity: Activity, private val onChange: (Boolean) -> Unit) {
+    var casting = false
+        private set
+
+    private val displays = activity.getSystemService(DisplayManager::class.java)
+    private val router = activity.getSystemService(MediaRouter::class.java)
+    private val windows = activity.getSystemService(WindowManager::class.java)
+    private var captured = false
+    private val captureCallback = Consumer<Int> { state -> setCaptured(state) }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = check()
+        override fun onDisplayRemoved(id: Int) = check()
+        override fun onDisplayChanged(id: Int) = Unit
+    }
+
+    fun start() {
+        displays.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
+        if (Build.VERSION.SDK_INT >= 35) {
+            setCaptured(windows.addScreenRecordingCallback(activity.mainExecutor, captureCallback))
+        }
+        check()
+    }
+
+    fun stop() {
+        displays.unregisterDisplayListener(displayListener)
+        if (Build.VERSION.SDK_INT >= 35) windows.removeScreenRecordingCallback(captureCallback)
+    }
+
+    fun check() {
+        val route = router.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_VIDEO)
+        val remote = route?.playbackType == MediaRouter.RouteInfo.PLAYBACK_TYPE_REMOTE
+        val secondDisplay = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).isNotEmpty()
+        val now = captured || remote || secondDisplay
+        if (now != casting) {
+            casting = now
+            onChange(now)
+        }
+    }
+
+    private fun setCaptured(state: Int) {
+        captured = Build.VERSION.SDK_INT >= 35 && state == WindowManager.SCREEN_RECORDING_STATE_VISIBLE
+        check()
+    }
+
+    companion object {
+        fun openPicker(activity: Activity): Boolean = try {
+            activity.startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
+}

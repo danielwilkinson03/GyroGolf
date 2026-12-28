@@ -58,7 +58,7 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 				_change_setup(name, args)
 		&"swing_state":
 			if phase == Phase.AIMING and _may_play(player_id):
-				event.emit(&"swing_state", { player_id = turn.player_id, state = StringName(str(args.get("state", ""))) })
+				event.emit(&"swing_state", { player_id = turn.player_id, state = StringName(str(args.get("state", ""))), text = str(args.get("text", "")).left(120) })
 		&"swing":
 			if phase == Phase.AIMING and _may_play(player_id) and args.get("swing") is Dictionary:
 				var swing: SwingResult = SwingResult.new().from_dict(args.swing)

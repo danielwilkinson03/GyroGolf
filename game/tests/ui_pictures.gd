@@ -1,0 +1,34 @@
+extends Node
+## Saves a picture of every screen: tools/ui_pictures.sh. With `tv` it uses the bigger TV text.
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var gallery := UiGallery.new()
+	gallery.tv = "tv" in args
+	var view := CourseView.new()
+	var stage := ShotStage.new()
+	add_child(view)
+	add_child(stage)
+	add_child(gallery)
+	stage.set_course(gallery.course)
+	await view.load_course(gallery.course)
+	var bad := 0
+	for name: String in gallery.scenes():
+		if args.size() > 2 and not name.contains(args[2]):
+			continue
+		gallery.show_scene(name)
+		if gallery.ui.page() is PlayScreen and gallery.ui.page().turn:
+			stage.handle_event(&"turn", gallery.ui.page().turn.to_dict())
+		await get_tree().create_timer(0.2).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [args[0], name], 0.9)
+		for p in gallery.problems():
+			bad += 1
+			print("PROBLEM %s: %s" % [name, p])
+	print("UI PICTURES DONE, %d problems" % bad)
+	get_tree().quit(1 if bad else 0)
