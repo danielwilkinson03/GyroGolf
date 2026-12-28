@@ -18,7 +18,7 @@ const CELL := 32.0
 const LOD_ENDS: Array[float] = [32.0, 95.0, 200.0]
 const SHADOW_END := 90.0     ## farther trees use the shade picture from GroundData
 const NEAREST := 16           ## at most this many trees at full detail
-const FLOATS := 16            ## transform + custom data
+const FLOATS := 20            ## transform + colour + custom data
 
 var course: CourseData
 var _pos := PackedVector3Array()
@@ -124,10 +124,10 @@ func plan(p_course: CourseData) -> PackedFloat32Array:
 		_pos.append(Vector3(x, y, z))
 		_species.append(best)
 		_tall.append(h)
-		_data.append_array([c * wide, 0, s1 * wide, x, 0, tall, 0, y, -s1 * wide, 0, c * wide, z, tint.x, tint.y, tint.z, 0])
+		_data.append_array([c * wide, 0, s1 * wide, x, 0, tall, 0, y, -s1 * wide, 0, c * wide, z, 1, 1, 1, 1, tint.x, tint.y, tint.z, 0])
 		var w: float = sizes[id].width * wide
 		var hh: float = sizes[id].height * tall
-		far.append_array([c * w, 0, s1, x, 0, hh, 0, y, -s1 * w, 0, c, z, tint.x, tint.y, tint.z, best])
+		far.append_array([c * w, 0, s1, x, 0, hh, 0, y, -s1 * w, 0, c, z, 1, 1, 1, 1, tint.x, tint.y, tint.z, best])
 		var key := Vector2i(floori(x / CELL), floori(z / CELL))
 		if not _cells.has(key):
 			_cells[key] = PackedInt32Array()
@@ -274,6 +274,8 @@ func _regroup(pos: Vector3, dir: Vector3, fov: float, sun: Vector3) -> void:
 static func _multimesh(mesh: Mesh) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	# Always white, but without it OpenGL multiplies the models' colours by whatever is in memory.
+	mm.use_colors = true
 	mm.use_custom_data = true
 	mm.mesh = mesh
 	return mm
