@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: app-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -60,6 +60,7 @@ jobs:
           KEYSTORE_BASE64: ${{ matrix.arch == 'arm64' && secrets.GYROGOLF_KEYSTORE_BASE64 || '' }}
           KEYSTORE_PASSWORD: ${{ matrix.arch == 'arm64' && secrets.GYROGOLF_KEYSTORE_PASSWORD || '' }}
           VERSION_CODE: ${{ github.run_number }}
+        shell: bash # stops on a failure before a pipe
         run: |
           signing="throwaway key"
           if [ -n "$KEYSTORE_BASE64" ]; then
@@ -113,7 +114,7 @@ jobs:
   publish:
     needs: [test, build, emulator]
     # Pull requests from other people's copies of the repo are tested but never published.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -134,11 +135,22 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           TAG=${PR:+pr-$PR}; TAG=${TAG:-latest}
+          # An app signed with a throwaway key can never be updated, so it must not become the real one.
+          if [ "$TAG" = latest ] && [ "$(cat app/signing.txt)" = "throwaway key" ]; then
+            echo "::error::Not published: the signing secrets are missing."; exit 1
+          fi
           mv app/gyrogolf-arm64.apk "gyrogolf-$TAG.apk"
-          NOTES="Build ${{ github.run_number }}, signed with the $(cat app/signing.txt). Opened and played a hole on an emulator first."
+          NOTES="Build ${{ github.run_number }} of ${SHA::7}, signed with the $(cat app/signing.txt). Opened and played a hole on an emulator first."
           if [ "$(cat app/signing.txt)" = "throwaway key" ]; then
             NOTES="$NOTES Uninstall the previous test build before installing this one."
           fi
           FLAGS=(--prerelease); [ "$TAG" = latest ] && FLAGS=(--latest)
-          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$TAG" "gyrogolf-$TAG.apk" emulator/*.png --target "$SHA" --title "GyroGolf $TAG (build ${{ github.run_number }})" --notes "$NOTES" "${FLAGS[@]}"
+          TITLE="GyroGolf $TAG (build ${{ github.run_number }})"
+          # The release keeps its address, and the old app stays up until the new one replaces it.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TITLE" --notes "" "${FLAGS[@]}"
+          gh release upload "$TAG" "gyrogolf-$TAG.apk" emulator/*.png --clobber
+          gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" "${FLAGS[@]}"
+          # Remove files from the old game.
+          for old in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+            [ "$old" = "gyrogolf-$TAG.apk" ] || [ -f "emulator/$old" ] || gh release delete-asset "$TAG" "$old" --yes
+          done

@@ -6,7 +6,9 @@ extends Node
 
 signal event(name: StringName, data: Dictionary)
 
-enum Phase { IDLE, INTRO, AIMING, FLYING, OUTCOME, SCORECARD, OVER }
+const OUTCOME_SECONDS := 1.8
+
+enum Phase { IDLE, INTRO, PREPARING, AIMING, FLYING, OUTCOME, SCORECARD, OVER }
 
 var phase := Phase.IDLE
 var course: CourseData
@@ -16,6 +18,8 @@ var turn: TurnInfo
 
 var _turn_serial := 0
 var _shots := 0
+var _last_shot: ShotResult
+var _tasks: Array[int] = []
 
 
 func start(p_course: CourseData, players: Array[PlayerInfo], config: RoundConfig, p_weather: WeatherState) -> void:
@@ -27,13 +31,16 @@ func start(p_course: CourseData, players: Array[PlayerInfo], config: RoundConfig
 	_begin_hole()
 
 
-## Continues a round saved with save_state().
-func resume(p_course: CourseData, state: Dictionary, p_weather: WeatherState) -> void:
+## Continues a round saved with save_state(). False if the save can't be used.
+func resume(p_course: CourseData, state: Dictionary, p_weather: WeatherState) -> bool:
 	course = p_course
 	weather = p_weather
 	rules = RoundRules.from_dict(course, state)
+	if not rules:
+		return false
 	_announce_round()
 	_begin_hole()
+	return true
 
 
 func save_state() -> Dictionary:
@@ -51,10 +58,18 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 				_change_setup(name, args)
 		&"swing_state":
 			if phase == Phase.AIMING and _may_play(player_id):
-				event.emit(&"swing_state", { player_id = turn.player_id, state = StringName(str(args.get("state", ""))) })
+				event.emit(&"swing_state", { player_id = turn.player_id, state = StringName(str(args.get("state", ""))), text = str(args.get("text", "")).left(120) })
 		&"swing":
 			if phase == Phase.AIMING and _may_play(player_id) and args.get("swing") is Dictionary:
-				_swing(SwingResult.new().from_dict(args.swing), args.get("practice") == true)
+				var swing: SwingResult = SwingResult.new().from_dict(args.swing)
+				if _is_sane(swing):
+					_swing(swing, args.get("practice") == true)
+		&"drop", &"pick_up":
+			if phase == Phase.AIMING and _may_play(player_id):
+				var result := rules.take_drop(turn.player_id) if name == &"drop" else rules.pick_up(turn.player_id)
+				if not result.is_empty():
+					_turn_serial += 1
+					_finish_stroke(turn.player_id, result)
 		&"shot_shown":
 			if phase == Phase.FLYING and player_id == "":
 				_after_shot()
@@ -67,9 +82,27 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 					event.emit(&"round_over", rules.scorecard())
 		&"remove_player":
 			if player_id == "" and rules and rules.players.size() > 1:
-				rules.remove_player(str(args.get("id", "")))
-				if phase == Phase.AIMING:
-					_next_turn()
+				_remove_player(str(args.get("id", "")))
+
+
+func _remove_player(id: String) -> void:
+	rules.remove_player(id)
+	if not turn:
+		return
+	turn.balls.erase(id)
+	if id != turn.player_id:
+		if phase == Phase.AIMING:
+			_send_turn()
+	elif phase == Phase.AIMING or phase == Phase.PREPARING:
+		_next_turn()
+
+
+## The swing may come from another phone, so its numbers can't be trusted.
+static func _is_sane(s: SwingResult) -> bool:
+	for v: float in [s.power, s.omega, s.face_deg, s.path_deg, s.tempo, s.strike]:
+		if not is_finite(v) or absf(v) > 100.0:
+			return false
+	return s.power >= 0.0 and s.omega >= 0.0
 
 
 func _may_play(player_id: String) -> bool:
@@ -94,7 +127,7 @@ func _next_turn() -> void:
 		phase = Phase.SCORECARD
 		event.emit(&"scorecard", rules.scorecard())
 		return
-	phase = Phase.OUTCOME
+	phase = Phase.PREPARING
 	var hole := rules.hole()
 	var ball: Dictionary = rules.balls[id]
 	var player := rules.player(id)
@@ -154,6 +187,7 @@ func _send_turn() -> void:
 	var t := turn
 	t.putting = Clubs.is_putter(t.setup.club_id)
 	t.club_name = Clubs.display_name(t.setup.club_id)
+	t.preview = PackedVector3Array()
 	event.emit(&"turn", t.to_dict())
 	var setup: ShotSetup = ShotSetup.new().from_dict(t.setup.to_dict())
 	var hole := rules.hole()
@@ -169,7 +203,6 @@ func _send_turn() -> void:
 
 
 func _swing(swing: SwingResult, practice: bool) -> void:
-	_turn_serial += 1
 	var player := rules.player(turn.player_id)
 	var l := BallPhysics.launch(swing, turn.setup, turn.lie, player)
 	_shots += 1
@@ -178,31 +211,42 @@ func _swing(swing: SwingResult, practice: bool) -> void:
 	if practice:
 		event.emit(&"practice", data)
 		return
+	_turn_serial += 1
 	phase = Phase.FLYING
 	_last_shot = shot
 	event.emit(&"shot", data)
 
 
-var _last_shot: ShotResult
-
-
 func _after_shot() -> void:
 	phase = Phase.OUTCOME
 	var id := turn.player_id
-	var result := { strokes = 0, penalty = 0, message = "", done = false }
 	if rules.player(id):
-		result = rules.apply_shot(id, _last_shot)
+		_finish_stroke(id, rules.apply_shot(id, _last_shot))
+	else:
+		_next_turn()
+
+
+func _finish_stroke(id: String, result: Dictionary) -> void:
+	phase = Phase.OUTCOME
 	result.player_id = id
 	event.emit(&"outcome", result)
 	await get_tree().create_timer(OUTCOME_SECONDS).timeout
 	_next_turn()
 
 
-const OUTCOME_SECONDS := 1.8
-
-
 func _in_background(work: Callable) -> void:
 	var id := WorkerThreadPool.add_task(work)
+	_tasks.append(id)
+	# Always at least one frame, so callers see the same order whether the work is quick or slow.
+	await get_tree().process_frame
 	while not WorkerThreadPool.is_task_completed(id):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(id)
+	_tasks.erase(id)
+
+
+## Leaving a round must not free what a worker thread is still using.
+func _exit_tree() -> void:
+	for id in _tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_tasks.clear()
