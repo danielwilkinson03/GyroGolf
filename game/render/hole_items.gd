@@ -15,6 +15,10 @@ var _flag: Node3D
 var _poles: Array[Node] = []
 
 
+func _init() -> void:
+	process_priority = CourseView.AFTER_CAMERA
+
+
 func show_hole(hole: HoleData, weather: WeatherState) -> void:
 	for child in get_children():
 		child.queue_free()

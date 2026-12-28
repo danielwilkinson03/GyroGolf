@@ -24,6 +24,8 @@ var course: CourseData
 var _pos := PackedVector3Array()
 var _species := PackedInt32Array()
 var _data := PackedFloat32Array()
+var _tall := PackedFloat32Array()
+var to_sun := Vector3.UP: set = _set_to_sun
 var _cells := {}
 var _groups: Array[MultiMeshInstance3D] = []      ## three per species, then one shadow caster per species
 var _shadows: Array[MultiMeshInstance3D] = []
@@ -36,6 +38,7 @@ var _ready_buffers: Array[PackedFloat32Array] = []
 
 
 func _init() -> void:
+	process_priority = CourseView.AFTER_CAMERA
 	for id: String in SPECIES:
 		var scene: Node = load("res://assets/nature/%s.glb" % id).instantiate()
 		var leaves := _leaves(SPECIES[id][2])
@@ -103,7 +106,7 @@ func plan(p_course: CourseData) -> PackedFloat32Array:
 		var off := INF
 		for s: int in options:
 			var model: Array = SPECIES[ids[s]]
-			var miss := absf(log((r / h) / (model[1] / model[0]))) + rng.randf() * 0.35
+			var miss := absf(log((r / h) / (model[1] / model[0]))) + rng.randf() * 0.5
 			if miss < off:
 				off = miss
 				best = s
@@ -120,6 +123,7 @@ func plan(p_course: CourseData) -> PackedFloat32Array:
 		var i := _pos.size()
 		_pos.append(Vector3(x, y, z))
 		_species.append(best)
+		_tall.append(h)
 		_data.append_array([c * wide, 0, s1 * wide, x, 0, tall, 0, y, -s1 * wide, 0, c * wide, z, tint.x, tint.y, tint.z, 0])
 		var w: float = sizes[id].width * wide
 		var hh: float = sizes[id].height * tall
@@ -176,42 +180,57 @@ static func _scenery(c: CourseData, rng: RandomNumberGenerator) -> PackedFloat32
 		var kind := int(c.trees[pick * CourseData.TREE_STRIDE + 4])
 		if kind == 3:
 			kind = 0
-		var h := rng.randf_range(10.0, 19.0)
-		out.append_array([p.x, p.y, h, h * [0.3, 0.19, 0.25, 0.5, 0.2][kind], kind])
+		var h := rng.randf_range(7.0, 22.0)
+		out.append_array([p.x, p.y, h, h * [0.3, 0.19, 0.25, 0.5, 0.2][kind] * rng.randf_range(0.75, 1.4), kind])
 	return out
 
 
 func _process(_delta: float) -> void:
-	if _task >= 0:
-		if not WorkerThreadPool.is_task_completed(_task):
-			return
-		WorkerThreadPool.wait_for_task_completion(_task)
-		_task = -1
-		for i in _groups.size():
-			var mm := _groups[i].multimesh
-			@warning_ignore("integer_division")
-			var count := _ready_buffers[i].size() / FLOATS
-			mm.visible_instance_count = 0
-			if mm.instance_count < count:
-				mm.instance_count = count + 24
-			if count > 0:
-				var buffer := _ready_buffers[i]
-				buffer.resize(mm.instance_count * FLOATS)
-				mm.buffer = buffer
-			mm.visible_instance_count = count
 	var camera := get_viewport().get_camera_3d()
 	if not camera or not course:
 		return
 	var pos := camera.global_position
 	var dir := -camera.global_basis.z
+	var cut := not pos.distance_squared_to(_last) < 400.0 or dir.dot(_last_dir) < 0.9
+	if _task >= 0:
+		if not cut and not WorkerThreadPool.is_task_completed(_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		_upload()
 	if pos.distance_squared_to(_last) < 9.0 and dir.dot(_last_dir) > 0.985:
 		return
 	_last = pos
 	_last_dir = dir
-	_task = WorkerThreadPool.add_task(_regroup.bind(pos, dir, deg_to_rad(camera.fov)))
+	var work := _regroup.bind(pos, dir, deg_to_rad(camera.fov), to_sun)
+	if cut:                                        # a new camera cannot wait a frame for its trees
+		work.call()
+		_upload()
+	else:
+		_task = WorkerThreadPool.add_task(work)
 
 
-func _regroup(pos: Vector3, dir: Vector3, fov: float) -> void:
+func _set_to_sun(value: Vector3) -> void:
+	to_sun = value
+	_last = Vector3(INF, 0, 0)
+
+
+func _upload() -> void:
+	for i in _groups.size():
+		var mm := _groups[i].multimesh
+		@warning_ignore("integer_division")
+		var count := _ready_buffers[i].size() / FLOATS
+		mm.visible_instance_count = 0
+		if mm.instance_count < count:
+			mm.instance_count = count + 24
+		if count > 0:
+			var buffer := _ready_buffers[i]
+			buffer.resize(mm.instance_count * FLOATS)
+			mm.buffer = buffer
+		mm.visible_instance_count = count
+
+
+func _regroup(pos: Vector3, dir: Vector3, fov: float, sun: Vector3) -> void:
 	var buffers: Array[PackedFloat32Array] = []
 	buffers.resize(_groups.size())
 	var end := LOD_ENDS[2] * _reach
@@ -219,6 +238,8 @@ func _regroup(pos: Vector3, dir: Vector3, fov: float) -> void:
 	var narrow := flat.length() > 0.6
 	flat = flat.normalized()
 	var limit := cos(minf(fov * 0.5 * 1.9 + 0.35, 2.6))        # half the width of a wide screen, and some to spare
+	var shade_end := SHADOW_END * _reach
+	var shade := -Vector2(sun.x, sun.z) / maxf(sun.y, 0.1)        # where the shadow of a one metre tree ends
 	var near := []
 	var reach := ceili(end / CELL)
 	var home := Vector2i(floori(pos.x / CELL), floori(pos.z / CELL))
@@ -230,10 +251,14 @@ func _regroup(pos: Vector3, dir: Vector3, fov: float) -> void:
 			for i: int in _cells[key]:
 				var d := Vector2(_pos[i].x - pos.x, _pos[i].z - pos.z)
 				var dist := d.length()
-				if dist > end + 3.0 or (narrow and dist > 45.0 and d.dot(flat) < dist * limit):
-					continue
-				if dist < SHADOW_END * _reach:
+				var seen := not narrow or dist < 45.0 or d.dot(flat) >= dist * limit
+				# A tree behind you still casts its evening shadow into the picture.
+				var tip := d + shade * _tall[i]
+				var tip_seen := not narrow or tip.dot(flat) >= tip.length() * limit
+				if (seen and dist < shade_end) or (tip_seen and dist < shade_end + 60.0 and tip.length() < shade_end):
 					buffers[SPECIES.size() * 3 + _species[i]].append_array(_data.slice(i * FLOATS, (i + 1) * FLOATS))
+				if not seen or dist > end + 3.0:
+					continue
 				if dist < LOD_ENDS[0] * _reach:
 					near.append(Vector2(dist, i))
 				else:

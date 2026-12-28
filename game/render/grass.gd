@@ -16,11 +16,12 @@ var course: CourseData
 ## Below 0.3 only the middle ring is drawn, below 0.6 not the outer one.
 var density := 1.0: set = _set_density
 var _rings: Array[MultiMeshInstance3D] = []
-var _lists: Array[Array] = []
-var _sector := -1
+var _lists := {}
+var _shown := Vector2i(-1, 0)              ## sector and half the width of the view in degrees
 
 
 func _init() -> void:
+	process_priority = CourseView.AFTER_CAMERA
 	for ring in RINGS:
 		var node := MultiMeshInstance3D.new()
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -39,33 +40,37 @@ func _init() -> void:
 		scene.free()
 		add_child(node)
 		_rings.append(node)
-		_lists.append(_ring_lists(ring.inner, ring.reach))
 
 
-## For every viewing direction, the squares of a ring that can be on screen.
-static func _ring_lists(inner: float, reach: float) -> Array:
-	var out := []
-	for s in SECTORS:
-		var a := TAU * s / SECTORS
-		var dir := Vector2(sin(a), -cos(a))
-		var list := PackedFloat32Array()
-		for z in range(-ceili(reach) - 1, ceili(reach) + 2):
-			for x in range(-ceili(reach) - 1, ceili(reach) + 2):
-				var p := Vector2(x, z)
-				var d := p.length()
-				if d > reach + 1.0 or d < inner * 0.8 - 1.5:
-					continue
-				if d > 3.0 and p.dot(dir) < d * 0.68 - 1.2:       # 47 degrees to each side
-					continue
-				list.append_array([1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, z])
-		out.append(list)
-	return out
+## The squares of a ring that can be on screen when looking in this direction. Remembered, as the same few come up again.
+func _list(ring: int, sector: int, half_width: int, from_feet: bool) -> PackedFloat32Array:
+	var key := Vector4i(ring, sector, half_width, int(from_feet))
+	if _lists.has(key):
+		return _lists[key]
+	var a := TAU * sector / SECTORS
+	var dir := Vector2(sin(a), -cos(a))
+	var limit := cos(deg_to_rad(half_width + 180.0 / SECTORS))
+	var inner: float = 0.0 if from_feet else RINGS[ring].inner
+	var size := ceili(RINGS[ring].reach) + 1
+	var list := PackedFloat32Array()
+	for z in range(-size, size + 1):
+		for x in range(-size, size + 1):
+			var p := Vector2(x, z)
+			var d := p.length()
+			if d > RINGS[ring].reach + 1.0 or d < inner * 0.8 - 1.5:
+				continue
+			if d > 3.0 and p.dot(dir) < d * limit - 1.2:
+				continue
+			list.append_array([1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, z])
+	_lists[key] = list
+	return list
 
 
 func _set_density(value: float) -> void:
 	density = value
 	_rings[0].visible = density > 0.3
 	_rings[2].visible = density > 0.6
+	_shown.x = -1
 	_rings[1].material_override.set_shader_parameter(&"inner", RINGS[1].inner if _rings[0].visible else 0.0)
 
 
@@ -82,10 +87,18 @@ func _process(_delta: float) -> void:
 	if absf(dir.y) > 0.97:
 		dir = camera.global_basis.y
 	var sector := posmod(roundi(atan2(dir.x, -dir.z) / TAU * SECTORS), SECTORS)
-	if sector != _sector:
-		_sector = sector
+	var screen := get_viewport().get_visible_rect().size
+	var tall := tan(deg_to_rad(camera.fov * 0.5))
+	var down := -camera.global_basis.z.y
+	# How far to the side the lower corners of the picture reach. The more you look down, the farther.
+	var half := rad_to_deg(atan2(tall * screen.x / maxf(screen.y, 1.0), sqrt(maxf(1.0 - down * down, 0.0)) - tall * down))
+	var shown := Vector2i(sector, clampi(ceili(half / 6.0) * 6, 6, 168))
+	if shown != _shown:
+		_shown = shown
 		for i in _rings.size():
-			var list: PackedFloat32Array = _lists[i][sector]
+			if not _rings[i].visible:
+				continue
+			var list := _list(i, sector, shown.y, i == 1 and not _rings[0].visible)
 			var mm := _rings[i].multimesh
 			@warning_ignore("integer_division")
 			var count := list.size() / 12

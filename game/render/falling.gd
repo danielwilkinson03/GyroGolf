@@ -4,6 +4,7 @@ extends GPUParticles3D
 
 
 func _init() -> void:
+	process_priority = CourseView.AFTER_CAMERA
 	emitting = false
 	visible = false
 	lifetime = 1.0
@@ -25,6 +26,10 @@ func apply(w: WeatherState) -> void:
 	motion.gravity = Vector3.ZERO
 	motion.spread = 2.0 if not w.snow else 12.0
 	var fall := Vector3(wind.x, -11.0, wind.z) if not w.snow else Vector3(wind.x * 0.6, -1.6, wind.z * 0.6)
+	# Start upwind, so that the flakes reach the camera instead of blowing past it.
+	var drift := Vector3(fall.x, 0, fall.z) * (9.0 / -fall.y)
+	motion.emission_shape_offset = -drift
+	visibility_aabb = AABB(Vector3(-20, -25, -20), Vector3(40, 50, 40)).expand(-drift * 1.5).expand(drift * 1.5)
 	motion.direction = fall.normalized()
 	motion.initial_velocity_min = fall.length() * 0.9
 	motion.initial_velocity_max = fall.length() * 1.1

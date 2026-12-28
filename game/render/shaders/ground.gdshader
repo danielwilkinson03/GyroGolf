@@ -144,6 +144,14 @@ void fragment() {
 		f.color *= 1.0 - 0.13 * dot(flat_view, mow) * stripe + 0.05 * stripe;
 		lay(g, f, za.r, max(0.05, px), 0.12);
 	}
+	// Painted in the same order as Surface.PAINT_ORDER: a path never crosses a green.
+	if (zb.g > -0.3) {
+		Layer c = untiled(PATH, p, 2.6, pick);
+		c.color *= vec3(0.50, 0.49, 0.47) * (0.8 + 0.4 * texture(course_noise, p * 0.05).g);
+		lay(g, c, zb.g + wobble * 0.12, max(0.04, px), 0.1);
+		rough = mix(rough, 0.85, smoothstep(0.0, 0.1, zb.g));
+		lean *= smoothstep(0.1, -0.1, zb.g);
+	}
 	if (za.b > -0.5) {
 		Layer c = untiled(FAIRWAY, p, 0.9, pick);
 		c.color = turf_drift(p, c.color, 0.5) * vec3(1.02, 1.04, 0.95);
@@ -161,13 +169,6 @@ void fragment() {
 		t.normal *= vec3(0.5, 0.5, 1.0);
 		lay(g, t, za.g, max(0.03, px), 0.06);
 		rough = mix(rough, 0.8, smoothstep(0.0, 0.3, za.g));
-	}
-
-	if (zb.g > -0.3) {
-		Layer c = untiled(PATH, p, 2.6, pick);
-		c.color *= vec3(0.50, 0.49, 0.47) * (0.8 + 0.4 * texture(course_noise, p * 0.05).g);
-		lay(g, c, zb.g + wobble * 0.12, max(0.04, px), 0.1);
-		rough = mix(rough, 0.85, smoothstep(0.0, 0.1, zb.g));
 	}
 
 	if (za.a > -0.6) {
@@ -225,7 +226,7 @@ void fragment() {
 	float inside = step(abs(uv.x - 0.5), 0.5) * step(abs(uv.y - 0.5), 0.5);
 	float open = mix(1.0, shade.r, inside);
 	baked_sun = mix(1.0, shade.g, inside);
-	far_away = smoothstep(62.0, 82.0, dist);
+	far_away = smoothstep(0.73, 0.96, dist / course_look.w);
 	ALBEDO = g.color;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = rough;

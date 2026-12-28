@@ -10,16 +10,17 @@ const LOOKS := {
 	partly = { height = 48.0, sun = Color(1.0, 0.95, 0.87), energy = 3.1, sky = 1.15, fill = 0.0, haze = Color(0.66, 0.75, 0.87) },
 	overcast = { height = 50.0, sun = Color(0.92, 0.95, 1.0), energy = 1.5, sky = 1.3, fill = 0.9, haze = Color(0.68, 0.72, 0.76) },
 	storm = { height = 50.0, sun = Color(0.85, 0.9, 1.0), energy = 1.0, sky = 1.1, fill = 0.8, haze = Color(0.5, 0.54, 0.58) },
-	low_clear = { height = 19.0, sun = Color(1.0, 0.83, 0.62), energy = 3.0, sky = 0.95, fill = 0.15, haze = Color(0.75, 0.76, 0.78) },
-	low_partly = { height = 17.0, sun = Color(1.0, 0.82, 0.62), energy = 2.8, sky = 1.05, fill = 0.15, haze = Color(0.74, 0.74, 0.77) },
-	sunset = { height = 9.0, sun = Color(1.0, 0.62, 0.36), energy = 2.5, sky = 0.95, fill = 0.35, haze = Color(0.85, 0.66, 0.52) },
-	sunset_cloudy = { height = 9.0, sun = Color(1.0, 0.60, 0.36), energy = 2.1, sky = 0.95, fill = 0.4, haze = Color(0.76, 0.63, 0.55) },
+	low_clear = { height = 19.0, sun = Color(1.0, 0.83, 0.62), energy = 3.0, sky = 0.95, fill = 0.25, haze = Color(0.75, 0.76, 0.78) },
+	low_partly = { height = 17.0, sun = Color(1.0, 0.82, 0.62), energy = 2.8, sky = 1.0, fill = 0.25, haze = Color(0.74, 0.74, 0.77) },
+	sunset = { height = 9.0, sun = Color(1.0, 0.62, 0.36), energy = 2.5, sky = 0.7, fill = 1.3, haze = Color(0.85, 0.66, 0.52) },
+	sunset_cloudy = { height = 9.0, sun = Color(1.0, 0.60, 0.36), energy = 2.1, sky = 0.75, fill = 1.3, haze = Color(0.76, 0.63, 0.55) },
 	dusk = { height = 14.0, sun = Color(1.0, 0.72, 0.68), energy = 1.9, sky = 0.6, fill = 0.9, haze = Color(0.60, 0.48, 0.55) },
 	night = { height = 32.0, sun = Color(0.62, 0.76, 1.0), energy = 2.4, sky = 0.35, fill = 0.75, haze = Color(0.10, 0.15, 0.24) },
 }
 
 var sun := DirectionalLight3D.new()
 var to_sun := Vector3.UP
+var _look := Vector4(0.0, 0.0, 0.0, 85.0)
 var _env := Environment.new()
 var _sky := ShaderMaterial.new()
 
@@ -56,6 +57,13 @@ func _init() -> void:
 	sun.shadow_blur = 1.2
 	add_child(sun)
 	RenderingServer.directional_shadow_atlas_set_size(4096, true)
+
+
+## Past this many metres the ground shader uses the precomputed tree shade.
+func set_shadow_reach(metres: float) -> void:
+	sun.directional_shadow_max_distance = metres
+	_look.w = metres
+	RenderingServer.global_shader_parameter_set(&"course_look", _look)
 
 
 static func look_for(w: WeatherState) -> StringName:
@@ -104,4 +112,5 @@ func apply(w: WeatherState) -> void:
 	var dir := w.wind_vector().normalized() if w.wind_ms > 0.05 else Vector3.RIGHT
 	var clouds := 0.5 if id in [&"partly", &"low_partly"] else 0.0
 	RenderingServer.global_shader_parameter_set(&"course_wind", Vector4(dir.x, dir.z, clampf(w.wind_ms / 12.0, 0.05, 1.0), clouds))
-	RenderingServer.global_shader_parameter_set(&"course_look", Vector4(clampf((w.firmness - 0.55) * 1.2, 0.0, 0.5), wet, 1.0 if w.snow else 0.0, 0.0))
+	_look = Vector4(clampf((w.firmness - 0.55) * 1.2, 0.0, 0.5), wet, 1.0 if w.snow else 0.0, _look.w)
+	RenderingServer.global_shader_parameter_set(&"course_look", _look)

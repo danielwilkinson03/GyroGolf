@@ -3,9 +3,9 @@ extends MultiMeshInstance3D
 ## Draws the ground out to the horizon with small patches near the camera and ever larger ones farther
 ## away. The shader lifts them to the ground height, so nothing is rebuilt while playing.
 
-const SMALLEST := 16.0        ## metres across; 32 squares, so half a metre each
-const LEVELS := 9
-const FIRST_RANGE := 40.0
+const SMALLEST := 32.0        ## metres across; 32 squares, so a metre each, finer than any height map
+const LEVELS := 8
+const FIRST_RANGE := 64.0
 const MAX_PATCHES := 700
 
 var course: CourseData
@@ -16,6 +16,7 @@ var _count := 0
 
 
 func _init() -> void:
+	process_priority = CourseView.AFTER_CAMERA
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-5000, -500, -5000), Vector3(10000, 1500, 10000))
 	multimesh = MultiMesh.new()

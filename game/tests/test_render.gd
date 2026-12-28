@@ -96,3 +96,47 @@ func test_hole_items_stand_where_the_ball_is_played() -> void:
 			check_near(p.y, course.height_at(p.x, p.z), 0.01, "%s on the ground" % item.name)
 			check(course.surface_at(p.x, p.z) != Surface.WATER, "%s is not in the water" % item.name)
 	view.queue_free()
+
+
+## A flat square course with nothing on it but these areas.
+func _with(areas: Array[Dictionary]) -> GroundData:
+	var c := CourseData.new()
+	c.cell = 4.0
+	c.cols = 26
+	c.rows = 26
+	c.heights.resize(26 * 26)
+	c.s_cell = 1.0
+	c.s_cols = 100
+	c.s_rows = 100
+	c.surfaces.resize(100 * 100)
+	c.surfaces.fill(Surface.ROUGH)
+	c.areas = areas
+	var ground := GroundData.new(c)
+	ground._build_zones(func(_f: float) -> void: pass)
+	return ground
+
+
+func test_overlapping_ponds_have_no_line_between_them() -> void:
+	var ground := _with([
+		{ surface = Surface.WATER, rings = [PackedVector2Array([Vector2(10, 10), Vector2(60, 10), Vector2(60, 60), Vector2(10, 60)])] },
+		{ surface = Surface.WATER, rings = [PackedVector2Array([Vector2(40, 20), Vector2(90, 20), Vector2(90, 50), Vector2(40, 50)])] },
+	])
+	for x in range(16, 84):
+		check(ground._zones[1].get_pixel(x, 35).r > 0.95, "deep water at %d" % x)
+	check_near(ground._zones[1].get_pixel(10, 35).r, 0.56, 0.03, "the real edge is still there")
+
+
+func test_trees_and_ground_are_there_in_the_first_picture_after_a_cut() -> void:
+	var trees := Trees.new()
+	var camera := Camera3D.new()
+	add_child(camera)
+	add_child(trees)
+	camera.make_current()
+	trees.show_plan(course, trees.plan(course))
+	for spot: Vector2 in [Vector2(0, 0), Vector2(-200, 200), Vector2(200, -200)]:
+		camera.look_at_from_position(course.ground(spot.x, spot.y) + Vector3.UP * 2.0, course.ground(0, 30) + Vector3.UP)
+		trees._process(0.0)
+		check(trees._last == camera.global_position and trees._task < 0, "trees chosen at once at %s" % spot)
+	check(trees.process_priority > 0, "the camera moves first")
+	trees.queue_free()
+	camera.queue_free()

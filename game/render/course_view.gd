@@ -5,6 +5,8 @@ extends Node3D
 
 signal progress(fraction: float)
 
+const AFTER_CAMERA := 100     ## process priority: what follows the camera moves after the stage has placed it
+
 var course: CourseData
 
 var _ground: GroundData
@@ -40,6 +42,7 @@ func load_course(p_course: CourseData) -> void:
 	_trees = Trees.new()
 	_terrain = Terrain.new()
 	_grass = Grass.new()
+	_trees.to_sun = _light.to_sun
 	for node: Node3D in [_terrain, _grass, _trees]:
 		add_child(node)
 	progress.emit(0.15)
@@ -74,6 +77,8 @@ func set_weather(weather: WeatherState) -> void:
 	_light.apply(weather)
 	_falling.apply(weather)
 	_items.turn_flag(weather)
+	if _trees:
+		_trees.to_sun = _light.to_sun
 	if _ground and before.dot(_light.to_sun) < 0.9999:
 		var ground := _ground
 		var made := {}
@@ -98,6 +103,6 @@ func set_quality(level: StringName) -> void:
 		_grass.density = [0.25, 0.5, 1.0][step]
 	if _trees:
 		_trees.set_reach([0.55, 0.75, 1.0][step])
-	_light.sun.directional_shadow_max_distance = [50.0, 70.0, 85.0][step]
+	_light.set_shadow_reach([50.0, 70.0, 85.0][step])
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = [0.7, 0.8, 1.0][step]
