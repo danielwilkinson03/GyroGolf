@@ -33,7 +33,7 @@ func _init() -> void:
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	_env.tonemap_exposure = 1.0
+	_env.tonemap_exposure = 1.18
 	_env.adjustment_enabled = true
 	_env.adjustment_contrast = 1.08
 	_env.adjustment_saturation = 1.12

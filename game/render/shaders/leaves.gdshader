@@ -27,7 +27,7 @@ void fragment() {
 	vec4 t = texture(albedo, UV);
 	// Coverage shrinks in the smaller copies of the picture, so sharpen and lift it with distance.
 	float lod = textureQueryLod(albedo, UV).x;
-	float a = t.a * (1.0 + max(0.0, lod) * 0.28);
+	float a = t.a * (1.0 + max(0.0, lod) * 0.45);
 	if (a < 0.42) {
 		discard;
 	}
@@ -37,7 +37,7 @@ void fragment() {
 	ALBEDO = c;
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	vec3 d = texture(normal, UV).xyz * 2.0 - 1.0;
-	NORMAL = normalize(n + (TANGENT * d.x + BINORMAL * d.y) * 0.55);
+	NORMAL = normalize(n + (TANGENT * d.x + BINORMAL * d.y) * 0.9);
 	AO = COLOR.r;
 	AO_LIGHT_AFFECT = 0.55;
 	ROUGHNESS = 0.9;

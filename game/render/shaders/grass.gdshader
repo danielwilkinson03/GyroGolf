@@ -31,7 +31,7 @@ void vertex() {
 	vec4 zb = zone_b(uv);
 	float clump = textureLod(course_noise, root * 0.11, 0.0).a;
 	float tuft = textureLod(course_noise, root * 0.9, 0.0).a;
-	float height = 0.062 * (0.55 + 0.9 * tuft);                                 // rough
+	float height = 0.088 * (0.55 + 0.9 * tuft);                                 // rough
 	float deep = smoothstep(-1.0, 0.6, zb.b + (clump - 0.5) * 3.0);
 	height = mix(height, 0.16 + 0.34 * clump * clump * 1.6, deep);
 	float woods = smoothstep(-1.5, 1.0, zb.a);
@@ -59,8 +59,8 @@ void vertex() {
 	vec3 base = vec3(0.060, 0.092, 0.021);
 	base = turf_drift(root, base, 1.0);
 	base = mix(base, base * vec3(1.1, 1.1, 1.0), smoothstep(-0.05, 0.05, max(za.r, za.b)));
-	vec3 straw = vec3(0.27, 0.215, 0.10);
-	base = mix(base, straw * (0.6 + 0.6 * rnd), clamp(deep * smoothstep(0.25, 0.8, clump + rnd * 0.4) * 0.8 + step(0.94, rnd) * 0.6, 0.0, 1.0));
+	vec3 straw = vec3(0.21, 0.175, 0.08);
+	base = mix(base, straw * (0.6 + 0.6 * rnd), clamp(deep * smoothstep(0.25, 0.8, clump + rnd * 0.4) * 0.8 + step(0.975, rnd) * 0.6, 0.0, 1.0));
 	tint = base * (0.75 + 0.5 * rnd) * mix(0.55, 1.45, along);
 	tint = mix(tint, vec3(0.8, 0.84, 0.9), course_look.z * 0.7);
 	tint *= 1.0 - 0.2 * course_look.y;

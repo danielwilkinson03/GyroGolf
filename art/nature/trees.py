@@ -62,7 +62,7 @@ class Build:
             uvs.append((uv[i][0] * around, uv[i][1] / 0.9))
         self.add(v, f, uvs, normals, colors, 0)
 
-    def card(self, rng, at, direction, normal, size, center, squash, shade, sway, rows, crop=0.0, bend=0.25, soft=0.75, width=1.0):
+    def card(self, rng, at, direction, normal, size, center, squash, shade, sway, rows, crop=0.0, bend=0.25, soft=0.86, width=1.0):
         """A bent picture of a leafy branch, stem at `at`, growing along `direction`."""
         m = frame(direction, normal)
         cell = rng.randrange(4)
@@ -244,9 +244,9 @@ def leafy_tree(name: str, lod: int) -> Build:
         low = (p.z - (h - 2 * half.z)) / (2 * half.z)
         return max(0.12, min(1.0, 0.18 + 0.82 * depth ** 2.2)) * (0.72 + 0.28 * max(0.0, min(1.0, low * 1.5)))
 
-    total = [count, int(count * 0.62), int(count * 0.2)][lod]
-    size *= [1.0, 1.18, 1.75][lod]
-    rng = random.Random(name + "cards" + str(lod))
+    total = [count, int(count * 0.9), int(count * 0.38)][lod]
+    size *= [1.0, 1.02, 1.4][lod]
+    rng = random.Random(name + "cards")
     rng.shuffle(spots)
     for i in range(total):
         if i < min(len(spots), total * 0.55):
@@ -277,11 +277,11 @@ def cone_tree(name: str, lod: int) -> Build:
     b.bark(wobble, [0.03 * h, 0.0205 * h, 0.017 * h, 0.012 * h, 0.007 * h, 0.003 * h, 0.001 * h], [10, 6, 4][lod], (0, 0.25), (0.8, 0.4))
     center, half = Vector((0, 0, h * 0.4)), Vector((r, r, h * 0.62))
     z, a = 0.1 * h, 0.0
-    gap = [0.34, 0.52, 1.0][lod]
+    gap = [0.30, 0.36, 0.62][lod]
     while z < 0.975 * h:
         t = (z - 0.1 * h) / (0.9 * h)
         reach = r * (1 - t) ** 0.85 * 1.02 + 0.12
-        around = max(3, round([7, 5, 4][lod] * (1 - 0.45 * t)))
+        around = max(3, round([8, 7, 5][lod] * (1 - 0.45 * t)))
         for k in range(around):
             a += 2 * math.pi / around + rng.uniform(-0.25, 0.25)
             length = reach * rng.choice((rng.uniform(0.85, 1.05), rng.uniform(0.62, 0.95)))
@@ -293,8 +293,8 @@ def cone_tree(name: str, lod: int) -> Build:
             shade = lambda p: max(0.12, min(1.0, 0.12 + 0.95 * (math.hypot(p.x, p.y) / (r * (1 - (p.z / h)) + 0.35)) ** 1.5)) * (0.75 + 0.25 * min(1.0, p.z / h * 1.6))
             at = Vector((0, 0, z + rng.uniform(-0.12, 0.12)))
             # Long lower branches need two pictures end to end, or the twigs would look giant.
-            wide = max(length, [1.3, 1.6, 2.2][lod] * (1 - 0.6 * t))
-            b.card(rng, at, d, up, length, center, half, shade, 0.7, [2, 1, 1][lod], 0.0, 0.16, 0.6, min(1.5, wide / length))
+            wide = max(length, [1.5, 1.7, 2.3][lod] * (1 - 0.6 * t))
+            b.card(rng, at, d, up, length, center, half, shade, 0.7, [2, 1, 1][lod], 0.0, 0.16, 0.6, min(1.7, wide / length))
             if length > 1.7 and lod < 2:
                 for sign in (-1, 1):
                     dd = (d + side * sign * 0.55).normalized()

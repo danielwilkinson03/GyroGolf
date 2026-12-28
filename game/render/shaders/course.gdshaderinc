@@ -75,6 +75,6 @@ vec3 turf_drift(vec2 p, vec3 color, float amount) {
 	float mid = textureLod(course_noise, p * 0.031 + 0.37, 0.0).b - 0.5;
 	float v = (big * 0.9 + mid * 0.7) * amount;
 	color *= 1.0 + v * 0.75;
-	color = mix(color, color * vec3(1.45, 1.12, 0.75), clamp(v * 1.3 + course_look.x * 0.5, 0.0, 0.85));
+	color = mix(color, color * vec3(1.35, 1.10, 0.75), clamp(v * 1.1 + course_look.x * 0.5, 0.0, 0.85));
 	return color * course_grass_tint;
 }

@@ -148,8 +148,8 @@ def pack() -> None:
 
 def patches() -> None:
     """One square metre of grass each. Colour r = along the blade, g = random; UV = where the blade stands."""
-    for name, count, length, width, segments, lean in (("grass_near", 620, 1.0, 0.0065, 2, 0.8), ("grass_mid", 100, 1.0, 0.02, 2, 0.7),
-                                                 ("grass_far", 60, 1.0, 0.045, 1, 0.6)):
+    for name, count, length, width, segments, lean in (("grass_near", 620, 1.0, 0.0065, 2, 0.8), ("grass_mid", 170, 1.0, 0.015, 2, 0.7),
+                                                 ("grass_far", 80, 1.0, 0.035, 1, 0.6)):
         reset(64, 64, 1)
         rng = np.random.default_rng(5)
         side = int(np.ceil(np.sqrt(count)))

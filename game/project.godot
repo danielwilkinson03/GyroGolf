@@ -88,5 +88,5 @@ course_look={
 }
 course_grass_tint={
 "type": "vec3",
-"value": Vector3(1, 1, 1)
+"value": Vector3(0.98, 1.2, 1.08)
 }
