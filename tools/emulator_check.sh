@@ -5,7 +5,6 @@
 set -u
 APK=$1; OUT=$2; APP=app.gyrogolf.play
 mkdir -p "$OUT"
-DRAW_WITH=${DRAW_WITH:---rendering-method,gl_compatibility}
 
 fail() {
   echo "EMULATOR CHECK FAILED: $*"
@@ -60,9 +59,9 @@ adb root; sleep 3; adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
-# The emulator's software Vulkan stops drawing after a few frames, so the app runs on OpenGL here.
+# The emulator's software Vulkan can't show Godot's frames ("Couldn't present to Vulkan queue"), so the app runs on OpenGL here.
 # This checks that the app works on Android; tools/screenshots.sh checks the real Vulkan picture.
-adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "$DRAW_WITH,--,--autoplay" || fail "could not open"
+adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility,--,--autoplay" || fail "could not open"
 wait_for menu 180
 sleep 3; picture 1-menu
 wait_for tee 300

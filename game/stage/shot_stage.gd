@@ -162,7 +162,7 @@ func _show_turn(turn: TurnInfo) -> void:
 	_tee_peg.position = turn.ball + Vector3.UP * TEE_HEIGHT * 0.5
 	_guide.show_turn(course, turn, player.difficulty == &"pro")
 	if changed:
-		_golfer.address(course, player, turn)
+		_golfer.address(course, player, maxi(_players.keys().find(turn.player_id), 0), turn, not same)
 		_set_view(not same)
 
 
