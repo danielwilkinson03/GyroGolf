@@ -7,6 +7,7 @@ signal command(name: StringName, args: Dictionary)
 
 var _root := VBoxContainer.new()
 var _turn: TurnInfo
+var _on_menu := false
 
 
 func _ready() -> void:
@@ -15,12 +16,24 @@ func _ready() -> void:
 	add_child(_root)
 
 
+## For the mini-map. Read only. Called before each round.
+func set_course(_course: CourseData) -> void:
+	pass
+
+
 ## Called every frame while a swing is awaited; see SwingDetector.progress().
 func set_meter(_progress: Dictionary) -> void:
 	pass
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
+	if name == &"back":
+		if _on_menu:
+			get_tree().quit()
+		else:
+			command.emit(&"leave_round", {})
+		return
+	_on_menu = name == &"menu" or (_on_menu and name in [&"cast", &"device", &"notice"])
 	match name:
 		&"menu":
 			_page("GyroGolf")

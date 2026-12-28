@@ -1,0 +1,73 @@
+extends TestCase
+## Game's behaviour when things don't go to plan.
+
+var game: Game
+var events: Array = []
+
+
+func _begin() -> void:
+	game = Game.new()
+	add_child(game)
+	game.event.connect(func(name: StringName, data: Dictionary) -> void: events.append([name, data]))
+	var players: Array[PlayerInfo] = []
+	for id: String in ["a", "b", "c"]:
+		var p := PlayerInfo.new()
+		p.id = id
+		players.append(p)
+	game.start(DemoCourse.build(), players, RoundConfig.new(), WeatherState.new())
+	game.command("", &"intro_done", {})
+
+
+func _ready_to_swing() -> bool:
+	return await wait_until(func() -> bool: return game.phase == Game.Phase.AIMING and not game.turn.preview.is_empty(), 10.0)
+
+
+func test_player_leaves_as_their_turn_is_prepared() -> void:
+	_begin()
+	check(game.phase == Game.Phase.PREPARING, "still preparing")
+	game.command("", &"remove_player", { id = "a" })
+	check(await _ready_to_swing(), "the next player can play")
+	check(game.turn.player_id == "b", "it is b's turn")
+
+
+func test_someone_else_leaving_keeps_my_setup() -> void:
+	_begin()
+	await _ready_to_swing()
+	game.command("a", &"club", { id = "7I" })
+	game.command("", &"remove_player", { id = "c" })
+	check(game.phase == Game.Phase.AIMING, "a can still swing")
+	check(game.turn.setup.club_id == &"7I", "a keeps the 7 iron")
+	check(not game.turn.balls.has("c"), "c's ball is gone")
+
+
+func test_bad_swings_are_ignored() -> void:
+	_begin()
+	await _ready_to_swing()
+	for bad: float in [NAN, INF, -1.0, 1.0e9]:
+		game.command("a", &"swing", { swing = { power = bad, omega = bad } })
+		check(game.phase == Game.Phase.AIMING, "ignored %s" % bad)
+	game.command("b", &"swing", { swing = { power = 1.0 } })
+	check(game.phase == Game.Phase.AIMING, "b can't play a's turn")
+
+
+func test_practice_swing_keeps_the_aim_line_coming() -> void:
+	_begin()
+	await _ready_to_swing()
+	game.command("a", &"club", { id = "7I" })
+	game.command("a", &"swing", { swing = { power = 1.0 }, practice = true })
+	check(events[-1][0] == &"practice", "the practice shot is shown")
+	check(await _ready_to_swing(), "preview still arrives (%s)" % [events.map(func(e: Array) -> StringName: return e[0])])
+	check(game.rules.balls["a"].strokes == 0, "nothing recorded")
+
+
+func test_resume_keeps_strokes_on_the_hole() -> void:
+	_begin()
+	await _ready_to_swing()
+	game.command("a", &"swing", { swing = { power = 0.5 } })
+	game.command("", &"shot_shown", {})
+	var saved: Dictionary = bytes_to_var(var_to_bytes(game.save_state()))
+	var again := Game.new()
+	add_child(again)
+	again.resume(DemoCourse.build(), saved, WeatherState.new())
+	check(again.rules.balls["a"].strokes >= 1, "the stroke survives")
+	check(game.rules.config.holes.is_empty(), "\"all holes\" stays \"all holes\"")
