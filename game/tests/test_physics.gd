@@ -281,6 +281,26 @@ func test_bank_in_front_of_the_ball() -> void:
 	check(shot.apex_m > 6.0 and shot.duration() < 40.0, "glances off the bank and flies: %.1f m high" % shot.apex_m)
 
 
+func test_shots_settle_on_rough_ground() -> void:
+	var c := _ground(Surface.ROUGH)
+	c.cell = 2.0
+	c.cols = 301
+	c.rows = 301
+	c.heights.resize(301 * 301)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in c.heights.size():
+		c.heights[i] = rng.randf_range(0.0, 1.5)
+	var most := 0
+	var longest := 0.0
+	for i in 60:
+		var from := c.ground(-150.0 + i * 5.0, 200.0)
+		var shot := BallPhysics.simulate(c, from, BallPhysics.launch(_swing(0.3), _setup(&"DR"), Surface.ROUGH, _player()), 0.0, _weather())
+		most = maxi(most, shot.points.size())
+		longest = maxf(longest, shot.duration())
+	check(most < 1000 and longest < 40.0, "no shot sticks in a hollow: up to %d points, %.0f s" % [most, longest])
+
+
 func test_repeatable_and_well_formed() -> void:
 	var c := DemoCourse.build()
 	var w := _weather(5.0, 200.0)
