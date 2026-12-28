@@ -166,6 +166,7 @@ func _to_game(name: StringName, args: Dictionary) -> void:
 
 ## players: PlayerInfo dictionaries sharing this phone; empty = just the owner.
 func _start_round(config: RoundConfig, player_dicts: Array) -> void:
+	_leave_host()
 	settings.last_round = config
 	_save(SETTINGS_PATH, settings.to_dict())
 	if session.hosting:
@@ -189,6 +190,10 @@ func _resume_round() -> void:
 	var saved := _load(ROUND_PATH)
 	if saved.is_empty():
 		return _show_menu()
+	_leave_host()
+	if session.hosting and not saved.get("players", []).any(func(p: Dictionary) -> bool: return p.get("id") == session.my_id):
+		_tell(&"notice", { text = "That round was played on one phone. Leave the lobby to resume it." })
+		return
 	var ready := await _load_for_round(RoundConfig.new().from_dict(saved.config))
 	if ready.is_empty():
 		return
@@ -259,6 +264,12 @@ func _show(name: StringName, data: Dictionary) -> void:
 	# The screen first: the stage may answer at once.
 	_tell(name, data)
 	stage.handle_event(name, data)
+
+
+## A guest who starts a round of their own is no longer waiting for the host's.
+func _leave_host() -> void:
+	if session.connected and not session.hosting:
+		session.leave()
 
 
 func _in_round() -> bool:
