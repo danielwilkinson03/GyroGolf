@@ -32,10 +32,11 @@ picture() { # name. The app must be what is on the screen, with no pop-up over i
 }
 
 adb wait-for-device
+# Godot ignores start-up arguments sent to the launcher entry. The activity behind it takes them, and only root may open it.
+adb root; sleep 3; adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
-# Godot ignores start-up arguments sent to the launcher entry, so this opens the activity behind it.
 adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--,--autoplay" || fail "could not open"
 wait_for menu 180
 sleep 3; picture 1-menu
