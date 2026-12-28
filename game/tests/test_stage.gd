@@ -1,0 +1,168 @@
+extends TestCase
+## Every camera on every kind of shot: never underground, never in a tree, never losing the ball.
+
+var course := DemoCourse.build()
+var weather := WeatherState.new()
+
+
+## Plays `club` from `ball` and checks each moment of the planned pictures. Returns what went wrong.
+func _faults(ball: Vector3, club: StringName, aim: float, power: float, pin: Vector3) -> String:
+	var setup := ShotSetup.new()
+	setup.club_id = club
+	setup.aim_deg = aim
+	var swing := SwingResult.new()
+	swing.putt = Clubs.is_putter(club)
+	swing.power = power
+	swing.omega = power * SwingProfile.new().putt_omega
+	var lie := course.surface_at(ball.x, ball.z)
+	var shot := BallPhysics.simulate(course, ball, BallPhysics.launch(swing, setup, lie, PlayerInfo.new()), aim, weather, pin, 1)
+	var target := ball + Heading.to_dir(aim) * Heading.dist(ball, pin)
+	target.y = pin.y
+	var view := ShotDirector.address(course, ball, aim, target, swing.putt, false)
+	var tracks := ShotDirector.plan(course, shot, view, aim, pin)
+	var hidden := 0
+	var longest := 0
+	var before := {}
+	var t := 0.0
+	while t <= shot.duration() + ShotDirector.HOLD:
+		var track := ShotDirector.track_at(tracks, t)
+		var v := track.at(t)
+		var at := shot.position_at(t)
+		if v.pos.y < course.height_at(v.pos.x, v.pos.z) + 0.3:
+			return "underground at %.1f s" % t
+		if Sight.in_tree(course, v.pos, 0.0):
+			return "in a tree at %.1f s" % t
+		var off := rad_to_deg((v.dir as Vector3).angle_to(at - v.pos))
+		if off > v.fov * 0.45:
+			return "ball out of the picture at %.1f s (%.0f of %.0f degrees)" % [t, off, v.fov]
+		if before.get("track") == track:
+			var turned := rad_to_deg((v.dir as Vector3).angle_to(before.view.dir)) / CameraTrack.STEP
+			if turned > 130.0:
+				return "camera whips round at %.1f s (%.0f degrees a second)" % [t, turned]
+		before = { track = track, view = v }
+		var seen := Sight.clear(course, v.pos, at + Vector3.UP * 0.1) or Sight.in_tree(course, at, 0.3)
+		hidden = 0 if seen else hidden + 1
+		longest = maxi(longest, hidden)
+		t += CameraTrack.STEP
+	if longest * CameraTrack.STEP > 0.7:
+		return "ball hidden for %.1f s" % (longest * CameraTrack.STEP)
+	return ""
+
+
+func test_shots_from_everywhere() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var clubs: Array[StringName] = [&"DR", &"5I", &"8I", &"PW", &"LW"]
+	var bad := []
+	var worst_ms := 0.0
+	for i in 300:
+		var hole := course.holes[i % 3]
+		var pin := course.pin_position(hole)
+		var along := hole.line[rng.randi() % (hole.line.size() - 1)].lerp(hole.pin, rng.randf_range(0.0, 0.95))
+		var ball := course.ground(along.x + rng.randf_range(-45, 45), along.y + rng.randf_range(-45, 45))
+		var aim := Heading.between(ball, pin) + rng.randf_range(-12, 12)
+		var club := clubs[i % clubs.size()]
+		var began := Time.get_ticks_usec()
+		var fault := _faults(ball, club, aim, rng.randf_range(0.15, 1.0), pin)
+		worst_ms = maxf(worst_ms, (Time.get_ticks_usec() - began) / 1000.0)
+		if fault != "":
+			bad.append("%d %s: %s" % [i, club, fault])
+	print("     slowest shot planned and checked in %.0f ms" % worst_ms)
+	check(bad.is_empty(), "%d of 300 shots: %s" % [bad.size(), bad.slice(0, 12)])
+
+
+func test_putts() -> void:
+	var bad := []
+	for hole in course.holes:
+		var pin := course.pin_position(hole)
+		for i in 24:
+			var away := 0.6 + i * 0.45
+			var ball := course.ground(pin.x + cos(i * 1.7) * away, pin.z + sin(i * 1.7) * away)
+			var putt := ShotSetup.new()
+			putt.club_id = &"PT"
+			putt.aim_deg = Heading.between(ball, pin)
+			var power: float = Caddie.predict(course, hole, ball, Surface.GREEN, putt, weather, PlayerInfo.new()).target_power
+			for share: float in [0.6, 1.0, 1.5]:
+				var fault := _faults(ball, &"PT", putt.aim_deg + (share - 1.0) * 6.0, power * share, pin)
+				if fault != "":
+					bad.append("hole %d, %.1f m x%.1f: %s" % [hole.number, away, share, fault])
+	check(bad.is_empty(), "%d putts: %s" % [bad.size(), bad.slice(0, 12)])
+
+
+func test_address_view() -> void:
+	var bad := []
+	for hole in course.holes:
+		var pin := course.pin_position(hole)
+		for i in 80:
+			var ball := course.ground(pin.x + cos(i * 2.4) * (2.0 + i * 2.5), pin.z + sin(i * 2.4) * (2.0 + i * 2.5))
+			for left: bool in [false, true]:
+				var v := ShotDirector.address(course, ball, Heading.between(ball, pin), pin, i < 5, left)
+				var off := rad_to_deg((v.dir as Vector3).angle_to(ball - v.pos))
+				if Sight.in_tree(course, v.pos, 0.0) or v.pos.y < course.height_at(v.pos.x, v.pos.z) + 0.3 or off > v.fov * 0.45:
+					bad.append([hole.number, i, left, off])
+	check(bad.is_empty(), "bad views: %s" % [bad])
+
+
+func test_flyover() -> void:
+	for hole in course.holes:
+		var track := ShotDirector.flyover(course, hole)
+		var pin := course.pin_position(hole)
+		var fault := ""
+		for i in track.pos.size():
+			if Sight.in_tree(course, track.pos[i], 0.3) or track.pos[i].y < course.height_at(track.pos[i].x, track.pos[i].z) + 3.0:
+				fault = "blocked at %d" % i
+		var last := track.at(track.end())
+		check(fault == "", "hole %d flyover %s" % [hole.number, fault])
+		check((last.dir as Vector3).angle_to(pin - last.pos) < 0.12, "hole %d ends on the pin" % hole.number)
+		check(track.end() < 10.0, "hole %d flyover is short" % hole.number)
+
+
+func test_smoothing_holds_still_points() -> void:
+	var still := PackedVector3Array()
+	still.resize(20)
+	still.fill(Vector3(3, 4, 5))
+	check(CameraTrack.smooth(still, 0.5)[10].is_equal_approx(Vector3(3, 4, 5)), "still stays still")
+
+
+## The stage from events alone, as the app and a guest phone drive it.
+func test_events() -> void:
+	var stage := ShotStage.new()
+	add_child(stage)
+	stage.set_course(course)
+	var hole := course.holes[0]
+	var said := { flyover = 0, shot = 0, first = INF }
+	stage.flyover_finished.connect(func() -> void: said.flyover += 1)
+	stage.shot_finished.connect(func() -> void: said.shot += 1)
+	stage.shot_time.connect(func(t: float) -> void: said.first = minf(said.first, t))
+	var p := PlayerInfo.new()
+	p.id = "a"
+	stage.handle_event(&"round", { players = [p.to_dict()] })
+	stage.handle_event(&"hole", { hole = hole.to_dict(), index = 0, count = 3 })
+	await tree.process_frame
+	check(said.flyover == 0, "the flyover takes time")
+	stage.skip()
+	check(await wait_until(func() -> bool: return said.flyover == 1, 2.0), "skipping ends the flyover once")
+	var turn := TurnInfo.new()
+	turn.player_id = "a"
+	turn.ball = course.tee_position(hole, 0)
+	turn.pin = course.pin_position(hole)
+	turn.distance_m = Heading.dist(turn.ball, turn.pin)
+	turn.setup.aim_deg = Heading.between(turn.ball, turn.pin)
+	stage.handle_event(&"turn", turn.to_dict())
+	var swing := SwingResult.new()
+	swing.power = 1.0
+	var shot := BallPhysics.simulate(course, turn.ball, BallPhysics.launch(swing, turn.setup, Surface.TEE, p), turn.setup.aim_deg, weather, turn.pin)
+	var data := { player_id = "a", club_id = &"DR", aim_deg = turn.setup.aim_deg, swing = swing.to_dict(), shot = shot.to_dict() }
+	Engine.time_scale = 20.0
+	stage.handle_event(&"practice", data)
+	await tree.create_timer(shot.duration() + 4.0).timeout
+	check(said.shot == 0, "a practice swing is not a shot")
+	said.first = INF
+	stage.handle_event(&"swing_state", { player_id = "a", state = "back" })
+	stage.handle_event(&"swing_state", { player_id = "a", state = "down" })
+	stage.handle_event(&"shot", data)
+	check(await wait_until(func() -> bool: return said.shot == 1, 5.0), "the shot finishes once")
+	Engine.time_scale = 1.0
+	check(said.first >= 0.0, "shot time starts at impact")
+	stage.handle_event(&"outcome", { player_id = "a", strokes = 1, penalty = 0, message = "", lie = 3, pos = shot.end, done = false })
+	check(said.shot == 1 and said.flyover == 1, "nothing is said twice")
