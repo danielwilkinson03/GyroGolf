@@ -1,138 +1,251 @@
-"""Makes every sound in game/audio/sounds from physical models, so no sound needs a licence.
+"""Makes every sound in game/audio/sounds from real recordings.
 
-    pip install numpy scipy && python3 game/audio/source/make_sounds.py
+    pip install numpy scipy pyarrow requests && python3 game/audio/source/make_sounds.py
 
-Needs ffmpeg for the Ogg files. The same code always gives the same sounds. Every file is
-normalised to the same peak; how loud each one plays is decided in game_audio.gd.
+Needs ffmpeg. Every recording is a Freesound clip its author released under CC0 (public domain).
+They are fetched once from a public copy of Freesound into ~/.cache/gyrogolf-sounds, and the
+script stops if the copy does not label a clip CC0. LICENSES/ASSETS.md lists them for people.
+How loud each sound plays is decided in game_audio.gd.
 """
+import io
+import os
 import subprocess
 import wave
-import zlib
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import butter, fftconvolve, sosfilt, sosfiltfilt
+import pyarrow.parquet as pq
+import requests
+from scipy.signal import butter, resample_poly, sosfiltfilt
 
 RATE = 44100
-PEAK = 0.7
 OUT = Path(__file__).parent.parent / "sounds"
-rng = np.random.default_rng(0)
+CACHE = Path.home() / ".cache/gyrogolf-sounds"
+COPY = "https://huggingface.co/datasets/benjamin-paine/freesound-laion-640k/resolve/main/data/"
+CC0 = 0
+
+# Freesound id -> where the copy keeps it: file, row group, row.
+CLIPS = {
+    75203: ("test-00038-of-00123", 2, 8), 75204: ("train-01286-of-01352", 0, 71), 75205: ("train-01116-of-01352", 3, 27),
+    75206: ("train-01028-of-01352", 0, 96), 75207: ("test-00113-of-00123", 3, 21), 75209: ("test-00021-of-00123", 0, 74),
+    75210: ("train-01157-of-01352", 3, 25), 75212: ("train-00754-of-01352", 0, 72), 75218: ("train-00014-of-01352", 0, 64),
+    21877: ("train-00751-of-01352", 1, 48), 622414: ("train-00425-of-01352", 1, 26), 622415: ("train-01099-of-01352", 0, 79),
+    620196: ("train-00347-of-01352", 2, 26), 408260: ("train-00829-of-01352", 2, 94), 119451: ("train-01131-of-01352", 2, 88),
+    408261: ("train-01037-of-01352", 3, 8), 479962: ("train-00890-of-01352", 1, 17), 593482: ("train-00254-of-01352", 1, 33),
+    319222: ("train-00833-of-01352", 3, 7), 319229: ("test-00018-of-00123", 3, 48), 150490: ("test-00046-of-00123", 1, 54),
+    570976: ("train-01054-of-01352", 0, 37), 570972: ("train-01102-of-01352", 2, 95), 570966: ("train-00645-of-01352", 1, 54),
+    327894: ("train-00359-of-01352", 2, 29), 330646: ("train-00897-of-01352", 3, 22), 422590: ("train-00721-of-01352", 2, 48),
+    543508: ("train-00474-of-01352", 0, 84), 586185: ("train-00440-of-01352", 2, 4), 505168: ("train-00288-of-01352", 0, 34),
+    340307: ("train-00409-of-01352", 0, 46), 321477: ("train-00734-of-01352", 1, 66), 544365: ("train-01077-of-01352", 0, 45),
+    164593: ("train-00240-of-01352", 1, 6), 164595: ("train-00443-of-01352", 1, 23), 164596: ("train-00379-of-01352", 2, 74),
+    98451: ("train-00278-of-01352", 3, 16), 504459: ("train-00102-of-01352", 1, 66), 406281: ("test-00065-of-00123", 1, 97),
+    479967: ("train-00515-of-01352", 0, 71), 480682: ("test-00033-of-00123", 3, 96),
+    562249: ("test-00065-of-00123", 1, 77), 574404: ("test-00038-of-00123", 2, 64), 616963: ("test-00054-of-00123", 2, 56),
+    574550: ("test-00121-of-00123", 3, 80), 81793: ("test-00029-of-00123", 1, 1), 399275: ("train-00519-of-01352", 0, 97),
+    527500: ("test-00006-of-00123", 1, 78), 522298: ("test-00096-of-00123", 3, 47), 392485: ("test-00007-of-00123", 1, 95),
+    572428: ("test-00036-of-00123", 2, 25), 373577: ("test-00069-of-00123", 2, 37), 373578: ("test-00052-of-00123", 1, 5),
+    373586: ("test-00058-of-00123", 1, 19), 503273: ("train-00074-of-01352", 2, 1), 531851: ("test-00113-of-00123", 0, 54),
+    57918: ("train-00118-of-01352", 1, 23), 629852: ("test-00106-of-00123", 3, 78),
+}
+
+# One hit each: (clip, seconds where it happens, seconds to keep, keep only above this many Hz).
+HITS = {
+    "strike_driver": [(75206, 0.11, 0.45, 30), (75209, 0.055, 0.28, 30), (75212, 0.095, 0.5, 30)],
+    "strike_wood": [(75207, 0.075, 0.33, 30), (75210, 0.04, 0.26, 30), (75218, 0.055, 0.35, 30)],
+    "strike_iron": [(75203, 0.06, 0.34, 30), (75204, 0.03, 0.17, 30), (75205, 0.05, 0.25, 30)],
+    "strike_wedge": [(622415, 0.74, 0.3, 30), (622414, 1.765, 0.3, 30), (21877, 1.02, 0.3, 30)],
+    "strike_putter": [(408260, 1.195, 0.4, 60), (408260, 2.205, 0.4, 60), (119451, 0.59, 0.4, 60)],
+    "strike_mishit": [(620196, 1.095, 0.3, 60), (622414, 0.54, 0.3, 60)],
+    "lie_turf": [(319222, 0.28, 0.35, 50), (319229, 0.34, 0.35, 50), (150490, 31.485, 0.4, 50)],
+    "lie_sand": [(586185, 8.545, 0.7, 60), (586185, 15.02, 0.7, 60), (586185, 11.39, 0.7, 60)],
+    "land_turf": [(570976, 0.045, 0.35, 50), (570972, 0.11, 0.4, 50), (570966, 0.05, 0.35, 50)],
+    "land_sand": [(505168, 17.66, 0.5, 60), (586185, 34.975, 0.6, 60), (340307, 0.455, 0.6, 60)],
+    "land_water": [(164596, 0.53, 1.6, 50), (164595, 0.91, 1.6, 50), (164593, 0.13, 1.4, 50), (98451, 0.06, 1.8, 50)],
+    "cup": [(593482, 1.045, 0.9, 80), (593482, 4.345, 0.8, 80), (593482, 9.795, 1.0, 80)],
+    "flag": [(57918, 0.005, 0.45, 150)],
+    "ui_club": [(408261, 22.855, 0.5, 150)],
+    "ui_tap": [(503273, 0.005, 0.2, 80)],
+    "ui_tick": [(531851, 0.0, 0.07, 150)],
+}
+# Two hits heard as one: a list of (hit, loudness) for each take.
+RUSTLE_A, RUSTLE_B, RUSTLE_C = (327894, 0.05, 0.5, 300), (330646, 0.0, 0.5, 300), (422590, 23.8, 0.5, 300)
+LEAVES = (543508, 0.36, 1.1, 300)
+MIXES = {
+    "lie_rough": [[(RUSTLE_A, 0.8), (HITS["lie_turf"][0], 0.6)], [(RUSTLE_B, 0.8), (HITS["lie_turf"][1], 0.6)], [(RUSTLE_C, 0.8), (HITS["lie_turf"][2], 0.6)]],
+    "lie_path": [[((321477, 0.01, 0.35, 150), 1.0)], [((544365, 0.415, 0.2, 150), 0.7), ((321477, 0.01, 0.35, 150), 0.6)]],
+    "land_tree": [[((504459, 0.05, 0.5, 80), 0.8), (LEAVES, 0.4)], [((406281, 0.0, 0.28, 80), 0.8), (LEAVES, 0.4), (RUSTLE_B, 0.25)]],
+}
+WHOOSHES = [(479962, 1.66), (479962, 12.06), (479962, 21.285), (479962, 31.68)]
+# Longer pieces: (clip, from, to, keep only above this many Hz).
+PIECES = {
+    "clap_small": [(479967, 0.3, 5.4, 120), (479967, 8.7, 13.6, 120)],
+    "clap_big": [(629852, 12.0, 21.5, 120), (480682, 0.0, 7.5, 120)],
+    "bird": [(616963, 1.6, 6.6, 1500), (616963, 16.6, 20.4, 1500), (574404, 1.7, 5.4, 1200), (574404, 13.7, 17.5, 1200), (574404, 32.6, 37.3, 1200)],
+    "thunder": [(392485, 1.5, 14.0, 25), (572428, 2.5, 14.0, 25), (572428, 26.5, 39.0, 25)],
+}
+LOOP_SECONDS = 36.0
+LOOP_FADE = 4.0
+# (clip, start, keep only above this many Hz).
+LOOPS = {
+    "breeze": (574550, 30.0, 80), "gale": (81793, 20.0, 80), "rain": (399275, 4.0, 100), "downpour": (527500, 24.0, 60),
+    "crickets": (522298, 100.0, 400), "birds": (562249, 18.0, 500),
+}
+
+# Notes on a real marimba: Freesound clip and the pitch it was measured at.
+MARIMBA = [(373577, 247.25), (373586, 782.9), (373578, 987.75)]
+D4, A4, B4, D5, E5, FS5, A5, D6 = 293.66, 440.0, 493.88, 587.33, 659.26, 739.99, 880.0, 1174.66
+# (pitch, start, loudness)
+TUNES = {
+    "ui_turn": [(A4, 0, 0.8), (D5, 0.12, 1)],
+    "ui_ready": [(D5, 0, 1)],
+    "ui_address": [(A5, 0, 0.8), (D6, 0.08, 1)],
+    "ui_missed": [(A4, 0, 1), (D4, 0.14, 0.9)],
+    "ui_penalty": [(D5, 0, 0.8), (B4, 0.17, 0.8), (FS5 / 2, 0.34, 1)],
+    "ui_notice": [(E5, 0, 0.8), (E5, 0.15, 1)],
+    "ui_done": [(D5, 0, 0.7), (FS5, 0.1, 0.8), (A5, 0.2, 1)],
+    "ui_hole": [(D4, 0, 0.7), (A4, 0.14, 0.75), (D5, 0.28, 0.85), (FS5, 0.42, 0.9)],
+    "ui_scorecard": [(A4, 0, 0.7), (D5, 0.11, 0.8), (E5, 0.22, 0.9)],
+    "ui_round_over": [(D4, 0, 0.8), (A4, 0.02, 0.6), (D5, 0.2, 0.8), (FS5, 0.4, 0.8), (A5, 0.6, 0.9),
+                      (D4, 1.0, 0.8), (A4, 1.02, 0.7), (FS5, 1.04, 0.8), (D6, 1.06, 0.9)],
+}
 
 
-# --- Building blocks ---
+# --- Getting the recordings ---
 
-def silence(seconds):
-    return np.zeros(int(seconds * RATE))
+class RemoteFile(io.RawIOBase):
+    """Reads parts of a file on the web, so one clip does not cost a 500 MB download."""
+
+    def __init__(self, url):
+        self.url, self.at = url, 0
+        self.size = int(self._get("bytes=-8").headers["content-range"].split("/")[-1])
+
+    def _get(self, span):
+        reply = requests.get(self.url, headers={"Range": span}, timeout=300)
+        reply.raise_for_status()
+        return reply
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self.at
+
+    def seek(self, offset, whence=0):
+        self.at = [0, self.at, self.size][whence] + offset
+        return self.at
+
+    def read(self, count=-1):
+        end = self.size if count < 0 else min(self.size, self.at + count)
+        if end <= self.at:
+            return b""
+        data = self._get(f"bytes={self.at}-{end - 1}").content
+        self.at = end
+        return data
 
 
-def clock(seconds):
-    return np.arange(int(seconds * RATE)) / RATE
+def fetch(clip):
+    found = list(CACHE.glob(f"{clip}.*"))
+    if found:
+        return found[0]
+    file, group, row = CLIPS[clip]
+    print("fetching", clip, flush=True)
+    table = pq.ParquetFile(RemoteFile(f"{COPY}{file}.parquet")).read_row_group(group, columns=["freesound_id", "license", "audio"])
+    if table["freesound_id"][row].as_py() != clip or table["license"][row].as_py() != CC0:
+        raise SystemExit(f"clip {clip} is not where expected, or is not CC0")
+    audio = table["audio"][row].as_py()
+    CACHE.mkdir(parents=True, exist_ok=True)
+    path = CACHE / f"{clip}{os.path.splitext(audio['path'])[1]}"
+    path.write_bytes(audio["bytes"])
+    return path
 
 
-def noise(seconds):
-    return rng.standard_normal(int(seconds * RATE))
+def cut(clip, start, seconds, above):
+    """Part of a recording in stereo, without the rumble below `above` Hz. Silence where it runs out."""
+    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", fetch(clip), "-f", "f32le", "-ac", "2", "-ar", str(RATE), "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(pcm, "<f4").reshape(-1, 2).astype(float)
+    x = sosfiltfilt(butter(2, above, "highpass", fs=RATE, output="sos"), x, axis=0)
+    first, count = int(start * RATE), int(seconds * RATE)
+    x = x[max(first, 0):first + count]
+    return np.pad(x, ((max(-first, 0), 0), (0, 0)))[:count] if first < 0 else np.pad(x, ((0, count - len(x)), (0, 0)))
 
 
-def band(x, low, high, order=2):
-    """Keeps low..high Hz. Either end may be None."""
-    if low is None:
-        sos = butter(order, high, "lowpass", fs=RATE, output="sos")
-    elif high is None:
-        sos = butter(order, low, "highpass", fs=RATE, output="sos")
-    else:
-        sos = butter(order, [low, high], "bandpass", fs=RATE, output="sos")
-    return sosfilt(sos, x)
-
-
-def decay(seconds, t60, attack=0.0005):
-    """An envelope that rises in `attack` and falls 60 dB in `t60` seconds."""
-    t = clock(seconds)
-    return np.minimum(t / attack, 1.0) * np.exp(-6.91 * t / t60)
-
+# --- Shaping ---
 
 def unit(x):
-    return x / (np.abs(x).max() + 1e-12)
+    return x / np.abs(x).max()
 
 
-def add(base, x, at=0.0, gain=1.0):
-    """Mixes x into base at a time, cutting off whatever runs past the end."""
-    i = int(at * RATE)
-    n = min(len(x), len(base) - i)
-    if n > 0:
-        base[i:i + n] += gain * x[:n]
-    return base
+def fade(x, fade_in, fade_out):
+    n, m = max(1, int(fade_in * RATE)), max(1, int(fade_out * RATE))
+    x = x.copy()
+    x[:n] *= np.linspace(0, 1, n)[:, None]
+    x[-m:] *= (np.cos(np.linspace(0, np.pi, m))[:, None] + 1) / 2
+    return x
 
 
-def ring(seconds, modes, contact_ms):
-    """A struck object: decaying partials (Hz, level, t60), pushed by a contact lasting contact_ms.
-    A longer contact excites the high partials less, which is what makes a soft hit sound soft."""
-    t = clock(seconds)
-    out = silence(seconds)
-    for hz, level, t60 in modes:
-        hz *= rng.uniform(0.99, 1.01)
-        out += level * rng.uniform(0.8, 1.2) * np.sin(2 * np.pi * hz * t) * np.exp(-6.91 * t / t60)
-    push = np.sin(np.pi * np.linspace(0, 1, max(3, int(contact_ms / 1000 * RATE))))
-    return fftconvolve(out, push / push.sum())[:len(t)]
+def hit(clip, at, seconds, above):
+    """One strike in mono, starting 4 ms before it is loudest so it is heard the moment it is played."""
+    x = cut(clip, at - 0.03, seconds + 0.09, above).mean(axis=1, keepdims=True)
+    loud = np.abs(x[:int(0.09 * RATE)])
+    begin = max(0, int(np.argmax(loud > 0.5 * loud.max())) - int(0.004 * RATE))
+    x = x[begin:begin + int(seconds * RATE)]
+    return unit(fade(x, 0.002, seconds * 0.3))
 
 
-def burst(seconds, low, high, t60, attack=0.0005):
-    return unit(band(noise(seconds), low, high) * decay(seconds, t60, attack))
+def mix(parts):
+    out = np.zeros((max(len(x) for x, _ in parts), 1))
+    for x, level in parts:
+        out[:len(x)] += x * level
+    return unit(out)
 
 
-def grains(seconds, rate, low, high, grain_ms, envelope):
-    """Many tiny clicks at random times: leaves, sand, rain. `envelope` (0..1) sets how dense and loud."""
-    n = int(seconds * RATE)
-    shape = np.interp(np.arange(n), np.linspace(0, n, len(envelope)), envelope)
-    hits = (rng.random(n) < rate / RATE * shape) * rng.exponential(1.0, n) * rng.choice([-1, 1], n) * shape
-    grain = rng.standard_normal(int(grain_ms / 1000 * RATE)) * np.exp(-np.linspace(0, 6, int(grain_ms / 1000 * RATE)))
-    return unit(band(fftconvolve(hits, grain)[:n], low, high))
+def whoosh(clip, at):
+    """Loudest 0.24 s in, about when a normal downswing meets the ball."""
+    x = cut(clip, at - 0.5, 1.2, 150).mean(axis=1, keepdims=True)
+    smooth = np.convolve(np.abs(x[:, 0]), np.ones(1000) / 1000, "same")
+    begin = max(0, int(np.argmax(smooth)) - int(0.24 * RATE))
+    return unit(fade(x[begin:begin + int(0.5 * RATE)], 0.1, 0.15))
 
 
-def outdoors(x, level=0.05, seconds=0.5, tone=2500):
-    """The faint wash of trees and ground answering a sound outside."""
-    tail = band(noise(seconds), 200, tone) * decay(seconds, seconds, 0.03)
-    wet = unit(fftconvolve(x, tail)) * np.abs(x).max() * level
-    wet[:len(x)] += x
-    return wet
+def loop(clip, start, above):
+    """A seamless loop: the end is folded back over the beginning."""
+    x = cut(clip, start, LOOP_SECONDS + LOOP_FADE, above)
+    n, m = int(LOOP_SECONDS * RATE), int(LOOP_FADE * RATE)
+    f = np.linspace(0, np.pi / 2, m)[:, None]
+    x = np.concatenate([x[:m] * np.sin(f) + x[n:n + m] * np.cos(f), x[m:n]])
+    # Steady sounds are matched by loudness, not peak, so one stray crackle can't make a loop quiet.
+    return np.tanh(x / np.sqrt((x ** 2).mean()) * 0.12)
 
 
-def pan(x, where, delay_ms=0.5):
-    """Mono to stereo, -1 left .. 1 right, by loudness and by which ear hears it first."""
-    angle = (where + 1) * np.pi / 4
-    late = np.pad(x, (int(abs(where) * delay_ms / 1000 * RATE), 0))[:len(x)]
-    return np.stack([np.cos(angle) * (late if where > 0 else x), np.sin(angle) * (late if where < 0 else x)], 1)
+def tune(notes):
+    out = np.zeros((int((max(at for _, at, _ in notes) + 0.9) * RATE), 1))
+    for pitch, at, level in notes:
+        clip, recorded = min(MARIMBA, key=lambda m: abs(np.log(m[1] / pitch)))
+        ratio = Fraction(recorded / pitch).limit_denominator(200)
+        x = hit(clip, first_sound(clip), 1.2, 100)
+        x = resample_poly(x, ratio.numerator, ratio.denominator, axis=0)[:int(0.9 * RATE)]
+        begin = int(at * RATE)
+        out[begin:begin + len(x)] += fade(x, 0.001, 0.4)[:len(out) - begin] * level
+    return unit(out)
 
 
-def slow_noise(seconds, points_per_second, low, high):
-    """A wandering control value that ends where it began, so loops don't jump."""
-    count = max(4, int(seconds * points_per_second))
-    knots = rng.uniform(low, high, count)
-    x = np.arange(int(seconds * RATE)) / RATE * count / seconds
-    i = x.astype(int)
-    f = (1 - np.cos(np.pi * (x - i))) / 2
-    return knots[i % count] * (1 - f) + knots[(i + 1) % count] * f
+def first_sound(clip):
+    x = np.abs(cut(clip, 0, 2.0, 100)).max(axis=1)
+    return float(np.argmax(x > 0.5 * x.max())) / RATE
 
 
-def loop(make, seconds, fade=2.0):
-    """Turns a texture into a seamless loop by folding an extra `fade` seconds back over the start."""
-    x = make(seconds + fade)
-    n, m = int(seconds * RATE), int(fade * RATE)
-    f = np.linspace(0, np.pi / 2, m).reshape(-1, *[1] * (x.ndim - 1))
-    head = x[:m] * np.sin(f) + x[n:n + m] * np.cos(f)
-    return np.concatenate([head, x[m:n]])
+# --- Saving ---
 
-
-def save(name, x, ogg=False):
-    x = x - x.mean(axis=0)
-    x = x / np.abs(x).max() * PEAK
-    if not name.startswith("loop"):
-        end = min(len(x), int(0.01 * RATE))
-        x[-end:] *= np.linspace(1, 0, end).reshape(-1, *[1] * (x.ndim - 1))
-    pcm = (x * 32767).astype("<i2").tobytes()
-    channels = x.ndim
-    if ogg:
+def save(name, x, peak=0.7):
+    pcm = (x * peak * 32767).astype("<i2").tobytes()
+    channels = x.shape[1]
+    if len(x) > 1.5 * RATE:
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", str(RATE), "-ac", str(channels), "-i", "-",
-                        "-c:a", "libvorbis", "-q:a", "4", "-flags", "+bitexact", "-fflags", "+bitexact",
+                        "-c:a", "libvorbis", "-q:a", "5", "-flags", "+bitexact", "-fflags", "+bitexact",
                         "-serial_offset", "1", OUT / f"{name}.ogg"], input=pcm, check=True)
         return
     with wave.open(str(OUT / f"{name}.wav"), "wb") as f:
@@ -142,344 +255,25 @@ def save(name, x, ogg=False):
         f.writeframes(pcm)
 
 
-def variants(name, count, make, ogg=False):
-    global rng
-    for i in range(count):
-        # Seeded by name, so changing one sound leaves the others alone.
-        rng = np.random.default_rng(zlib.crc32(f"{name}{i}".encode()))
-        save(f"{name}_{i + 1}", make(), ogg)
-
-
-# --- The club on the ball ---
-
-def ball_click(seconds, bright):
-    """The ball squashing against the face: a very short crack with a little body."""
-    return ring(seconds, [(1150 * bright, 0.7, 0.018), (2300 * bright, 1.0, 0.014), (3900 * bright, 0.8, 0.010), (6100 * bright, 0.4, 0.007)], 0.18) \
-        + 0.35 * burst(seconds, 1500, 9000, 0.012, 0.0001)
-
-
-def strike_driver():
-    s = 0.6
-    head = ring(s, [(520, 0.35, 0.05), (1240, 0.3, 0.07), (3180, 0.55, 0.16), (4150, 0.6, 0.20), (5260, 0.35, 0.15), (6900, 0.2, 0.09)], 0.22)
-    x = unit(ball_click(s, 1.0)) + 0.75 * unit(head) + 0.45 * burst(s, 120, 480, 0.07)
-    return outdoors(np.tanh(1.6 * x), 0.10, 0.7)
-
-
-def strike_wood():
-    s = 0.5
-    head = ring(s, [(430, 0.5, 0.05), (980, 0.5, 0.05), (2350, 0.5, 0.08), (3400, 0.35, 0.09), (4700, 0.15, 0.06)], 0.28)
-    x = unit(ball_click(s, 0.85)) + 0.7 * unit(head) + 0.5 * burst(s, 100, 400, 0.08)
-    return outdoors(np.tanh(1.5 * x), 0.08, 0.6)
-
-
-def strike_iron():
-    s = 0.45
-    head = ring(s, [(760, 0.4, 0.03), (1900, 0.5, 0.035), (3300, 0.5, 0.05), (5400, 0.25, 0.045)], 0.2)
-    x = unit(ball_click(s, 0.95)) + 0.5 * unit(head) + 0.55 * burst(s, 70, 260, 0.09)
-    return outdoors(np.tanh(1.4 * x), 0.07, 0.5)
-
-
-def strike_wedge():
-    s = 0.4
-    head = ring(s, [(620, 0.5, 0.03), (1500, 0.6, 0.03), (2700, 0.35, 0.03)], 0.35)
-    x = 0.8 * unit(ball_click(s, 0.75)) + 0.5 * unit(head) + 0.5 * burst(s, 80, 300, 0.08) + 0.25 * burst(s, 900, 5000, 0.07, 0.004)
-    return outdoors(np.tanh(1.2 * x), 0.05, 0.4)
-
-
-def strike_putter():
-    s = 0.2
-    return unit(ring(s, [(840, 0.8, 0.030), (1720, 1.0, 0.026), (2950, 0.35, 0.02), (4400, 0.12, 0.012)], 0.55)) + 0.08 * burst(s, 200, 900, 0.03)
-
-
-def strike_mishit():
-    """Added when the ball is caught off centre: a dead clank with no ring."""
-    s = 0.3
-    return unit(ring(s, [(340, 0.8, 0.05), (690, 1.0, 0.045), (1430, 0.5, 0.03), (2080, 0.3, 0.02)], 0.5)) + 0.3 * burst(s, 100, 700, 0.05)
-
-
-# --- What the club goes through ---
-
-def lie_turf():
-    s = 0.45
-    x = burst(s, 50, 200, 0.14, 0.002)
-    return add(x, grains(0.35, 900, 700, 5000, 3, [1, 0.5, 0.15, 0.03, 0]), 0.01, 0.45)
-
-
-def lie_rough():
-    s = 0.6
-    x = 0.5 * burst(s, 60, 240, 0.12, 0.003)
-    x += 0.8 * unit(band(noise(s), 1200, 7000) * decay(s, 0.28, 0.02))
-    return add(x, grains(0.55, 1500, 1500, 9000, 2.5, [0.6, 1, 0.5, 0.2, 0.06, 0]), 0, 0.8)
-
-
-def lie_sand():
-    s = 0.9
-    x = 0.8 * burst(s, 60, 300, 0.16, 0.002) + 0.9 * unit(band(noise(s), 500, 4500) * decay(s, 0.25, 0.004))
-    # The spray falling back.
-    return add(x, grains(0.7, 2600, 2000, 10000, 1.2, [0.2, 0.8, 1, 0.6, 0.3, 0.12, 0.03, 0]), 0.12, 0.35)
-
-
-def lie_path():
-    s = 0.35
-    return unit(ring(s, [(1900, 0.6, 0.05), (3700, 1.0, 0.07), (5900, 0.8, 0.08), (8100, 0.4, 0.05)], 0.08)) + 0.5 * burst(s, 800, 8000, 0.03)
-
-
-# --- The swing ---
-
-def whoosh():
-    """Shaft and head through the air. Loudest 0.24 s in, about when a normal downswing meets the ball."""
-    s = 0.5
-    t = clock(s)
-    rise = np.exp(-(((t - 0.24) / np.where(t < 0.24, 0.085, 0.07)) ** 2))
-    low, mid, high = (band(noise(s), a, b) for a, b in [(250, 600), (600, 1400), (1400, 3200)])
-    return (low + mid * rise + 0.8 * high * rise ** 2) * rise
-
-
-# --- The ball meeting the world ---
-
-def land_turf():
-    s = 0.3
-    x = burst(s, 60, 230, 0.10, 0.001) + 0.3 * unit(ring(s, [(210, 1, 0.05), (390, 0.5, 0.03)], 1.6))
-    return x + 0.22 * burst(s, 700, 3500, 0.04, 0.002)
-
-
-def land_sand():
-    s = 0.5
-    x = 0.7 * burst(s, 80, 350, 0.09, 0.001) + 0.8 * burst(s, 700, 5000, 0.10, 0.003)
-    return add(x, grains(0.4, 2000, 2500, 10000, 1.2, [0.7, 1, 0.4, 0.15, 0.04, 0]), 0.05, 0.3)
-
-
-def bubble(hz, t60):
-    """A bubble rings and climbs in pitch as it nears the surface."""
-    t = clock(t60 * 1.2)
-    return np.sin(2 * np.pi * hz * (t + 1.1 * t * t / t60 * 0.25)) * np.exp(-6.91 * t / t60) * np.minimum(t / 0.001, 1)
-
-
-def land_water():
-    s = 1.6
-    x = silence(s)
-    add(x, burst(0.3, 150, 900, 0.12, 0.002), 0, 0.8)
-    add(x, unit(band(noise(0.9), 900, 7000) * decay(0.9, 0.5, 0.025)), 0.01, 0.6)
-    add(x, bubble(rng.uniform(260, 340), 0.22), 0.07, 0.7)
-    for _ in range(70):
-        at = 0.08 + rng.gamma(2.0, 0.14)
-        add(x, bubble(np.exp(rng.uniform(np.log(450), np.log(3800))), rng.uniform(0.02, 0.07)), at, rng.uniform(0.03, 0.22) * np.exp(-1.5 * at))
-    add(x, grains(1.1, 500, 1800, 9000, 2, [0.1, 0.8, 1, 0.5, 0.2, 0.08, 0]), 0.2, 0.2)
-    return outdoors(x, 0.06, 0.5)
-
-
-def land_tree():
-    s = 1.1
-    x = silence(s)
-    knock = ring(0.25, [(410, 1.0, 0.07), (880, 0.8, 0.05), (1460, 0.5, 0.035), (2300, 0.25, 0.02)], 0.6)
-    add(x, unit(knock), 0, 1.0)
-    add(x, unit(knock), rng.uniform(0.09, 0.16), 0.3)
-    return outdoors(add(x, grains(1.0, 900, 1500, 9000, 4, [0.5, 1, 0.7, 0.45, 0.25, 0.12, 0.05, 0]), 0.01, 0.5), 0.10, 0.5)
-
-
-def cup():
-    """Lip, liner, then the rattle dying at the bottom."""
-    s = 0.9
-    x = silence(s)
-    at, gap, level = 0.0, 0.105, 1.0
-    while gap > 0.012 and at < 0.7:
-        modes = [(470, 0.8, 0.09), (1120, 1.0, 0.06), (1890, 0.7, 0.045), (3150, 0.3, 0.025)]
-        add(x, unit(ring(0.2, modes, 0.45)), at, level)
-        at += gap * rng.uniform(0.85, 1.15)
-        gap *= 0.74
-        level *= 0.72
-    return x + 0.08 * burst(s, 100, 300, 0.1)
-
-
-# --- People ---
-
-def applause(people, seconds):
-    out = np.zeros((int((seconds + 0.3) * RATE), 2))
-    for _ in range(people):
-        # Each person's hands have their own size, speed, place and staying power.
-        hz = rng.uniform(700, 1900)
-        gap = rng.uniform(0.19, 0.31)
-        near = rng.uniform(0.25, 1.0)
-        hands = [band(noise(0.06), hz * 0.7, min(hz * 2.4, 6000)) * decay(0.06, rng.uniform(0.015, 0.035), 0.0008) for _ in range(3)]
-        line = silence(seconds + 0.3)
-        t, stop = rng.uniform(0.0, 0.5), seconds * rng.uniform(0.45, 0.95)
-        while t < stop:
-            tired = min(1.0, (stop - t) / (seconds * 0.35))
-            add(line, hands[rng.integers(3)], t, near * rng.uniform(0.6, 1.0) * (0.25 + 0.75 * tired))
-            t += gap * rng.uniform(0.88, 1.12) * (1.25 - 0.25 * tired)
-        out += pan(line, rng.uniform(-0.8, 0.8))
-    sides = np.stack([outdoors(out[:, i], 0.25, 0.6, 3000) for i in (0, 1)], 1)
-    # A few near claps would otherwise set the peak and leave the rest of the crowd too quiet.
-    return np.tanh(3.0 * unit(sides))
-
-
-# --- Birds: each call is a list of notes (start, length, from Hz, to Hz, level, flutter Hz) ---
-
-def notes(calls):
-    x = silence(max(c[0] + c[1] for c in calls) + 0.05)
-    for at, length, a, b, level, flutter in calls:
-        t = clock(length)
-        f = t / length
-        hz = a * (b / a) ** (f * f * (3 - 2 * f)) * (1 + 0.004 * np.sin(2 * np.pi * 31 * t))
-        phase = 2 * np.pi * np.cumsum(hz) / RATE
-        tone = np.sin(phase) + 0.12 * np.sin(2 * phase) + 0.04 * np.sin(3 * phase)
-        if flutter:
-            tone *= 0.55 + 0.45 * np.sin(2 * np.pi * flutter * t)
-        add(x, tone * np.sin(np.pi * f) ** 0.6 * level, at)
-    return x
-
-
-def chirps():
-    hz, count = rng.uniform(3600, 5200), rng.integers(3, 7)
-    return [(i * rng.uniform(0.15, 0.18), 0.07, hz * 1.25, hz * 0.85, rng.uniform(0.6, 1), 0) for i in range(count)]
-
-
-def two_tone():
-    hz = rng.uniform(3300, 4100)
-    return [(i * 0.42 + j * 0.2, 0.16, hz * r, hz * r * 0.985, 1, 0) for i in range(rng.integers(2, 4)) for j, r in enumerate((1.0, 0.81))]
-
-
-def warble():
-    out, at = [], 0.0
-    for _ in range(rng.integers(7, 13)):
-        length = rng.uniform(0.05, 0.16)
-        a = rng.uniform(2200, 5200)
-        out.append((at, length, a, a * rng.uniform(0.7, 1.4), rng.uniform(0.4, 1), rng.choice([0, 0, 45])))
-        at += length + rng.uniform(0.02, 0.09)
-    return out
-
-
-def trill():
-    hz = rng.uniform(3800, 5600)
-    return [(i * 0.055, 0.042, hz * 1.15, hz * 0.9, 0.35 + 0.65 * np.sin(np.pi * (i + 1) / 20), 0) for i in range(18)]
-
-
-def whistle():
-    hz = rng.uniform(2000, 2600)
-    return [(0, 0.32, hz, hz * 1.04, 0.8, 0), (0.4, 0.24, hz * 1.35, hz * 1.3, 1, 0), (0.7, 0.42, hz * 1.12, hz * 0.88, 0.8, 0)]
-
-
-def dove():
-    hz = rng.uniform(470, 540)
-    return [(0, 0.28, hz * 0.9, hz, 0.5, 0), (0.36, 0.55, hz * 1.15, hz, 1, 0), (1.15, 0.4, hz, hz * 0.97, 0.8, 0), (1.75, 0.4, hz, hz * 0.96, 0.7, 0)]
-
-
-BIRDS = [chirps, two_tone, warble, trill, whistle, dove, warble, chirps, trill, two_tone]
-
-
-def bird(call):
-    far = rng.uniform(0.0, 1.0)
-    x = notes(call())
-    x = band(x, None, 11000 - 5000 * far)
-    x = outdoors(np.pad(x, (0, int(0.2 * RATE))), 0.3 + 0.7 * far, 0.9, 6000)
-    return pan(x, rng.uniform(-0.85, 0.85))
-
-
-# --- Weather and night ---
-
-def wind(low, high, whistle_level):
-    def make(seconds):
-        sides = []
-        for _ in range(2):
-            x = noise(seconds)
-            body = band(x, low, high, 1) * slow_noise(seconds, 0.7, 0.35, 1.0)
-            leaves = band(noise(seconds), 1800, 6500, 1) * slow_noise(seconds, 0.9, 0.05, 1.0) ** 2
-            sides.append(unit(body) + whistle_level * unit(leaves))
-        # Each ear shares part of the other, or it sounds like two separate winds.
-        a, b = sides
-        return np.stack([a + 0.5 * b, b + 0.5 * a], 1)
-    return make
-
-
-def rain(drops, hiss):
-    def make(seconds):
-        sides = []
-        for _ in range(2):
-            bed = band(noise(seconds), 500, 9000, 1) * slow_noise(seconds, 0.5, 0.85, 1.0)
-            near = grains(seconds, drops, 900, 8000, 5, [1, 1])
-            sides.append(hiss * unit(bed) + 0.6 * near)
-        return np.stack(sides, 1)
-    return make
-
-
-def crickets(seconds):
-    out = np.zeros((int(seconds * RATE), 2))
-    t = clock(seconds)
-    for _ in range(9):
-        hz, rate, near = rng.uniform(3900, 4900), rng.uniform(1.6, 2.6), rng.uniform(0.15, 1.0)
-        phase = (t * rate + rng.random()) % 1.0
-        # Three quick wing strokes, then a rest.
-        pulses = np.clip(np.sin(2 * np.pi * phase * 9), 0, 1) ** 1.5 * (phase < 1 / 3)
-        out += pan(np.sin(2 * np.pi * hz * t) * pulses * near, rng.uniform(-0.9, 0.9))
-    return out
-
-
-def thunder():
-    s = 7.0
-    x = silence(s)
-    for _ in range(9):
-        at = rng.gamma(2.0, 0.55)
-        length = rng.uniform(1.0, 2.6)
-        add(x, unit(band(noise(length), 28, rng.uniform(90, 260)) * decay(length, length, rng.uniform(0.04, 0.3))), at, rng.uniform(0.3, 1.0) * np.exp(-0.25 * at))
-    x *= np.minimum(1, np.linspace(s, 0, len(x)) / 2.0)
-    return np.stack([x, np.roll(x, int(0.011 * RATE))], 1)
-
-
-# --- Interface: soft wooden and glassy notes, so they sit with the course ---
-
-def mallet(hz, seconds=0.5, soft=1.2):
-    return unit(ring(seconds, [(hz, 1.0, seconds * 0.9), (hz * 2, 0.25, seconds * 0.5), (hz * 3.93, 0.22, seconds * 0.2), (hz * 9.2, 0.05, 0.03)], soft))
-
-
-def tune(sequence, soft=1.2):
-    x = silence(max(at + length for _, at, length, _ in sequence))
-    for hz, at, length, level in sequence:
-        add(x, mallet(hz, length, soft), at, level)
-    return x
-
-
-D4, A4, B4, D5, E5, FS5, A5, D6 = 293.66, 440.0, 493.88, 587.33, 659.26, 739.99, 880.0, 1174.66
-
-INTERFACE = {
-    "ui_tap": lambda: tune([(D6, 0, 0.09, 1)], 0.8),
-    "ui_tick": lambda: unit(ring(0.03, [(2600, 1, 0.012), (4100, 0.5, 0.008)], 0.3)),
-    "ui_club": lambda: add(unit(ring(0.2, [(2900, 0.7, 0.07), (4700, 1, 0.09), (7100, 0.4, 0.05)], 0.25)), mallet(A5, 0.12), 0, 0.5),
-    "ui_turn": lambda: tune([(A4, 0, 0.4, 0.8), (D5, 0.11, 0.5, 1)]),
-    "ui_ready": lambda: tune([(D5, 0, 0.25, 1)]),
-    "ui_address": lambda: tune([(A5, 0, 0.22, 0.8), (D6, 0.07, 0.35, 1)]),
-    "ui_missed": lambda: tune([(A4, 0, 0.3, 1), (D4, 0.12, 0.4, 0.9)], 2.0),
-    "ui_penalty": lambda: tune([(D5, 0, 0.35, 0.8), (B4, 0.16, 0.35, 0.8), (FS5 / 2, 0.32, 0.7, 1)], 2.0),
-    "ui_notice": lambda: tune([(E5, 0, 0.3, 0.8), (E5, 0.14, 0.4, 1)], 1.6),
-    "ui_done": lambda: tune([(D5, 0, 0.35, 0.7), (FS5, 0.09, 0.4, 0.8), (A5, 0.18, 0.7, 1)]),
-    "ui_hole": lambda: tune([(D4, 0, 1.4, 0.6), (A4, 0.13, 1.3, 0.7), (D5, 0.26, 1.3, 0.8), (FS5, 0.39, 1.5, 0.9)], 1.6),
-    "ui_scorecard": lambda: tune([(A4, 0, 0.7, 0.7), (D5, 0.1, 0.7, 0.8), (E5, 0.2, 1.0, 0.9)]),
-    "ui_round_over": lambda: tune([(D4, 0, 1.6, 0.8), (A4, 0.02, 1.6, 0.6), (D5, 0.2, 1.2, 0.8), (FS5, 0.4, 1.2, 0.8), (A5, 0.6, 1.2, 0.9),
-                                   (D4, 1.0, 2.6, 0.8), (A4, 1.02, 2.6, 0.7), (FS5, 1.04, 2.6, 0.8), (D6, 1.06, 2.6, 0.9)], 1.4),
-}
-
-
 def main():
-    global rng
     OUT.mkdir(exist_ok=True)
     for old in [*OUT.glob("*.wav"), *OUT.glob("*.ogg")]:
         old.unlink()
-    for make in [strike_driver, strike_wood, strike_iron, strike_wedge, strike_putter, lie_turf, lie_rough, lie_sand, whoosh, land_turf, land_sand]:
-        variants(make.__name__, 3, make)
-    for make in [strike_mishit, lie_path, land_tree, cup]:
-        variants(make.__name__, 2, make)
-    variants("land_water", 2, land_water, ogg=True)
-    variants("clap_small", 2, lambda: applause(9, 2.6), ogg=True)
-    variants("clap_big", 2, lambda: applause(70, 5.0), ogg=True)
-    variants("thunder", 3, thunder, ogg=True)
-    for i, call in enumerate(BIRDS):
-        rng = np.random.default_rng(100 + i)
-        save(f"bird_{i + 1}", bird(call), ogg=True)
-    for name, make in INTERFACE.items():
-        variants(name, 1, make, ogg=name == "ui_round_over")
-    loops = {"breeze": wind(90, 420, 0.25), "gale": wind(110, 800, 0.5), "rain": rain(90, 0.5), "downpour": rain(500, 1.0), "crickets": crickets}
-    for i, (name, make) in enumerate(loops.items()):
-        rng = np.random.default_rng(200 + i)
-        save(f"loop_{name}", loop(make, 24.0), ogg=True)
+    for name, takes in HITS.items():
+        for i, take in enumerate(takes, 1):
+            save(f"{name}_{i}", hit(*take))
+    for name, takes in MIXES.items():
+        for i, parts in enumerate(takes, 1):
+            save(f"{name}_{i}", mix([(hit(*h), level) for h, level in parts]))
+    for i, take in enumerate(WHOOSHES, 1):
+        save(f"whoosh_{i}", whoosh(*take))
+    for name, takes in PIECES.items():
+        for i, (clip, start, end, above) in enumerate(takes, 1):
+            save(f"{name}_{i}", unit(fade(cut(clip, start, end - start, above), 0.15, min(2.5, (end - start) * 0.3))))
+    for name, notes in TUNES.items():
+        save(f"{name}_1", tune(notes))
+    for name, source in LOOPS.items():
+        save(f"loop_{name}", loop(*source), 1.0)
 
 
 if __name__ == "__main__":

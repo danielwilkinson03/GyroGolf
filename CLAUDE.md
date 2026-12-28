@@ -15,7 +15,7 @@ Godot is downloaded on first use; nothing else to install.
 - `.github/workflows/app.yml` tests, builds and plays a hole on an emulator, then publishes the download as release `pr-<number>` for a pull request or `latest` for the default branch. Its pictures are in the `emulator` artifact and on the release.
 - Rebuild the golfer (Python 3.13): `pip install bpy==5.3.1 numpy scipy pillow`, then in `art/golfer/` run `python build.py`, `python motion.py` and `python animate.py`. About 2 minutes. Change the scripts, not the model.
 - Native plugin alone, with its tests: `tools/build-plugin.sh` (`tools/build.sh` runs it too)
-- Rebuild the sounds: `pip install numpy scipy && python3 game/audio/source/make_sounds.py`. Needs ffmpeg. Change the script, not the sound files.
+- Rebuild the sounds from their recordings: `pip install numpy scipy pyarrow requests && python3 game/audio/source/make_sounds.py`. Needs ffmpeg. Change the script, not the sound files. Use only CC0 recordings: the repo is public, so licences that ban sharing the files don't fit.
 - Install to the phone: the owner downloads the APK straight to the phone. Never require a computer or `adb` to install, play or send logs.
 
 ## Layout
