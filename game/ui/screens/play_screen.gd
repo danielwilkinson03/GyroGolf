@@ -231,7 +231,7 @@ func _on_turn(t: TurnInfo) -> void:
 	var shared := ui.my_id == "" and ui.players.size() > 1
 	if shared and _last_local != t.player_id:
 		_who.text = "%s, you're up" % t.player_name
-		_who_detail.text = "Pass the phone to %s." % t.player_name
+		_who_detail.text = "Pass the phone over."
 		_set_mode(Mode.HANDOVER)
 	else:
 		_set_mode(Mode.AIM)

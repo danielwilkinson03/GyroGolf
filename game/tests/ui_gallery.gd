@@ -9,6 +9,7 @@ var ui := GameUi.new()
 var course := DemoCourse.build()
 var sent: Array = []                   ## [name, args] of every command
 var tv := false
+var long_names := false
 
 
 func _ready() -> void:
@@ -33,6 +34,9 @@ func scenes() -> Dictionary:
 			press("Add")
 			ui.handle_event(&"import_progress", { fraction = 0.4, text = "Shaping the greens" }),
 		"course_remove": func() -> void: ui.open(ConfirmSheet.new("Remove Pinewood Muni?", "You can add it again later with a search.", "Remove course", func() -> void: pass)),
+		"setup_no_courses": func() -> void:
+			ui.courses = []
+			ui.show_page(SetupScreen.new()),
 		"setup": func() -> void: ui.show_page(SetupScreen.new("big")),
 		"player": func() -> void: ui.open(PlayerSheet.new(ui.settings.player, func() -> void: pass)),
 		"lobby_choice": func() -> void: ui.show_page(LobbyScreen.new()),
@@ -50,6 +54,22 @@ func scenes() -> Dictionary:
 		"tee": func() -> void:
 			start_hole()
 			turn(),
+		"long_names": func() -> void:
+			long_names = true
+			start_hole(4)
+			turn(1)
+			ui.handle_event(&"shot", shot()),
+		"long_names_card": func() -> void:
+			long_names = true
+			start_hole(4)
+			ui.handle_event(&"round_over", card(18, 18, 4, &"skins")),
+		"long_names_intro": func() -> void:
+			long_names = true
+			start_hole(4),
+		"long_names_tee": func() -> void:
+			long_names = true
+			start_hole(4)
+			turn(2),
 		"tee_metres": func() -> void:
 			ui.settings.units = &"metres"
 			start_hole()
@@ -142,6 +162,7 @@ func scenes() -> Dictionary:
 
 
 func show_scene(name: String) -> void:
+	long_names = false
 	ui.leave_lobby()
 	ui.players.clear()
 	menu()
@@ -167,6 +188,8 @@ func people(count: int) -> Array:
 		var p := PlayerInfo.new()
 		p.id = ["a", "b", "c", "d"][i]
 		p.name = ["Alex", "Sam", "Charlie the 3rd", "Jo"][i]
+		if long_names:
+			p.name = "WWWWWWWWWWWWWW"
 		p.color = COLORS[i]
 		out.append(p.to_dict())
 	return out
@@ -182,8 +205,11 @@ func start_hole(count := 1) -> void:
 	ui.set_course(course)
 	var weather := WeatherState.new()
 	weather.live = true
-	ui.handle_event(&"round", { course_id = "demo", course_name = "GyroGolf Links", config = RoundConfig.new().to_dict(), weather = weather.to_dict(), players = people(count) })
-	ui.handle_event(&"hole", { hole = course.holes[0].to_dict(), index = 0, count = 3 })
+	ui.handle_event(&"round", { course_id = "demo", course_name = "The Royal and Ancient Championship Links at Example Head" if long_names else "GyroGolf Links", config = RoundConfig.new().to_dict(), weather = weather.to_dict(), players = people(count) })
+	var hole := course.holes[0].to_dict()
+	if long_names:
+		hole.name = "The Old Lighthouse Keeper's Garden Wall"
+	ui.handle_event(&"hole", { hole = hole, index = 0, count = 3 })
 
 
 ## A shot from `back` metres out, or from the tee.

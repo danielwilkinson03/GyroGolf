@@ -21,12 +21,12 @@ func build() -> void:
 	for shape: Array in SHAPES:
 		var key: String = shape[0]
 		var less := Kit.label(shape[1])
-		less.custom_minimum_size.x = 190
+		less.custom_minimum_size.x = 170
 		var more := Kit.label(shape[2])
-		more.custom_minimum_size.x = 190
+		more.custom_minimum_size.x = 170
 		more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var s := Kit.slider(_play.turn.setup.get(key), -1.0, 1.0, 0.25, func(v: float) -> void: send(&"shape", { key = key, value = v }))
-		s.custom_minimum_size.x = 460
+		s.custom_minimum_size.x = 300
 		_sliders[key] = s
 		col.add_child(Kit.row([less, Kit.grow(s), more]))
 	var box := Kit.panel(col, "Sheet")
