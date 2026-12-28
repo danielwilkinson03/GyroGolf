@@ -1,0 +1,335 @@
+class_name PlayScreen
+extends UiScreen
+## Everything over the course during a hole: the introduction, the shot controls, the swing, and
+## what the ball did.
+
+const AIM_DEG_PER_UNIT := 0.045        ## dragging across the course turns the aim this much
+const PUTT_AIM_DEG_PER_UNIT := 0.012
+
+enum Mode { INTRO, AIM, WAIT, HANDOVER, SWING, FLIGHT }
+
+var mode := Mode.INTRO
+var hole: HoleData
+var turn: TurnInfo
+
+var _count := 1
+var _index := 0
+var _units: StringName
+var _last_local := ""                  ## who on this phone played last, to know when to pass it on
+var _drag := 0.0
+var _practice := false
+
+var _drag_area := Control.new()
+var _hud := Control.new()
+var _intro := HoleIntro.new()
+var _swing := SwingPanel.new()
+var _readout := ShotReadout.new()
+var _banner := Pennant.new()
+var _banner_text := Kit.label("", "Title")
+var _skip: Button
+
+var _hole_line := Kit.label("", "Strong")
+var _player_line := Kit.label("", "Small")
+var _player_stripe := ColorRect.new()
+var _wind_dial := WindDial.new()
+var _wind_line := Kit.label("", "Strong")
+var _air_line := Kit.label("", "Small")
+var _distance := Kit.label("", "Figure")
+var _lie := Kit.label("", "Strong")
+var _slope := Kit.label("", "Small")
+var _club: Button
+var _club_row: Control
+var _carry := Kit.label("", "Small")
+var _shape: Button
+var _swing_button: Button
+var _practice_button: Button
+var _test_button: Button
+var _map := HoleMap.new()
+var _controls: Array[Control] = []     ## only for the player whose turn it is, on their phone
+var _who := Kit.label("", "Heading")
+var _who_detail := Kit.label("", "Body")
+var _ready_button: Button
+var _wait_box: PanelContainer
+
+
+func build() -> void:
+	_drag_area.set_anchors_preset(PRESET_FULL_RECT)
+	_drag_area.gui_input.connect(_on_drag)
+	add_child(_drag_area)
+	move_child(_drag_area, 0)
+	for c: Control in [_hud, _intro, _swing, _readout]:
+		c.mouse_filter = MOUSE_FILTER_IGNORE
+		body.add_child(c)
+	_intro.skipped.connect(func() -> void: send(&"skip"))
+	_swing.cancelled.connect(func() -> void: send(&"disarm"))
+	_build_top()
+	_build_bottom()
+	_build_map()
+	_build_middle()
+	_set_mode(Mode.INTRO)
+
+
+# --- Layout ---
+
+func _build_top() -> void:
+	_player_stripe.custom_minimum_size.x = 12
+	var where := Kit.panel(Kit.row([_player_stripe, Kit.column([_hole_line, _player_line], 0)], 20))
+	var air := Kit.panel(Kit.row([_wind_dial, Kit.column([_wind_line, _air_line], 0)], 20))
+	var pause := Kit.button("", back, "Hud", "pause")
+	pause.name = "Pause"
+	_pin_to(where, PRESET_TOP_LEFT)
+	_pin_to(Kit.row([air, pause]), PRESET_TOP_RIGHT)
+
+
+func _build_bottom() -> void:
+	_distance.add_theme_color_override("font_color", Kit.INK)
+	_distance.add_theme_constant_override("line_spacing", 0)
+	var plate := Pennant.with(_distance)
+	plate.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	var lie := Kit.panel(Kit.row([_lie, _slope], 20))
+	lie.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	var target := Kit.column([lie, plate], 0)
+	target.size_flags_vertical = SIZE_SHRINK_END
+
+	var longer := Kit.button("", _step_club.bind(-1), "Hud", "left")
+	var shorter := Kit.button("", _step_club.bind(1), "Hud", "right")
+	longer.name = "LongerClub"
+	shorter.name = "ShorterClub"
+	_club = Kit.button("", func() -> void: ui.open(ClubSheet.new(turn, _pick_club)), "Hud")
+	_club.name = "Club"
+	_club.custom_minimum_size.x = 370
+	_club.add_theme_font_override("font", Kit.NARROW)
+	_club.add_theme_font_size_override("font_size", 56)
+	_club_row = Kit.row([longer, _club, shorter], 4)
+	_shape = Kit.button("Shape", func() -> void: ui.open(ShapeSheet.new(self)), "Hud")
+	_shape.name = "Shape"
+	var carry := Kit.panel(_carry)
+	carry.size_flags_horizontal = SIZE_SHRINK_CENTER
+	var clubs := Kit.column([carry, Kit.row([_club_row, _shape], 16)], 12)
+	clubs.size_flags_vertical = SIZE_SHRINK_END
+
+	_swing_button = Kit.button("Swing", _arm.bind(false), "Primary")
+	_swing_button.name = "Swing"
+	_swing_button.custom_minimum_size = Vector2(330, 150)
+	_practice_button = Kit.button("Practice swing", _arm.bind(true), "Hud")
+	_practice_button.name = "Practice"
+	# Without motion sensors (an emulator or a computer) this is the only way to hit the ball.
+	_test_button = Kit.button("Test swing", _test_swing, "Hud")
+	_test_button.name = "Test swing (no sensor)"
+	var strike := Kit.column([_test_button, _practice_button, _swing_button], 16)
+	_pin_to(Kit.row([target, Kit.gap(), clubs, Kit.gap(), strike], 8), PRESET_BOTTOM_WIDE)
+	_controls = [clubs, _swing_button, _practice_button, _test_button]
+
+
+func _build_map() -> void:
+	_map.custom_minimum_size = Vector2(290, 330)
+	_map.size_flags_horizontal = SIZE_SHRINK_END
+	_map.picked.connect(func(_at: Vector2) -> void: ui.open(MapSheet.new(self)))
+	_map.name = "Map"
+	_pin_to(_map, PRESET_TOP_RIGHT)
+	_map.offset_top = 156.0
+	_map.offset_bottom = _map.offset_top + 330.0
+
+
+func _build_middle() -> void:
+	for l: Label in [_who, _who_detail]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ready_button = Kit.button("I'm ready", func() -> void: _set_mode(Mode.AIM), "Primary")
+	_wait_box = Kit.panel(Kit.column([_who, _who_detail, _ready_button], 12), "Sheet")
+	_pin_to(_wait_box, PRESET_CENTER_BOTTOM)
+	_banner_text.add_theme_color_override("font_color", Kit.INK)
+	_banner.add_child(_banner_text)
+	_banner.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
+	_banner.grow_horizontal = GROW_DIRECTION_BOTH
+	_banner.grow_vertical = GROW_DIRECTION_BEGIN
+	var holder := Control.new()
+	holder.mouse_filter = MOUSE_FILTER_IGNORE
+	holder.add_child(_banner)
+	body.add_child(holder)
+	_skip = Kit.button("Skip", func() -> void: send(&"skip"), "Hud")
+	_skip.name = "SkipShot"
+	_skip.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
+	_skip.grow_horizontal = GROW_DIRECTION_BEGIN
+	_skip.grow_vertical = GROW_DIRECTION_BEGIN
+	holder.add_child(_skip)
+
+
+func _pin_to(c: Control, preset: LayoutPreset) -> void:
+	_hud.add_child(c)
+	c.set_anchors_and_offsets_preset(preset)
+	c.grow_horizontal = { PRESET_TOP_LEFT: GROW_DIRECTION_END, PRESET_BOTTOM_LEFT: GROW_DIRECTION_END, PRESET_CENTER_BOTTOM: GROW_DIRECTION_BOTH }.get(preset, GROW_DIRECTION_BEGIN)
+	c.grow_vertical = GROW_DIRECTION_END if preset in [PRESET_TOP_LEFT, PRESET_TOP_RIGHT] else GROW_DIRECTION_BEGIN
+
+
+func _set_mode(m: Mode) -> void:
+	mode = m
+	_hud.visible = m in [Mode.AIM, Mode.WAIT, Mode.HANDOVER]
+	_intro.visible = m == Mode.INTRO
+	_swing.visible = m == Mode.SWING
+	_skip.visible = m == Mode.FLIGHT
+	_wait_box.visible = m in [Mode.WAIT, Mode.HANDOVER]
+	_ready_button.visible = m == Mode.HANDOVER
+	for c in _controls:
+		c.visible = m == Mode.AIM
+	_test_button.visible = m == Mode.AIM and not Platform.has_motion
+	if m != Mode.FLIGHT:
+		_banner.visible = false
+	if m in [Mode.INTRO, Mode.SWING]:
+		_readout.visible = false
+
+
+# --- Events ---
+
+func handle_event(name: StringName, data: Dictionary) -> void:
+	match name:
+		&"hole":
+			hole = HoleData.new().from_dict(data.hole)
+			_index = data.index
+			_count = data.count
+			_units = ui.settings.units
+			turn = null
+			_map.set_hole(ui.course, hole, ui.players)
+			_intro.show_hole(ui, hole, _index, _count)
+			_set_mode(Mode.INTRO)
+		&"turn":
+			_on_turn(TurnInfo.new().from_dict(data))
+		&"swing_state":
+			_on_swing_state(data.player_id, StringName(data.state))
+		&"practice", &"shot":
+			# The practice ball is a ghost; the turn stays where it is.
+			if name == &"shot":
+				_set_mode(Mode.FLIGHT)
+			else:
+				_set_mode(Mode.AIM if ui.is_local(data.player_id) else Mode.WAIT)
+			_readout.show_swing(data, _units, name == &"practice")
+		&"outcome":
+			_banner_text.text = data.message
+			_banner.visible = data.message != ""
+			_skip.visible = false
+			_readout.show_result(data.penalty)
+		&"lobby":
+			if turn and mode == Mode.WAIT:
+				_show_waiting()
+
+
+func _on_turn(t: TurnInfo) -> void:
+	var new_shot := not turn or turn.player_id != t.player_id or turn.stroke != t.stroke or mode in [Mode.FLIGHT, Mode.INTRO]
+	turn = t
+	_update_hud()
+	if not new_shot:
+		return
+	_readout.fade()
+	if not ui.is_local(t.player_id):
+		_show_waiting()
+		_set_mode(Mode.WAIT)
+		return
+	var shared := ui.my_id == "" and ui.players.size() > 1
+	if shared and _last_local != t.player_id:
+		_who.text = "%s, you're up" % t.player_name
+		_who_detail.text = "Pass the phone to %s." % t.player_name
+		_set_mode(Mode.HANDOVER)
+	else:
+		_set_mode(Mode.AIM)
+	_last_local = t.player_id
+
+
+func _show_waiting(doing := "") -> void:
+	_who.text = turn.player_name
+	_who_detail.text = doing if doing != "" else "is lining up the shot"
+
+
+func _on_swing_state(player_id: String, state: StringName) -> void:
+	if not turn or player_id != turn.player_id or mode == Mode.FLIGHT:
+		return
+	if ui.is_local(player_id):
+		if state == &"idle":
+			if mode == Mode.SWING:
+				_set_mode(Mode.AIM)
+		else:
+			_set_mode(Mode.SWING)
+			_swing.set_state(state, turn, _practice)
+	else:
+		_show_waiting({ &"address": "is over the ball", &"back": "is swinging", &"down": "is swinging" }.get(state, ""))
+
+
+func set_meter(progress: Dictionary) -> void:
+	_swing.set_meter(progress)
+
+
+func _update_hud() -> void:
+	var p: PlayerInfo = ui.players.get(turn.player_id)
+	_hole_line.text = "Hole %d  ·  Par %d" % [turn.hole, turn.par]
+	_player_line.text = "%s, stroke %d" % [turn.player_name, turn.stroke]
+	_player_stripe.color = p.color if p else Color.WHITE
+	var w := ui.weather
+	_wind_dial.calm = roundi(w.wind_ms) == 0
+	_wind_dial.angle_deg = w.wind_from_deg + 180.0 - turn.setup.aim_deg
+	_wind_line.text = "Calm" if _wind_dial.calm else Kit.wind(w.wind_ms, _units)
+	var gusts := w.gust_ms - w.wind_ms >= 2.0
+	_air_line.text = Kit.temperature(w.temp_c, _units) + (", gusts %s" % Kit.wind(w.gust_ms, _units) if gusts else "") + (", rain" if w.rain_mm_h > 0.1 else "")
+	_distance.text = Kit.short_distance(turn.distance_m, _units) if turn.putting else Kit.distance(turn.distance_m, _units)
+	_lie.text = Surface.NAMES[turn.lie]
+	var flat := absf(turn.elevation_m) < (0.05 if turn.putting else 0.5)
+	_slope.text = "Level" if flat else "%s %s" % [_height(absf(turn.elevation_m)), "uphill" if turn.elevation_m > 0.0 else "downhill"]
+	_club.text = turn.club_name
+	_shape.visible = not turn.putting
+	var s := turn.setup
+	_shape.text = "Shape" if s.curve == 0.0 and s.height == 0.0 and s.spin == 0.0 else "Shaped"
+	var strength := "Swing %d%%" % roundi(turn.target_power * 100.0)
+	_carry.text = strength + " to reach the hole" if turn.putting else "Carries %s with a full swing" % Kit.distance(turn.preview_carry_m, _units)
+	_carry.get_parent().visible = not turn.preview.is_empty()
+	_map.set_turn(turn)
+
+
+## Small rises read better in inches than "0 ft".
+func _height(m: float) -> String:
+	if _units != &"metres" and m < 0.6:
+		return "%d in" % roundi(m * 39.3701)
+	return Kit.short_distance(m, _units)
+
+
+# --- What the player does ---
+
+func back() -> void:
+	if mode == Mode.SWING:
+		send(&"disarm")
+	else:
+		ui.open(PauseSheet.new())
+
+
+func _on_drag(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT and mode == Mode.AIM:
+		_drag += event.relative.x * (PUTT_AIM_DEG_PER_UNIT if turn.putting else AIM_DEG_PER_UNIT)
+	elif event is InputEventMouseButton and event.pressed and mode in [Mode.INTRO, Mode.FLIGHT] and ui.leads():
+		send(&"skip")
+
+
+## Aim changes go out once per frame, however many touch events arrived.
+func _process(_delta: float) -> void:
+	if _drag != 0.0 and mode == Mode.AIM:
+		send(&"aim", { delta = _drag })
+	_drag = 0.0
+
+
+func _step_club(step: int) -> void:
+	_pick_club(Clubs.next(turn.setup.club_id, step))
+
+
+func _pick_club(id: StringName) -> void:
+	if id != turn.setup.club_id:
+		send(&"club", { id = id })
+
+
+func _arm(practice: bool) -> void:
+	_practice = practice
+	send(&"arm", { practice = practice, putting = turn.putting })
+
+
+func _test_swing() -> void:
+	var profile := ui.settings.profile
+	var s := SwingResult.new()
+	s.putt = turn.putting
+	s.power = turn.target_power
+	s.omega = turn.target_power * (profile.putt_omega if s.putt else profile.full_omega)
+	s.tempo = 3.0
+	send(&"swing", { swing = s.to_dict(), practice = false })

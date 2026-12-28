@@ -1,0 +1,42 @@
+class_name PauseSheet
+extends UiScreen
+
+
+func build() -> void:
+	backing(Color(Kit.INK, 0.86))
+	var left := Kit.column([], 0)
+	left.add_child(_item("Keep playing", back))
+	if not ui.card.is_empty():
+		left.add_child(_item("Scorecard", func() -> void: ui.open(ScorecardSheet.new(&"look"))))
+	left.add_child(_item("On your TV" if ui.casting else "Cast to TV", func() -> void: send(&"cast")))
+	left.add_child(_item("How to play", func() -> void: ui.open(HelpSheet.new(0))))
+	left.add_child(_item("Settings", func() -> void: ui.open(SettingsSheet.new())))
+	left.add_child(_item("Leave round", _leave))
+	var people := Kit.column([Kit.label(ui.course_name, "Heading")], 12)
+	for id: String in ui.players:
+		var p: PlayerInfo = ui.players[id]
+		var buttons: Array = []
+		if ui.leads() and ui.players.size() > 1 and not (ui.my_id != "" and id == ui.my_id):
+			buttons.append(Kit.button("", _remove.bind(p), "Quiet", "close"))
+		people.add_child(PlayerRow.new(p, "", buttons))
+	page("Paused", Kit.row([Kit.scroll(left), Kit.scroll(people)], 72))
+
+
+func _item(text: String, action: Callable) -> Button:
+	var b := Kit.button(text, action, "Menu")
+	b.add_theme_font_size_override("font_size", 64)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	return b
+
+
+func _leave() -> void:
+	var text := "The round closes for everyone." if ui.hosting else "The others play on without you." if ui.my_id != "" else "You can resume it later from the start of this hole."
+	ui.open(ConfirmSheet.new("Leave this round?", text, "Leave round", ui.leave_round))
+
+
+func _remove(p: PlayerInfo) -> void:
+	ui.open(ConfirmSheet.new("Remove %s?" % p.name, "Their scores are taken off the card.", "Remove player", func() -> void:
+		send(&"remove_player", { id = p.id })
+		ui.players.erase(p.id)
+		ui.close(self)))
