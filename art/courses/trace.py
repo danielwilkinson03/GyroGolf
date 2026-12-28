@@ -7,8 +7,8 @@
 Claude reads them off the picture and the printed scorecard. This finds each one's real edge in the
 survey and writes `<course>.json`, in the same form as OpenStreetMap's own data. Outlines under
 `drawn` were read off a public aerial photo instead (`--photo` puts it behind the pictures), for
-edges the survey is too old or too faint to show. `retag` corrects OpenStreetMap's own tags, by way
-id. A course that OpenStreetMap has already mapped needs only those two.
+edges the survey is too old or too faint to show. `retag` corrects OpenStreetMap's own tags, by id
+(w for way, r for relation). A course that OpenStreetMap has already mapped needs only those two.
 `game/tests/bake_course.gd` then builds the course file from that and OpenStreetMap's surroundings.
 """
 import argparse

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Builds the courses that OpenStreetMap has only an outline of, or has wrong in places. A layout's
 ## `elements` were traced from public laser surveys and aerial photos by art/courses/trace.py; its
-## `retag` corrects the tags of ways in OpenStreetMap, by id. Everything else comes from OpenStreetMap.
+## `retag` corrects tags in OpenStreetMap, by id with w for way or r for relation. Everything else comes from OpenStreetMap.
 ##   godot --headless --path game -s res://tests/bake_course.gd -- <out-dir> <layout.json> "name" "place" s,w,n,e
 
 const ImportTool := preload("res://tests/import_tool.gd")
@@ -18,8 +18,7 @@ class TracedImporter extends CourseImporter:
 			var map: Dictionary = JSON.parse_string(answer.body.get_string_from_utf8())
 			map.elements = map.elements.filter(func(e: Dictionary) -> bool: return not _is_traced_too(e)) + traced
 			for e: Dictionary in map.elements:
-				if e.type == "way" and retag.has(str(int(e.id))):
-					e.tags = retag[str(int(e.id))]
+				e.tags = retag.get(str(e.type)[0] + str(int(e.id)), e.get("tags", {}))
 			answer.body = JSON.stringify(map).to_utf8_buffer()
 		return answer
 

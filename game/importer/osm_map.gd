@@ -128,7 +128,7 @@ func _add_course(e: Dictionary, t: Dictionary, ref: String) -> void:
 	var total := 0.0
 	for rings: Array in pieces:
 		total += Shapes.area(rings[0])
-	var c := { name = str(t.get("name", "")), pieces = pieces, area = total }
+	var c := { name = str(t.get("name", "")), pieces = pieces, area = total, wild = t.get("natural") == "grassland" }
 	if is_this:
 		course = c
 	else:

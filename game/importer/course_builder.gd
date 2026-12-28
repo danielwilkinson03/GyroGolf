@@ -31,7 +31,8 @@ static func build(id: String, name: String, place: String, map: OsmMap, loop: Di
 	b._collect_shapes()
 	b._sample_heights(heights)
 	c.climate = b._climate(canopy)
-	b._add_unmown_land()
+	if c.climate == "desert" or map.course.wild:
+		b._add_unmown_land()
 	b._paint(canopy)
 	b._add_holes()
 	b._shape_ground(heights.fine)
@@ -144,8 +145,8 @@ func _add_missing_fairway(d: HolePlan.Draft, length: float) -> void:
 		_shapes[Surface.FAIRWAY].append(rings)
 
 
-## Where someone has outlined the mown rough of a course, the rest of its land is left wild: desert,
-## or tall grass. Holes without those outlines keep mown grass round them, as there is no telling.
+## Where someone has outlined the mown rough of a desert or prairie course, the rest of its land is
+## wild. Elsewhere it is more likely mown and only partly mapped. Holes without those outlines keep mown grass round them, as there is no telling.
 func _add_unmown_land() -> void:
 	var grass: Array[Array] = []
 	for d: HolePlan.Draft in _drafts:
@@ -177,6 +178,7 @@ func _add_unmown_land() -> void:
 
 
 func _has_mapped_rough(d: HolePlan.Draft) -> bool:
+	var mown := _map.shapes.filter(func(s: Dictionary) -> bool: return s.surface == Surface.ROUGH and s.tags.get("golf") != "driving_range")
 	var length := Shapes.line_length(d.line)
 	var hits := 0
 	var n := 0
@@ -185,7 +187,7 @@ func _has_mapped_rough(d: HolePlan.Draft) -> bool:
 		var side := (Shapes.point_along(d.line, at + 10.0) - Shapes.point_along(d.line, at - 10.0)).normalized().orthogonal()
 		for off: float in [-28.0, -20.0, 20.0, 28.0]:
 			n += 1
-			hits += int(_shapes[Surface.ROUGH].any(func(rings: Array) -> bool: return Shapes.contains(rings, p + side * off)))
+			hits += int(mown.any(func(s: Dictionary) -> bool: return Shapes.contains(s.rings, p + side * off)))
 	return hits > n * 0.2
 
 

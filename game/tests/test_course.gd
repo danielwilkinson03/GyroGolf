@@ -131,6 +131,17 @@ func test_wild_land_between_mapped_rough() -> void:
 	check(bare.call(Vector2(0, -200)) and not bare.call(Vector2(0, -370)), "grass stays round the hole without mapped rough")
 
 
+func test_only_wild_courses_get_wild_land() -> void:
+	var hole := _way(2, { golf = "hole", ref = "1" }, [Vector2(-200, 0), Vector2(150, 0)])
+	var mown := [Vector2(-260, -60), Vector2(260, -60), Vector2(260, 60), Vector2(-260, 60), Vector2(-260, -60)]
+	for wild: bool in [true, false]:
+		for tag: String in ["rough", "driving_range"]:
+			var map := _map([hole, _way(3, { golf = tag }, mown)])
+			map.course.wild = wild
+			var deep := _build(map).surface_at(0, 100) == Surface.DEEP_ROUGH
+			check(deep == (wild and tag == "rough"), "wild land beside a mapped %s, wild course: %s" % [tag, wild])
+
+
 func test_cutting_keeps_ground_shut_in_by_a_hole() -> void:
 	var square := func(a: Vector2, b: Vector2) -> PackedVector2Array: return PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)])
 	# A C-shaped cut closed by a hole that was already there, with another hole in the middle.
