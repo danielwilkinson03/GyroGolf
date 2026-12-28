@@ -10,9 +10,12 @@ signal course_received(course: CourseData)                          ## on a gues
 signal player_left(player_id: String)
 signal player_returned(player_id: String)
 signal disconnected(reason: String)
+signal notice(text: String)                                          ## to show the player
 
 var hosting := false
 var connected := false
+## This phone's PlayerInfo.id in the session, "" when playing alone.
+var my_id := ""
 
 
 ## Awaitable. {ok, error, code, link}: the code guests type and the link for the QR picture.
@@ -33,6 +36,16 @@ func leave() -> void:
 
 ## Host: to every guest. Late or returning guests get what they missed.
 func send_event(_name: StringName, _data: Dictionary) -> void:
+	pass
+
+
+## Guest: this course is loaded, so events may start.
+func course_ready(_course: CourseData) -> void:
+	pass
+
+
+## Host: disconnects a phone, then emits player_left.
+func remove_player(_id: String) -> void:
 	pass
 
 
