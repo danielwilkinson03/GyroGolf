@@ -31,7 +31,7 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 | Name | Data |
 |---|---|
 | `round` | course_id, course_name, config (RoundConfig), weather (WeatherState), players [PlayerInfo] |
-| `hole` | hole (HoleData), index, count. The stage flies over it, then says `flyover_finished` |
+| `hole` | hole (HoleData), index, count, weather (WeatherState: live weather is read again for each hole). The stage flies over it, then says `flyover_finished` |
 | `turn` | a TurnInfo. Sent twice after each change: at once, then again with `preview` filled in |
 | `swing_state` | player_id, state: idle, arming, address, back, down, missed. text: a short tip after missed |
 | `practice` | like `shot`, for a ghost ball; nothing is recorded |

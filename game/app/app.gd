@@ -280,12 +280,17 @@ func _show(name: StringName, data: Dictionary) -> void:
 			for p: Dictionary in data.players:
 				_left_handed[p.id] = p.left_handed
 		&"hole":
+			if data.has("weather"):
+				view.set_weather(WeatherState.new().from_dict(data.weather))
 			view.show_hole(HoleData.new().from_dict(data.hole))
 		&"turn":
 			_turn_player = data.player_id
 		&"shot", &"outcome":
 			# The turn is over however it ended, so passing the phone on can't count as a swing.
 			_disarm()
+		&"scorecard":
+			if game:
+				_refresh_weather(game)
 		&"round_over":
 			if game:
 				DirAccess.remove_absolute(ROUND_PATH)
@@ -297,6 +302,22 @@ func _show(name: StringName, data: Dictionary) -> void:
 		# A swing sent just as the connection broke never arrived, and the turn is still open.
 		_close_swing()
 	stage.handle_event(name, data)
+
+
+## A round takes hours, so it follows the real weather from hole to hole. The players are reading the
+## scorecard meanwhile; an answer that comes too late is used for the hole after.
+func _refresh_weather(for_game: Game) -> void:
+	var mode := for_game.rules.config.weather
+	if mode != &"live":
+		return
+	var fresh: WeatherState = await weather.fetch(for_game.course.lat, for_game.course.lon, mode)
+	if not is_instance_valid(for_game):
+		return
+	if not fresh.live:
+		# Out of reach: the last weather stays, and the screen says that it isn't live any more.
+		fresh = WeatherState.new().from_dict(for_game.weather.to_dict())
+		fresh.live = false
+	for_game.next_weather = fresh
 
 
 ## A guest who starts a round of their own is no longer waiting for the host's.

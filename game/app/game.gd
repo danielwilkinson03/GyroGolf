@@ -13,6 +13,8 @@ enum Phase { IDLE, INTRO, PREPARING, AIMING, FLYING, OUTCOME, SCORECARD, OVER }
 var phase := Phase.IDLE
 var course: CourseData
 var weather: WeatherState
+## Takes over when the next hole starts, so conditions never change under someone who is aiming.
+var next_weather: WeatherState
 var rules: RoundRules
 var turn: TurnInfo
 
@@ -129,7 +131,10 @@ func _announce_round() -> void:
 
 func _begin_hole() -> void:
 	phase = Phase.INTRO
-	event.emit(&"hole", { hole = rules.hole().to_dict(), index = rules.hole_index, count = rules.hole_numbers.size() })
+	if next_weather:
+		weather = next_weather
+		next_weather = null
+	event.emit(&"hole", { hole = rules.hole().to_dict(), index = rules.hole_index, count = rules.hole_numbers.size(), weather = weather.to_dict() })
 
 
 func _next_turn() -> void:
