@@ -56,6 +56,7 @@ func _init() -> void:
 	sun.shadow_bias = 0.04
 	sun.shadow_blur = 1.2
 	add_child(sun)
+	RenderingServer.directional_shadow_atlas_set_size(4096, true)
 
 
 static func look_for(w: WeatherState) -> StringName:

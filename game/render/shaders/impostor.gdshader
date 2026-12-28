@@ -46,7 +46,7 @@ void fragment() {
 	vec3 n = texture(normal, vec3(uv, layer)).rgb * 2.0 - 1.0;
 	vec3 wn = vec3(right.x, 0.0, right.y) * n.x + vec3(0.0, 1.0, 0.0) * n.y + vec3(-right.y, 0.0, right.x) * n.z;
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
-	ALBEDO = mix(t.rgb * tint * 1.1, vec3(0.8, 0.84, 0.9), course_look.z * 0.5);
+	ALBEDO = mix(t.rgb * tint * vec3(0.95, 1.08, 1.05), vec3(0.8, 0.84, 0.9), course_look.z * 0.5);
 	ROUGHNESS = 1.0;
 	AO = 0.8;
 }
@@ -56,5 +56,5 @@ void light() {
 	float through = pow(clamp(dot(-VIEW, LIGHT), 0.0, 1.0), 3.0) * 0.5 + 0.08;
 	// The crown shades itself: without real shadows this has to darken the far side.
 	float s = clamp(ndl * 0.85 + 0.15, 0.0, 1.0);
-	DIFFUSE_LIGHT += LIGHT_COLOR * cloud * (s * s * 0.85 + vec3(1.1, 1.2, 0.35) * through) / PI;
+	DIFFUSE_LIGHT += LIGHT_COLOR * cloud * (s * s * 0.85 + vec3(0.95, 1.1, 0.35) * through) / PI;
 }

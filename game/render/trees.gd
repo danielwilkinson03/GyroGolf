@@ -244,6 +244,7 @@ static func _leaves(atlas: String) -> ShaderMaterial:
 	m.shader = preload("res://render/shaders/leaves.gdshader")
 	m.set_shader_parameter(&"albedo", load("res://assets/nature/%s_albedo.png" % atlas))
 	m.set_shader_parameter(&"normal", load("res://assets/nature/%s_normal.png" % atlas))
+	m.set_shader_parameter(&"fill", 0.5 if atlas == "spruce" else 0.28)
 	return m
 
 

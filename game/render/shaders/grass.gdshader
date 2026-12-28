@@ -61,7 +61,7 @@ void vertex() {
 	base = mix(base, base * vec3(1.1, 1.1, 1.0), smoothstep(-0.05, 0.05, max(za.r, za.b)));
 	vec3 straw = vec3(0.21, 0.175, 0.08);
 	base = mix(base, straw * (0.6 + 0.6 * rnd), clamp(deep * smoothstep(0.25, 0.8, clump + rnd * 0.4) * 0.8 + step(0.975, rnd) * 0.6, 0.0, 1.0));
-	tint = base * (0.75 + 0.5 * rnd) * mix(0.55, 1.45, along);
+	tint = base * (0.75 + 0.5 * rnd) * (0.72 + 0.56 * tuft) * mix(0.4, 1.55, along);
 	tint = mix(tint, vec3(0.8, 0.84, 0.9), course_look.z * 0.7);
 	tint *= 1.0 - 0.2 * course_look.y;
 	vec4 shade = textureLod(course_shade, shade_uv(root), 0.0);

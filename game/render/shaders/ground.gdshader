@@ -105,6 +105,8 @@ void fragment() {
 		lay(g, w, (woods - 0.5) * 3.0, 0.8, 0.6);
 	}
 
+	g.color *= mix(0.62, 1.0, smoothstep(3.0, 26.0, dist));      // shaded by the standing blades drawn near the camera
+
 	// Mown turf.
 	vec2 mow = texture(course_mow, uv).rg * 2.0 - 1.0;
 	mow = length(mow) > 0.1 ? normalize(mow) : vec2(0.0, 1.0);
