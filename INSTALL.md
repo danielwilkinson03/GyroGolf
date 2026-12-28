@@ -1,3 +1,5 @@
+> **Old game, no longer built.** The game is being rebuilt from the ground up. These steps are kept for reference only.
+
 # Installing GyroGolf on Google TV and Android phones
 
 Two sideloaded apps. During play there is no computer or server involved: the TV runs the
@@ -199,15 +201,4 @@ adb -s <PHONE_SERIAL> uninstall app.gyrogolf.phone
 
 ## Signing
 
-Both apps are signed with one RSA-3072 key in `android/keystore/gyrogolf.jks`, committed to this
-private repo with its passwords in `android/keystore/keystore.properties`. Every CI build signs
-the same way, so updates install over the top.
-
-Certificate SHA-256: `20:FC:39:0A:91:9C:1A:5C:3F:2F:0B:E7:42:96:8B:3A:3C:0E:A0:EF:7B:F9:1C:04:33:61:53:9A:1C:8E:E6:ED`
-
-Trade-off: anyone with read access to the repo can sign an APK that Android accepts as an update
-to these apps. That only matters if they can also get it onto your devices, which still requires
-adb access to them. If the repo ever becomes public or gains collaborators you don't fully trust,
-move the keystore into GitHub Actions secrets and rotate it. Rotating means one uninstall and
-reinstall, which loses the TV's imported courses. Keep a backup of the keystore: if it's lost,
-the same applies.
+The old game's signing key is retired and the old apps are no longer built. Uninstall them.
