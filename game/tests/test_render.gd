@@ -192,3 +192,64 @@ func test_ponds_can_mirror_every_tree() -> void:
 		var at := Vector2i(((Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / ground._shade_cell).floor())
 		var top := image.get_pixelv(at).b * 255.0 * GroundData.TOP_UNIT
 		check(top > course.trees[o + 2] * 0.5, "treetop %d is %.1f of %.1f m" % [i, top, course.trees[o + 2]])
+
+
+func test_decoration_stays_out_of_play() -> void:
+	var c := CourseLibrary.read_file("res://course/builtin/w51990955.course")
+	var plants := Undergrowth.plan(c)
+	check(plants.size() > 20, "plants on the course: %d patches" % plants.size())
+	for key: String in plants:
+		var rows: PackedFloat32Array = plants[key]
+		var p := Vector2(rows[3], rows[11])
+		check(Scatter.from_play(c, p) >= 16.0, "%s is %.0f m from play" % [key, Scatter.from_play(c, p)])
+		check(c.surface_at(p.x, p.y) not in [Surface.FAIRWAY, Surface.TEE, Surface.FRINGE, Surface.GREEN, Surface.BUNKER], "%s is not on mown turf" % key)
+	var animals := Wildlife.plan(c)
+	check(not animals.is_empty(), "animals at the ponds")
+	for group in animals:
+		var at := Vector2(group.at.x, group.at.z)
+		if group.id == "duck":
+			check(c.surface_at(at.x, at.y) == Surface.WATER, "ducks swim")
+		else:
+			check(Scatter.from_play(c, at) >= 22.0, "geese keep out of play")
+	var house := Company.plan(c)
+	check(house.is_empty() or Scatter.from_play(c, Vector2(house.at.x, house.at.z)) >= 48.0, "the clubhouse is out of play")
+
+
+func test_other_groups_keep_their_distance() -> void:
+	var c := CourseLibrary.read_file("res://course/builtin/w51990955.course")
+	var company := Company.new()
+	add_child(company)
+	company.show_plan(c, {})
+	var met := 0
+	for hole in c.holes:
+		company.show_hole(hole)
+		met += company._placed
+		for i in company._placed:
+			var p := Vector2(company._people[i].position.x, company._people[i].position.z)
+			check(Scatter.from_line(hole, p) > Company.CLEAR - 8.0, "person %d on hole %d" % [i, hole.number])
+		for cart in company._carts:
+			check(Scatter.from_line(hole, Vector2(cart.position.x, cart.position.z)) >= 8.0, "cart on hole %d" % hole.number)
+	check(met > 0, "there are other people about")
+	var night := WeatherState.new()
+	night.sun_elevation_deg = -30.0
+	company.apply(night)
+	check(company._people.all(func(g: Golfer) -> bool: return not g.visible), "nobody plays at night")
+	company.queue_free()
+
+
+func test_weather_can_change_again_and_again() -> void:
+	var view := CourseView.new()
+	add_child(view)
+	await view.load_course(course)
+	view.show_hole(course.holes[0])
+	await get_tree().process_frame
+	var nodes := view.find_children("*", "", true, false).size()
+	for i in 6:
+		var w := WeatherState.new()
+		w.sun_elevation_deg = [45.0, 5.0, -30.0][i % 3]
+		w.cloud = i / 5.0
+		w.rain_mm_h = 3.0 * (i % 2)
+		await view.set_weather(w)
+	check(view.find_children("*", "", true, false).size() == nodes, "nothing is left behind")
+	view.queue_free()
+	await get_tree().process_frame

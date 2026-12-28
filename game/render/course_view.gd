@@ -143,6 +143,9 @@ func set_quality(level: StringName) -> void:
 			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 			get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED
 		_light.sun.shadow_enabled = false
+		_light.hide_rays()
+		if _undergrowth:
+			_undergrowth.hide()
 		if _grass:
 			_grass.hide()
 			_grass.set_process(false)

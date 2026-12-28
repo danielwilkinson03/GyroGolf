@@ -31,7 +31,11 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	print("loaded in %d ms" % (Time.get_ticks_msec() - start))
 	for weather_name: String in args[2].split(",") if args.size() > 2 else ["partly"]:
+		start = Time.get_ticks_msec()
+		RenderingServer.render_loop_enabled = false
 		await view.set_weather(_weather(weather_name))
+		RenderingServer.render_loop_enabled = true
+		print("%s set in %d ms" % [weather_name, Time.get_ticks_msec() - start])
 		for id: String in args[1].split(",") if args.size() > 1 and args[1] != "all" else VIEWS.keys():
 			var v: Array = VIEWS[id]
 			var hole := course.holes[clampi(first + int(v[0]) - 2, 0, course.holes.size() - 1)]

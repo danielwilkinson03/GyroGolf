@@ -45,10 +45,12 @@ static func _along_water(course: CourseData, rng: RandomNumberGenerator, out: Di
 				var at := a + along * d + along.orthogonal() * rng.randf_range(-0.7, 0.7)
 				d += rng.randf_range(0.45, 0.95)
 				var here := noise.get_noise_2dv(at)
-				if here < 0.07 or not Scatter.inside(course, at) or not _is_wild(course, at) or Scatter.from_play(course, at) < 16.0:
-					# Bare banks get a few stones instead.
-					if here < -0.12 and rng.randf() < 0.10 and Scatter.inside(course, at) and _is_wild(course, at):
-						_put(course, out, "stones", at, rng, rng.randf_range(0.5, 1.1), Color.WHITE)
+				# Bare banks get a few stones instead of reeds.
+				var stony := here < -0.12 and rng.randf() < 0.10
+				if here < 0.07 and not stony or not Scatter.inside(course, at) or not _is_wild(course, at) or Scatter.from_play(course, at) < 16.0:
+					continue
+				if stony:
+					_put(course, out, "stones", at, rng, rng.randf_range(0.5, 1.1), Color.WHITE)
 					continue
 				_put(course, out, "reeds_a" if rng.randf() < 0.5 else "reeds_b", at, rng, rng.randf_range(0.7, 1.15), Color.WHITE)
 

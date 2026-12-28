@@ -15,8 +15,8 @@ const LOOKS := {
 	low_partly = { height = 17.0, sun = Color(1.0, 0.82, 0.62), energy = 2.8, sky = 1.0, fill = 0.25, haze = Color(0.74, 0.74, 0.77), lit = 1.6, shade = Color(0.40, 0.42, 0.50) },
 	sunset = { height = 9.0, sun = Color(1.0, 0.62, 0.36), energy = 2.5, sky = 0.7, fill = 1.3, haze = Color(0.85, 0.66, 0.52), lit = 1.3, shade = Color(0.30, 0.26, 0.32) },
 	sunset_cloudy = { height = 9.0, sun = Color(1.0, 0.60, 0.36), energy = 2.1, sky = 0.75, fill = 1.3, haze = Color(0.76, 0.63, 0.55), lit = 1.1, shade = Color(0.28, 0.24, 0.29) },
-	dusk = { height = 14.0, sun = Color(1.0, 0.80, 0.66), energy = 2.3, sky = 0.85, fill = 1.9, haze = Color(0.62, 0.55, 0.64), lit = 0.55, shade = Color(0.18, 0.16, 0.24) },
-	night = { height = 32.0, sun = Color(0.62, 0.76, 1.0), energy = 2.4, sky = 0.35, fill = 0.75, haze = Color(0.10, 0.15, 0.24), lit = 0.12, shade = Color(0.02, 0.03, 0.05) },
+	dusk = { height = 14.0, sun = Color(1.0, 0.80, 0.66), energy = 2.3, sky = 0.85, fill = 1.9, haze = Color(0.62, 0.55, 0.64), lit = 0.9, shade = Color(0.36, 0.28, 0.38) },
+	night = { height = 32.0, sun = Color(0.62, 0.76, 1.0), energy = 2.4, sky = 0.35, fill = 0.75, haze = Color(0.10, 0.15, 0.24), lit = 0.35, shade = Color(0.07, 0.12, 0.20) },
 }
 
 var sun := DirectionalLight3D.new()
@@ -66,6 +66,11 @@ func _init() -> void:
 	sun.shadow_blur = 1.2
 	add_child(sun)
 	RenderingServer.directional_shadow_atlas_set_size(4096, true)
+
+
+## For a machine that draws on the processor.
+func hide_rays() -> void:
+	_rays.mesh = null
 
 
 ## Past this many metres the ground shader uses the precomputed tree shade.
