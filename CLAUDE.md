@@ -12,12 +12,13 @@ Godot is downloaded on first use; nothing else to install.
 - Run any scene the same way: `xvfb-run -a "$GODOT" --path game res://path/to/scene.tscn` after `source tools/env.sh`.
 - Build: `tools/build.sh arm64` makes `build/gyrogolf-arm64.apk` (the first run downloads about 2 GB).
 - `.github/workflows/app.yml` tests, builds and plays a hole on an emulator, then publishes the download as release `pr-<number>` for a pull request or `latest` for the default branch. Its pictures are in the `emulator` artifact and on the release.
+- Native plugin alone, with its tests: `tools/build-plugin.sh` (`tools/build.sh` runs it too)
 - Rebuild the sounds from their recordings: `pip install numpy scipy pyarrow requests && python3 game/audio/source/make_sounds.py`. Needs ffmpeg. Change the script, not the sound files. Use only CC0 recordings: the repo is public, so licences that ban sharing the files don't fit.
 - Install to the phone: the owner downloads the APK straight to the phone. Never require a computer or `adb` to install, play or send logs.
 
 ## Layout
 - `game/`: the Godot project. One folder per piece, see `docs/ARCHITECTURE.md`.
-- `android/`: the native plugin (sensors, casting, sharing), added by the phone piece
+- `android/`: the native plugin (sensors, casting, sharing). Only `game/platform/platform.gd` talks to it; `game/addons/gyrogolf/` puts it in the app
 - `art/`: Blender scripts that make the models, added by the graphics piece
 - `tools/`: scripts to test, picture and build
 - `test/fixtures/swings/`: real gyroscope recordings from a Pixel 9 Pro. The README there explains the format.

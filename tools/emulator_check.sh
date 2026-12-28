@@ -5,6 +5,7 @@
 set -u
 APK=$1; OUT=$2; APP=app.gyrogolf.play
 mkdir -p "$OUT"
+DRAW_WITH=${DRAW_WITH:---rendering-method,gl_compatibility}
 
 fail() {
   echo "EMULATOR CHECK FAILED: $*"
@@ -30,15 +31,27 @@ wait_for() { # stage seconds
   done
   fail "never reached '$1' in $2 seconds"
 }
-picture() { # name. The app must be what is on the screen, with no pop-up over it.
+blank() { # picture. A drawn screen has hundreds of colours, even in the menu.
+  python3 -c '
+import sys
+from PIL import Image
+colours = Image.open(sys.argv[1]).convert("RGB").resize((600, 270)).getcolors(200)
+sys.exit(0 if colours else 1)' "$1"
+}
+picture() { # name. The app must be what is on the screen, drawn, with no pop-up over it.
   local focus
   for _ in $(seq 45); do # the emulator is slow to bring a window to the front
     focus=$(adb shell dumpsys window | grep mCurrentFocus)
     case $focus in *"$APP"*) break ;; esac
     sleep 1
   done
-  adb exec-out screencap -p >"$OUT/$1.png"
   case $focus in *"$APP"*) ;; *) fail "something else covers the app at '$1': $focus" ;; esac
+  for _ in $(seq 10); do
+    adb exec-out screencap -p >"$OUT/$1.png"
+    blank "$OUT/$1.png" || return 0
+    sleep 1
+  done
+  fail "the screen is blank at '$1'"
 }
 
 adb wait-for-device
@@ -49,7 +62,7 @@ adb install -r "$APK" || fail "could not install"
 adb logcat -c
 # The emulator's software Vulkan stops drawing after a few frames, so the app runs on OpenGL here.
 # This checks that the app works on Android; tools/screenshots.sh checks the real Vulkan picture.
-adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility,--,--autoplay" || fail "could not open"
+adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "$DRAW_WITH,--,--autoplay" || fail "could not open"
 wait_for menu 180
 sleep 3; picture 1-menu
 wait_for tee 300
@@ -58,6 +71,37 @@ wait_for flight 120
 sleep 1; picture 3-flight
 wait_for landed 180
 sleep 6; picture 4-next-shot
+
+# The phone's own features, each started by a join link.
+check() { adb shell am start -a android.intent.action.VIEW -d "gyrogolf://join?check=$1" -n "$APP/com.godot.game.GodotAppLauncher" >/dev/null; }
+log_has() { # text what-failed
+  for _ in $(seq 40); do adb logcat -d -s godot | grep -qE "$1" && return; sleep 1; done
+  fail "$2"
+}
+covered_by() { # name window: Android's own screen must open over the app
+  for _ in $(seq 20); do
+    adb shell dumpsys window | grep mCurrentFocus | grep -qiE "$2" && { sleep 2; adb exec-out screencap -p >"$OUT/$1.png"; return; }
+    sleep 1
+  done
+  fail "$1 did not open"
+}
+check motion
+log_has "\[motion\] [0-9]+ samples" "no motion samples"
+MOTION=$(adb logcat -d -s godot | grep -m1 -oE "\[motion\] .*")
+echo "$MOTION"
+# The game stood still for 500 ms at a time: a gap anywhere near that means lost samples.
+echo "$MOTION" | grep -qE "longest gap [0-9]{1,2}\.[0-9] ms" || fail "motion samples were lost"
+adb shell settings put global overlay_display_devices 1280x720/213
+log_has "\[cast\] on" "a second screen was not noticed"
+adb shell settings put global overlay_display_devices none
+log_has "\[cast\] off" "a removed screen was not noticed"
+check cast
+covered_by 5-cast-picker "com.android.settings"
+adb shell input keyevent BACK; sleep 3
+check logs
+covered_by 6-share-logs "chooser|resolver"
+adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"
+grep -qF "$MOTION" "$OUT/gyrogolf-log.txt" || fail "the shared log is incomplete"
 if adb logcat -d -s godot | grep -E "SCRIPT ERROR"; then fail "script errors"; fi
 adb logcat -d >"$OUT/logcat.txt"
 echo "EMULATOR CHECK OK"

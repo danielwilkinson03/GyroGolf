@@ -84,6 +84,16 @@ jobs:
 
   emulator:
     needs: build
+    strategy: # Temporary: finds a set-up whose screen isn't black.
+      fail-fast: false
+      matrix:
+        gpu: [swiftshader_indirect, swangle, lavapipe]
+        draw: ["--rendering-method,gl_compatibility", "--rendering-method,mobile"]
+        api: [36]
+        include:
+          - {gpu: swiftshader_indirect, draw: "--rendering-driver,opengl3", api: 34}
+    env:
+      DRAW_WITH: ${{ matrix.draw }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -99,17 +109,17 @@ jobs:
       - run: pip install --quiet --break-system-packages pillow
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: pixel_7
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim -memory 4096
           script: tools/emulator_check.sh app/gyrogolf-x86_64.apk emulator
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: emulator
+          name: emulator-${{ strategy.job-index }}
           path: emulator
 
   publish:
