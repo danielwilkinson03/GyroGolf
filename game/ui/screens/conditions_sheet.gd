@@ -20,8 +20,9 @@ func build() -> void:
 	var wind := "Calm"
 	if roundi(w.wind_ms) > 0:
 		wind = "%s from the %s" % [Kit.wind(w.wind_ms, ui.settings.units), Kit.compass(w.wind_from_deg)]
-		if w.gust_ms - w.wind_ms >= 2.0:
-			wind += ", gusts %s" % Kit.wind(w.gust_ms, ui.settings.units)
+	var gusty := w.gust_ms - w.wind_ms >= 2.0
+	if gusty:
+		wind += ", gusts %s" % Kit.wind(w.gust_ms, ui.settings.units)
 	_list.add_child(Kit.label(_source(w), "Small", true))
 	var wind_effect := _add("Wind", wind)
 	var air_effect := _add("Air", "%s, %d%% humidity" % [Kit.temperature(w.temp_c, ui.settings.units), roundi(w.humidity)])
@@ -36,7 +37,7 @@ func build() -> void:
 	var found: Array[Dictionary] = []
 	await _work.run(func() -> void: found.append(Conditions.effects(w, altitude, player)))
 	var change := found[0]
-	wind_effect.text = "No wind to allow for." if roundi(w.wind_ms) == 0 else "Drives finish %s straight into it and %s straight downwind." % [_change(change.into), _change(change.with)]
+	wind_effect.text = ("Gusts can still push the ball a little." if gusty else "No wind to allow for.") if roundi(w.wind_ms) == 0 else "Drives finish %s straight into it and %s straight downwind." % [_change(change.into), _change(change.with)]
 	air_effect.text = "Drives carry %s compared with a mild day at sea level." % _change(change.air)
 	ground_effect.text = "Drives roll %s compared with usual turf." % _change(change.ground)
 	if w.rain_mm_h >= Conditions.RAIN_SEEN:
@@ -47,6 +48,11 @@ func build() -> void:
 		sky_effect.text = "Harder to see far, but the ball flies the same."
 	else:
 		sky_effect.text = "Dry. The sky changes the light, not the ball."
+
+
+## True once every line is filled in, for the tests and pictures.
+func ready_to_read() -> bool:
+	return _list.find_children("*", "Label", true, false).all(func(l: Label) -> bool: return l.text != "")
 
 
 func _source(w: WeatherState) -> String:

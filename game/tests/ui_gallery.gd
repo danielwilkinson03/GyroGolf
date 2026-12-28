@@ -90,6 +90,11 @@ func scenes() -> Dictionary:
 			start_hole()
 			turn()
 			press("Conditions"),
+		"conditions_light_wind": func() -> void:
+			weather = WeatherState.new().from_dict({ live = true, wind_ms = 0.4, gust_ms = 5.0 })
+			start_hole()
+			turn()
+			press("Conditions"),
 		"conditions_storm": func() -> void:
 			storm()
 			start_hole()

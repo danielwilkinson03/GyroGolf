@@ -30,6 +30,9 @@ func _run() -> void:
 		if gallery.ui.page() is PlayScreen and gallery.ui.page().turn:
 			stage.handle_event(&"turn", gallery.ui.page().turn.to_dict())
 		await get_tree().create_timer(0.2).timeout
+		var top := gallery.ui.top()
+		while top is ConditionsSheet and not top.ready_to_read():
+			await get_tree().process_frame
 		RenderingServer.render_loop_enabled = true
 		for i in 2:
 			await RenderingServer.frame_post_draw
