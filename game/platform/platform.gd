@@ -12,6 +12,7 @@ signal join_link(text: String)
 
 var casting := false
 var has_motion := false
+var haptics_on := true
 
 
 func start_motion() -> void:
@@ -24,6 +25,11 @@ func stop_motion() -> void:
 
 ## kind: tick, address, strike, error.
 func haptic(_kind: StringName) -> void:
+	pass
+
+
+## Opens a QR scanner; the answer arrives as `join_link`.
+func scan_join_code() -> void:
 	pass
 
 
