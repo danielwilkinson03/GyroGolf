@@ -200,10 +200,12 @@ func _start_round(config: RoundConfig, player_dicts: Array) -> void:
 
 func _resume_round() -> void:
 	var saved := _load(ROUND_PATH)
-	if saved.is_empty():
+	var players: Variant = saved.get("players")
+	if not saved.get("config") is Dictionary or not players is Array \
+			or not players.all(func(p: Variant) -> bool: return p is Dictionary):
 		return _refuse_save()
 	_leave_host()
-	if session.hosting and not saved.get("players", []).any(func(p: Dictionary) -> bool: return p.get("id") == session.my_id):
+	if session.hosting and not players.any(func(p: Dictionary) -> bool: return p.get("id") == session.my_id):
 		_tell(&"notice", { text = "That round was played on one phone. Leave the lobby to resume it." })
 		return
 	var ready := await _load_for_round(RoundConfig.new().from_dict(saved.config))
