@@ -6,6 +6,7 @@ const MPH := 0.44704
 ## Ball speed for each rad/s of putting stroke: the putter head swings about 1.1 m from the hands'
 ## pivot, and the ball leaves about 1.2 times faster than the head.
 const PUTT_SPEED_PER_OMEGA := 1.35
+const MAX_PUTT_SPEED := 12.0
 
 ## Club speed of a full swing compared with a tour player.
 const LEVEL_SPEED := { &"pro": 1.0, &"amateur": 0.85, &"junior": 0.65 }
@@ -37,24 +38,26 @@ const LIES := {
 ## Swing + club + lie -> launch conditions.
 static func launch(swing: SwingResult, setup: ShotSetup, lie: int, player: PlayerInfo) -> Launch:
 	var help: Dictionary = HELP.get(player.difficulty, HELP[&"normal"])
-	var face := _soften(swing.face_deg, help.face, help)
-	var path := _soften(swing.path_deg, help.path, help)
+	var face := _soften(_finite(swing.face_deg), help.face, help)
+	var path := _soften(_finite(swing.path_deg), help.path, help)
+	# Swings and shapes are measured as open/closed and draw/fade, which are mirrored for left-handers.
+	var side := -1.0 if player.left_handed else 1.0
 	var l := Launch.new()
 	if Clubs.is_putter(setup.club_id):
-		l.speed = maxf(swing.omega, 0.0) * PUTT_SPEED_PER_OMEGA
+		l.speed = clampf(_finite(swing.omega) * PUTT_SPEED_PER_OMEGA, 0.0, MAX_PUTT_SPEED)
 		l.club_speed = l.speed / 1.2
-		l.azimuth_deg = face * 0.9 + path * 0.1
+		l.azimuth_deg = side * (face * 0.9 + path * 0.1)
 		return l
 
 	var tour: Array = Clubs.TOUR[setup.club_id]
 	var loft: float = tour[4]
 	var level: float = LEVEL_SPEED.get(player.level, LEVEL_SPEED[&"amateur"])
 	# Swinging harder than your calibrated full swing helps, but less and less.
-	var power := maxf(swing.power, 0.0)
+	var power := maxf(_finite(swing.power), 0.0)
 	if power > 1.0:
 		power = minf(1.0 + (power - 1.0) * 0.5, 1.08)
 	var ratio := power * level
-	var strike := 1.0 - (1.0 - clampf(swing.strike, 0.0, 1.0)) * float(help.strike)
+	var strike := 1.0 - (1.0 - clampf(_finite(swing.strike), 0.0, 1.0)) * float(help.strike)
 	l.club_speed = tour[0] * MPH * ratio
 	l.speed = tour[1] * MPH * ratio * (0.85 + 0.15 * strike)
 	l.spin_rpm = tour[3] * pow(ratio, 0.85)
@@ -89,6 +92,8 @@ static func launch(swing: SwingResult, setup: ShotSetup, lie: int, player: Playe
 	l.spin_rpm *= (1.0 + height * 0.12) * (1.0 + spin * 0.25)
 	l.speed *= 1.0 - absf(height) * 0.015
 	l.launch_deg = maxf(l.launch_deg, 3.0)
+	l.azimuth_deg *= side
+	l.spin_axis_deg *= side
 	return l
 
 
@@ -111,3 +116,8 @@ static func green_drag(stimp: float) -> float:
 
 static func _soften(value: float, scale: float, help: Dictionary) -> float:
 	return signf(value) * minf(maxf(absf(value) - help.dead, 0.0) * scale, help.cap)
+
+
+## Swings can come from another phone, so a broken number counts as nothing.
+static func _finite(value: float) -> float:
+	return value if is_finite(value) else 0.0

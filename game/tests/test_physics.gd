@@ -231,6 +231,56 @@ func test_trees() -> void:
 	check(BallSim.tree_part(c, 0, -20, 240, 2.0) == 2 and BallSim.tree_part(c, 0, -20, 240, 10.0) == 1 and BallSim.tree_part(c, 0, -20, 240, 18.5) == 0, "trunk, leaves, nothing")
 
 
+func test_trunks() -> void:
+	var c := _ground(Surface.WOODS)
+	# Two overlapping trunks, bare for the first 9 m, right in front of the ball.
+	c.trees = PackedFloat32Array([0, 250, 12.0, 2.0, 2, 0.1, 250.1, 12.0, 2.0, 2])
+	c.prepare()
+	var l := Launch.new()
+	l.speed = 60.0
+	l.launch_deg = 6.0
+	for i in 30:
+		var shot := BallPhysics.simulate(c, START, l, 0.0, _weather(), Vector3.INF, i)
+		check("tree" in shot.hit_kinds and shot.end.z > 248.0 and shot.hit_kinds.size() < 60, "a fast ball never flies through a trunk")
+	l.speed = 12.0
+	l.launch_deg = 0.0
+	var rolled := BallPhysics.simulate(c, Vector3(0, 0, 254), l, 0.0, _weather())
+	check("tree" in rolled.hit_kinds and rolled.end.z > 250.0, "nor rolls through one")
+
+
+func test_left_handers_are_mirrored() -> void:
+	var left := _player()
+	left.left_handed = true
+	var s := _swing(1.0, 4.0, -1.0)
+	s.omega = 2.0
+	for club: StringName in [&"7I", &"PT"]:
+		var a := BallPhysics.launch(s, _setup(club, 0.5), Surface.FAIRWAY, _player())
+		var b := BallPhysics.launch(s, _setup(club, 0.5), Surface.FAIRWAY, left)
+		check(a.azimuth_deg == -b.azimuth_deg and a.spin_axis_deg == -b.spin_axis_deg and a.azimuth_deg != 0.0, "%s mirrored" % club)
+
+
+func test_broken_numbers_do_no_harm() -> void:
+	var s := _swing(NAN, INF, NAN)
+	s.omega = INF
+	s.strike = NAN
+	for club: StringName in [&"DR", &"PT"]:
+		var shot := BallPhysics.simulate(_ground(Surface.GREEN), START, BallPhysics.launch(s, _setup(club), Surface.GREEN, _player()), 0.0, _weather())
+		check(shot.end.is_finite() and shot.total_m < 100.0, "%s stays on the course" % club)
+
+
+func test_bank_in_front_of_the_ball() -> void:
+	var c := _ground(Surface.FAIRWAY)
+	c.cell = 2.0
+	c.cols = 301
+	c.rows = 301
+	c.heights.resize(301 * 301)
+	for r in 301:
+		for col in 301:
+			c.heights[r * 301 + col] = clampf((290.0 - (-300.0 + r * 2.0)) * 0.5, 0.0, 2.0)
+	var shot := BallPhysics.simulate(c, START, BallPhysics.launch(_swing(), _setup(&"3W"), Surface.FAIRWAY, _player(&"amateur")), 0.0, _weather())
+	check(shot.apex_m > 6.0 and shot.duration() < 40.0, "glances off the bank and flies: %.1f m high" % shot.apex_m)
+
+
 func test_repeatable_and_well_formed() -> void:
 	var c := DemoCourse.build()
 	var w := _weather(5.0, 200.0)

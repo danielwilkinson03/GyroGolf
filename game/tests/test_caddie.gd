@@ -100,6 +100,80 @@ func test_easy_putts_follow_the_read_into_the_hole() -> void:
 			check(_follow(c, h, ball, Surface.GREEN, _weather(), _player(&"easy"), i).outcome == ShotResult.HOLED, "%s m from %d degrees" % [metres, i * 45])
 
 
+## 100 x 600 m of flat fairway, playing north from z = 290 to a pin `metres` away.
+func _range(metres: float) -> Array:
+	var c := CourseData.new()
+	c.cols = 2
+	c.rows = 2
+	c.cell = 600.0
+	c.origin = Vector2(-300, -300)
+	c.heights.resize(4)
+	c.s_cols = 600
+	c.s_rows = 600
+	c.surfaces.resize(360000)
+	c.surfaces.fill(Surface.FAIRWAY)
+	c.prepare()
+	var h := HoleData.new()
+	h.pin = Vector2(0, 290 - metres)
+	h.line = PackedVector2Array([Vector2(0, 290), h.pin])
+	c.holes.append(h)
+	return [c, h]
+
+
+func _paint(c: CourseData, surface: int, near: float, far: float) -> void:
+	for z in range(int(590 - far), int(590 - near)):
+		for x in 600:
+			c.surfaces[z * 600 + x] = surface
+
+
+func test_never_advises_a_splash() -> void:
+	var ball := Vector3(0, 0, 290)
+	for metres in range(150, 260, 6):
+		for pond: Array in [[metres - 45, metres - 8], [155, 192]]:
+			if pond[1] > metres - 5:
+				continue
+			var made := _range(metres)
+			_paint(made[0], Surface.WATER, pond[0], pond[1])
+			for difficulty: StringName in [&"easy", &"normal"]:
+				var shot := _follow(made[0], made[1], ball, Surface.FAIRWAY, _weather(), _player(difficulty), 1)
+				check(shot.outcome == ShotResult.REST, "pin %d, water %s, %s: stays dry" % [metres, pond, difficulty])
+
+
+func test_pro_pace_allows_for_the_fringe() -> void:
+	var made := _range(20.0)
+	_paint(made[0], Surface.GREEN, 0.0, 60.0)
+	_paint(made[0], Surface.FRINGE, 0.0, 15.0)
+	var ball := Vector3(0, 0, 290)
+	var s := ShotSetup.new()
+	s.club_id = &"PT"
+	var advice := Caddie.predict(made[0], made[1], ball, Surface.FRINGE, s, _weather(), _player(&"pro"))
+	var swing := SwingResult.new()
+	swing.omega = advice.target_power * SwingProfile.new().putt_omega
+	var shot := BallPhysics.simulate(made[0], ball, BallPhysics.launch(swing, s, Surface.FRINGE, _player(&"pro")), 0.0, _weather())
+	check_near(shot.total_m, 20.3, 0.6, "20 m putt, mostly fringe")
+
+
+func test_follows_a_dog_leg_from_the_middle_of_it() -> void:
+	var line := PackedVector2Array([Vector2(0, 0), Vector2(0, -400), Vector2(200, -500)])
+	var p := Caddie._line_point(line, Vector3(0, 0, -215), 150.0)
+	check(p.x == 0.0 and absf(p.z + 365.0) <= 5.0, "stays on the first leg: %s" % p)
+
+
+func test_easy_never_aims_off_into_trees() -> void:
+	var made := _range(140.0)
+	var c: CourseData = made[0]
+	for z in range(50, 111, 5):
+		c.trees.append_array(PackedFloat32Array([-7.0, 290.0 - z, 38.0, 5.0, 1]))
+	c.prepare()
+	var ball := Vector3(0, 0, 290)
+	var w := _weather(9.0)
+	w.wind_from_deg = 270.0
+	var p := _player(&"easy")
+	var s := Caddie.suggest(c, made[1], ball, Surface.FAIRWAY, w, p)
+	var power: float = Caddie.predict(c, made[1], ball, Surface.FAIRWAY, s, w, p).target_power
+	check(Caddie._leaves(c, Caddie._play(c, ball, Surface.FAIRWAY, s, power, w, p).points, ball, 0.0) <= 3.0, "the advised shot is clear")
+
+
 func test_aims_away_from_trees() -> void:
 	var c := DemoCourse.build()
 	var h := c.holes[1]

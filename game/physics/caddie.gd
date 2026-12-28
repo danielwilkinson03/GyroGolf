@@ -7,7 +7,7 @@ class_name Caddie
 ## slope on the green, so reading them is up to the player.
 
 const PUTT_PAST := 0.3               ## a good putt would stop this far behind the cup
-const MAX_PUTT_SPEED := 12.0
+const MAX_PUTT_OMEGA := BallPhysics.MAX_PUTT_SPEED / BallPhysics.PUTT_SPEED_PER_OMEGA
 const PUTTER_RANGE := 20.0           ## from the fringe
 const AIM_FAN := 12                  ## degrees either side of the hole line to consider
 const AIM_STEP := 3
@@ -43,12 +43,12 @@ static func suggest(course: CourseData, hole: HoleData, ball: Vector3, lie: int,
 			continue
 		if id == &"LW":
 			s.club_id = _short_game_club(course, ball, lie, distance, s.aim_deg, air, player)
-		var power := _power_to(course, ball, lie, s, distance, air, player)
-		if _leaves(course, _play(course, ball, lie, s, power, air, player).points, ball, 0.0) > 3.0:
-			break
 		if player.difficulty == &"easy":
 			_aim_true(course, ball, lie, pin, s, air, player)
-		return s
+		var power := _power_to(course, ball, lie, s, _pin_reach(ball, pin, s), air, player)
+		if not _spoiled(course, ball, _play(course, ball, lie, s, power, air, player)):
+			return s
+		s.aim_deg = Heading.between(ball, pin)
 	return _best_advance(course, hole, ball, lie, full, s.aim_deg, air, player)
 
 
@@ -64,7 +64,7 @@ static func predict(course: CourseData, hole: HoleData, ball: Vector3, lie: int,
 		var omega: float
 		var line: PackedVector3Array
 		if player.difficulty == &"pro":
-			omega = _flat_putt_omega(course, air, distance)
+			omega = _flat_putt_omega(course, ball, setup.aim_deg, air, distance)
 			line = _straight_line(course, ball, setup.aim_deg, distance)
 		else:
 			omega = _power_to(course, ball, lie, setup, distance + PUTT_PAST, air, player)
@@ -75,7 +75,10 @@ static func predict(course: CourseData, hole: HoleData, ball: Vector3, lie: int,
 	var power := 1.0
 	# Aimed well away from the pin, the player is laying up or going round a corner: a full swing.
 	if absf(off_line) < deg_to_rad(20.0):
-		power = _power_to(course, ball, lie, setup, distance * cos(off_line), air, player)
+		power = _power_to(course, ball, lie, setup, _pin_reach(ball, pin, setup), air, player)
+		# Trees or water in the way of that swing: the full one, if it clears them.
+		if _spoiled(course, ball, _play(course, ball, lie, setup, power, air, player)) and not _spoiled(course, ball, _play(course, ball, lie, setup, 1.0, air, player)):
+			power = 1.0
 	return { preview = shot.points, carry_m = shot.carry_m, target_power = power }
 
 
@@ -113,9 +116,9 @@ static func _power_to(course: CourseData, ball: Vector3, lie: int, setup: ShotSe
 	var high := 1.0
 	if putt:
 		# Start near the answer: a long putt at full speed takes far longer to work out.
-		high = minf(_flat_putt_omega(course, weather, distance) * 1.5, MAX_PUTT_SPEED / BallPhysics.PUTT_SPEED_PER_OMEGA)
+		high = minf(_flat_putt_omega(course, ball, setup.aim_deg, weather, distance) * 1.5, MAX_PUTT_OMEGA)
 	var high_reach := _reach(_play(course, ball, lie, setup, high, weather, player), setup.aim_deg)
-	while putt and high_reach < distance and high < MAX_PUTT_SPEED / BallPhysics.PUTT_SPEED_PER_OMEGA:
+	while putt and high_reach < distance and high < MAX_PUTT_OMEGA:
 		low = high
 		low_reach = high_reach
 		high *= 1.5
@@ -138,9 +141,27 @@ static func _power_to(course: CourseData, ball: Vector3, lie: int, setup: ShotSe
 	return power
 
 
-static func _flat_putt_omega(course: CourseData, weather: WeatherState, distance: float) -> float:
-	var drag := BallPhysics.green_drag(BallPhysics.green_speed(course, weather))
-	return sqrt(2.0 * drag * (distance + PUTT_PAST)) / BallPhysics.PUTT_SPEED_PER_OMEGA
+## As if the ground were level, but over the real surfaces.
+static func _flat_putt_omega(course: CourseData, ball: Vector3, aim_deg: float, weather: WeatherState, distance: float) -> float:
+	const PART := 0.1
+	var green_drag := BallPhysics.green_drag(BallPhysics.green_speed(course, weather))
+	var dir := Heading.to_dir(aim_deg)
+	# Back from where the ball stops: how fast must it have been before each part?
+	var speed := 0.0
+	for i in range(ceili((distance + PUTT_PAST) / PART) - 1, -1, -1):
+		var p := ball + dir * (minf(i * PART, distance) + PART * 0.5)
+		speed = sqrt(speed * speed + 2.0 * PART * BallSim.roll_drag(course.surface_at(p.x, p.z), speed, weather.firmness, green_drag))
+	return minf(speed / BallPhysics.PUTT_SPEED_PER_OMEGA, MAX_PUTT_OMEGA)
+
+
+## How far along the aim the ball must go to finish level with the pin.
+static func _pin_reach(ball: Vector3, pin: Vector3, setup: ShotSetup) -> float:
+	return (pin - ball).dot(Heading.to_dir(setup.aim_deg))
+
+
+## Lost, wet or in the trees.
+static func _spoiled(course: CourseData, ball: Vector3, shot: ShotResult) -> bool:
+	return shot.outcome != ShotResult.REST or _leaves(course, shot.points, ball, 0.0) > 3.0
 
 
 static func _straight_line(course: CourseData, ball: Vector3, aim_deg: float, distance: float) -> PackedVector3Array:
@@ -159,16 +180,18 @@ static func _aim_true(course: CourseData, ball: Vector3, lie: int, pin: Vector3,
 	var putt := Clubs.is_putter(setup.club_id)
 	var best_aim := setup.aim_deg
 	var best_miss := INF
-	for i in 5:
+	for i in 8:
 		var turned := cos(deg_to_rad(setup.aim_deg - straight))
 		var power := _power_to(course, ball, lie, setup, distance * turned + (PUTT_PAST if putt else 0.0), weather, player)
 		var shot := _play(course, ball, lie, setup, power, weather, player)
 		# A putt has to be on line where it passes the hole, not where it would stop.
 		var at := shot.end
 		if putt:
-			for p in shot.points:
-				if Heading.dist(ball, p) >= distance:
-					at = p
+			for j in range(1, shot.points.size()):
+				var before := Heading.dist(ball, shot.points[j - 1])
+				var after := Heading.dist(ball, shot.points[j])
+				if after >= distance:
+					at = shot.points[j - 1].lerp(shot.points[j], inverse_lerp(before, after, distance))
 					break
 		if Heading.dist(ball, at) < 0.1:
 			break
@@ -177,7 +200,7 @@ static func _aim_true(course: CourseData, ball: Vector3, lie: int, pin: Vector3,
 		if absf(miss) < best_miss:
 			best_miss = absf(miss)
 			best_aim = setup.aim_deg
-		if best_miss < 0.1:
+		if best_miss < 0.05:
 			break
 		setup.aim_deg = straight + clampf(setup.aim_deg - miss - straight, -45.0, 45.0)
 	setup.aim_deg = fposmod(best_aim, 360.0)
@@ -206,9 +229,7 @@ static func _short_game_club(course: CourseData, ball: Vector3, lie: int, distan
 ## The pin is out of reach or behind trees: the full shot that leaves the easiest next one.
 ## `full` holds a full swing of each club along `aim_deg`; turning those is close enough here.
 static func _best_advance(course: CourseData, hole: HoleData, ball: Vector3, lie: int, full: Dictionary, aim_deg: float, weather: WeatherState, player: PlayerInfo) -> ShotSetup:
-	var best := ShotSetup.new()
-	best.aim_deg = aim_deg
-	var best_cost := INF
+	var options: Array[Dictionary] = []
 	for id in Clubs.ORDER:
 		if id == &"PT" or (id == &"DR" and lie != Surface.TEE):
 			continue
@@ -226,10 +247,17 @@ static func _best_advance(course: CourseData, hole: HoleData, ball: Vector3, lie
 			var cost := _leaves(course, shot.points, ball, turn - drift) * 6.0 + absf(offset) * 0.2
 			for spread: Array in [[0.0, 0.5], [-SPREAD_DEG, 0.25], [SPREAD_DEG, 0.25]]:
 				cost += _finish_cost(course, hole, ball, shot, turn - drift + spread[0]) * spread[1]
-			if cost < best_cost:
-				best_cost = cost
-				best.club_id = id
-				best.aim_deg = fposmod(aim_deg + turn, 360.0)
+			options.append({ cost = cost, club = id, aim = fposmod(aim_deg + turn, 360.0) })
+	options.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.cost < b.cost)
+	# Turning a shot is a guess: the ground differs. Take the best one that really stays dry.
+	var best := ShotSetup.new()
+	for option in options.slice(0, 20):
+		best.club_id = option.club
+		best.aim_deg = option.aim
+		if not _spoiled(course, ball, _play(course, ball, lie, best, 1.0, weather, player)):
+			return best
+	best.club_id = options[0].club
+	best.aim_deg = options[0].aim
 	return best
 
 
@@ -240,6 +268,10 @@ static func _finish_cost(course: CourseData, hole: HoleData, ball: Vector3, shot
 	var trouble: float = TROUBLE.get(course.surface_at(end.x, end.z), 0.0)
 	if course.surface_at(landing.x, landing.z) in [Surface.WATER, Surface.BUNKER, Surface.OUT]:
 		trouble = maxf(trouble, TROUBLE[course.surface_at(landing.x, landing.z)])
+	# A little further on matters too: nobody stops right at the water's edge on purpose.
+	var wet := shot.outcome == ShotResult.WATER
+	var beyond := end + (end - ball).normalized() * (3.0 if wet else 8.0)
+	trouble = maxf(trouble, TROUBLE.get(course.surface_at(beyond.x, beyond.z), 0.0) * (1.0 if wet else 0.5))
 	return _to_go(hole.line, end) + trouble
 
 
@@ -280,13 +312,26 @@ static func _to_go(line: PackedVector2Array, p: Vector3) -> float:
 	return off + rest
 
 
-## Where the hole line, from the ball on, is `distance` away from the ball.
+## The first place on the hole line, from the ball on, that is `distance` away from the ball.
 static func _line_point(line: PackedVector2Array, ball: Vector3, distance: float) -> Vector3:
+	const PART := 5.0
 	var at := Vector2(ball.x, ball.z)
-	for i in range(line.size() - 1, 0, -1):
-		if line[i - 1].distance_to(at) <= distance:
-			for part in 21:
-				var p := line[i].lerp(line[i - 1], part / 20.0)
-				if p.distance_to(at) <= distance:
-					return Vector3(p.x, ball.y, p.y)
-	return Vector3(line[-1].x, ball.y, line[-1].y)
+	var off := INF
+	var segment := 0
+	var place := line[0]
+	for i in line.size() - 1:
+		var near := Geometry2D.get_closest_point_to_segment(at, line[i], line[i + 1])
+		if near.distance_to(at) < off:
+			off = near.distance_to(at)
+			segment = i
+			place = near
+	while place.distance_to(at) < distance:
+		if place.distance_to(line[segment + 1]) > PART:
+			place = place.move_toward(line[segment + 1], PART)
+		elif segment + 2 < line.size():
+			segment += 1
+			place = line[segment]
+		else:
+			place = line[-1]
+			break
+	return Vector3(place.x, ball.y, place.y)

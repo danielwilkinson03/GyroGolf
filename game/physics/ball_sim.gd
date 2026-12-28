@@ -58,7 +58,7 @@ var _v := Vector3.ZERO
 var _spin := Vector3.ZERO            ## rad/s
 var _t := 0.0
 var _sampled := -1.0
-var _last_tree := -1
+var _leaf_tree := -1                 ## crown already clipped, until the ball leaves it
 var _pole_hit := false               ## in the air, once per shot
 var _rammed := false                 ## rolled hard into the pole and is bouncing away
 var _landed := false
@@ -124,7 +124,9 @@ func _fly() -> bool:
 		var mid := _v + a * (STEP * 0.5)
 		var next_v := _v + _acceleration(mid, wind) * STEP
 		var next := _p + mid * STEP
-		if not _predict and _hit_tree(next, height):
+		if not _predict and (_hit_trunk(next, height) or _hit_leaves(next, height)):
+			_v.y -= G * STEP
+			_advance(STEP)
 			continue
 		if _hit_pole(next, height):
 			continue
@@ -190,6 +192,11 @@ func _wind_at(height: float) -> Vector3:
 func _bounce(surface: int) -> bool:
 	var turf: Array = TURF[surface]
 	var n := _normal()
+	if _v.dot(n) >= 0.0:
+		# The smoothed ground says the ball is leaving, yet it is in the ground: the foot of a bank.
+		n = _exact_normal()
+		if _v.dot(n) >= 0.0:
+			return true
 	var speed := _v.length()
 	var across := _v.slide(n)
 	if across.length() > 0.01 and turf[1] > 0.0:
@@ -217,6 +224,13 @@ func _apply_friction(n: Vector3, limit: float) -> void:
 	_spin += (n * -RADIUS).cross(change) / (0.4 * RADIUS * RADIUS)
 
 
+## Slowing of a rolling ball, m/s². A Stimpmeter reading only covers slow balls; a fast one presses
+## into the grass.
+static func roll_drag(surface: int, speed: float, firmness: float, green_drag: float) -> float:
+	var slow: float = green_drag if surface == Surface.GREEN else TURF[surface][3] * (1.24 - 0.4 * firmness)
+	return slow * (1.0 + 0.3 * maxf(speed - 2.0, 0.0))
+
+
 func _roll() -> void:
 	_v = _v.slide(_normal())
 	# A ball that lands with spin skids for a moment first; that is when a wedge shot zips back.
@@ -227,17 +241,15 @@ func _roll() -> void:
 		if surface == Surface.WATER:
 			_splash()
 			return
-		var drag: float = _green_drag if surface == Surface.GREEN else TURF[surface][3] * (1.24 - 0.4 * _firmness)
 		var n := _normal()
+		_v.y = 0.0
+		var speed := _v.length()
+		var drag := roll_drag(surface, speed, _firmness, _green_drag)
 		# A rolling ball feels 5/7 of the slope's pull; the rest goes into turning it.
 		var pull := Vector3(n.x * n.y, 0.0, n.z * n.y) * (G * 5.0 / 7.0)
 		# Mapped ground can be steeper than any real green or fairway. Grass always holds the ball in
 		# the end, or a hole could become impossible to finish.
-		pull = pull.limit_length(drag * MAX_PULL)
-		_v.y = 0.0
-		var speed := _v.length()
-		# A fast ball presses into the grass. A Stimpmeter reading only covers the slow end.
-		drag *= 1.0 + 0.3 * maxf(speed - 2.0, 0.0)
+		pull = pull.limit_length(roll_drag(surface, 0.0, _firmness, _green_drag) * MAX_PULL)
 		if speed < 0.02:
 			return
 		var before := _v
@@ -248,7 +260,11 @@ func _roll() -> void:
 			_advance(speed / drag)
 			return
 		var from := _p
-		_p += (before + next_v) * (STEP * 0.5)
+		var next := _p + (before + next_v) * (STEP * 0.5)
+		if not _predict and _hit_trunk(next, 0.0):
+			_advance(STEP)
+			continue
+		_p = next
 		_p.y = _ground_y(_p) - _start.y
 		_v = next_v
 		_advance(STEP)
@@ -307,29 +323,58 @@ func _hit_pole(next: Vector3, height: float) -> bool:
 	return true
 
 
-## Trunks always stop the ball. Leaves let it through or knock it down, by luck.
-func _hit_tree(next: Vector3, height: float) -> bool:
+## A trunk turns the ball back and takes most of its speed.
+func _hit_trunk(next: Vector3, height: float) -> bool:
+	var from := Vector2(_p.x, _p.z)
+	var to := Vector2(next.x, next.z)
+	var flat := Vector2(_v.x, _v.z)
+	if flat.length() < 0.05:
+		return false
+	for i in _course.trees_near(_start.x + _p.x, _start.z + _p.z):
+		var o := i * CourseData.TREE_STRIDE
+		var tall := _course.trees[o + 2]
+		if height >= tall * _crown_base(_course, i):
+			continue
+		var trunk := Vector2(_course.trees[o] - _start.x, _course.trees[o + 1] - _start.z)
+		var touch := Geometry2D.get_closest_point_to_segment(trunk, from, to)
+		if touch.distance_to(trunk) >= tall * TRUNK_RADIUS or flat.dot(trunk - from) <= 0.0:
+			continue
+		var out := (touch - trunk).normalized() if touch.distance_to(trunk) > 0.001 else -flat.normalized()
+		if flat.dot(out) < 0.0:
+			flat = flat.bounce(out)
+		flat = flat.rotated(_rng.randf_range(-0.6, 0.6)) * _rng.randf_range(0.15, 0.35)
+		_v = Vector3(flat.x, _v.y * 0.3, flat.y)
+		_spin *= 0.3
+		_hit("tree")
+		return true
+	return false
+
+
+## Leaves let the ball through or knock it down, by luck.
+func _hit_leaves(next: Vector3, height: float) -> bool:
 	var x := _start.x + _p.x
 	var z := _start.z + _p.z
+	if _leaf_tree >= 0 and tree_part(_course, _leaf_tree, x, z, height) != 1:
+		_leaf_tree = -1
 	for i in _course.trees_near(x, z):
-		var part := tree_part(_course, i, x, z, height)
-		if part == 0 or i == _last_tree:
+		if i == _leaf_tree or tree_part(_course, i, x, z, height) != 1:
 			continue
-		if part == 1 and _rng.randf() > _p.distance_to(next) / CROWN_FREE_PATH:
+		if _rng.randf() > _p.distance_to(next) / CROWN_FREE_PATH:
 			continue
-		_last_tree = i
+		_leaf_tree = i
 		_hit("tree")
-		var solid := part == 2 or _rng.randf() < 0.45
-		var keep := _rng.randf_range(0.15, 0.35) if solid else _rng.randf_range(0.5, 0.85)
-		var turn := _rng.randf_range(-1.0, 1.0) * (2.6 if solid else 0.35)
-		if part == 2:
-			# Off a trunk the ball comes back, more or less.
-			turn = PI + turn * 0.5
+		var branch := _rng.randf() < 0.45
+		var keep := _rng.randf_range(0.15, 0.35) if branch else _rng.randf_range(0.5, 0.85)
+		var turn := _rng.randf_range(-1.0, 1.0) * (2.6 if branch else 0.35)
 		var flat := Vector3(_v.x, 0.0, _v.z).rotated(Vector3.UP, turn) * keep
 		_v = Vector3(flat.x, _v.y * keep * (0.5 if _v.y > 0.0 else 1.0), flat.z)
 		_spin *= 0.3
 		return true
 	return false
+
+
+static func _crown_base(course: CourseData, i: int) -> float:
+	return CROWN_BASE[clampi(int(course.trees[i * CourseData.TREE_STRIDE + 4]), 0, CROWN_BASE.size() - 1)]
 
 
 ## What of tree `i` is at this point: 0 nothing, 1 leaves, 2 trunk.
@@ -341,11 +386,11 @@ static func tree_part(course: CourseData, i: int, x: float, z: float, height: fl
 	var dx := x - course.trees[o]
 	var dz := z - course.trees[o + 1]
 	var off := sqrt(dx * dx + dz * dz)
-	var kind := clampi(int(course.trees[o + 4]), 0, CROWN_BASE.size() - 1)
-	var up := (height / tall - CROWN_BASE[kind]) / (1.0 - CROWN_BASE[kind])
+	var base := _crown_base(course, i)
+	var up := (height / tall - base) / (1.0 - base)
 	if up < 0.0:
 		return 2 if off < tall * TRUNK_RADIUS else 0
-	var wide := 1.0 - up if kind == 1 else sqrt(maxf(0.0, 1.0 - (2.0 * up - 1.0) ** 2))
+	var wide := 1.0 - up if int(course.trees[o + 4]) == 1 else sqrt(maxf(0.0, 1.0 - (2.0 * up - 1.0) ** 2))
 	return 1 if off < course.trees[o + 3] * wide else 0
 
 
@@ -406,6 +451,15 @@ func _ground_y(p: Vector3) -> float:
 
 func _normal() -> Vector3:
 	return _course.normal_at(_start.x + _p.x, _start.z + _p.z)
+
+
+## Of the ground just ahead of the ball, where _normal() is smoothed over a height cell.
+func _exact_normal() -> Vector3:
+	const D := 0.05
+	var ahead := Vector2(_v.x, _v.z).limit_length(1.0) * D * 2.0
+	var x := _start.x + _p.x + ahead.x
+	var z := _start.z + _p.z + ahead.y
+	return Vector3(_course.height_at(x - D, z) - _course.height_at(x + D, z), 2.0 * D, _course.height_at(x, z - D) - _course.height_at(x, z + D)).normalized()
 
 
 func _surface() -> int:
