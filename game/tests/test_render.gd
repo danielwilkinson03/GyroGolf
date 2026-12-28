@@ -140,3 +140,28 @@ func test_trees_and_ground_are_there_in_the_first_picture_after_a_cut() -> void:
 	check(trees.process_priority > 0, "the camera moves first")
 	trees.queue_free()
 	camera.queue_free()
+
+
+func test_a_bare_course_in_bad_weather_still_loads() -> void:
+	var bare := _with([]).course
+	var hole := HoleData.new()
+	hole.tees = PackedVector2Array([Vector2(50, 90)])
+	hole.pin = Vector2(50, 10)
+	hole.line = PackedVector2Array([Vector2(50, 90), Vector2(50, 10)])
+	hole.length_m = 80.0
+	bare.holes = [hole]
+	var w := WeatherState.new()
+	w.snow = true
+	w.rain_mm_h = 20.0
+	w.wind_ms = 40.0
+	w.sun_elevation_deg = -80.0
+	var view := CourseView.new()
+	add_child(view)
+	await view.set_weather(w)
+	await view.load_course(bare)
+	view.show_hole(hole)
+	for level: StringName in [&"low", &"medium", &"high"]:
+		view.set_quality(level)
+		await view.set_weather(WeatherState.new())
+	check(view._items._flag != null, "the flag is there")
+	view.queue_free()
