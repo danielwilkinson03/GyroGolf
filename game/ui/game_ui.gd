@@ -15,6 +15,11 @@ func _ready() -> void:
 	add_child(_root)
 
 
+## For the mini-map. Read only. Called before each round.
+func set_course(_course: CourseData) -> void:
+	pass
+
+
 ## Called every frame while a swing is awaited; see SwingDetector.progress().
 func set_meter(_progress: Dictionary) -> void:
 	pass
