@@ -425,3 +425,5 @@ func test_damaged_saves_are_refused() -> void:
 func test_bad_hole_list() -> void:
 	check(_round(&"stroke", ["a"], [2, 99, 2, 1]).hole_numbers == PackedInt32Array([2, 1]), "unknown and repeated holes are left out")
 	check(_round(&"stroke", ["a"], [99]).hole_numbers.size() == 4, "all holes when none are known")
+	var r := _round(&"stroke", ["a"])
+	check(r.hole_numbers.size() == 4 and r.config.holes.is_empty(), "\"all holes\" stays that way in the saved settings")
