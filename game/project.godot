@@ -90,3 +90,7 @@ course_grass_tint={
 "type": "vec3",
 "value": Vector3(0.98, 1.2, 1.08)
 }
+course_sand={
+"type": "vec3",
+"value": Vector3(0.71, 0.6, 0.42)
+}

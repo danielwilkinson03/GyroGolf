@@ -113,7 +113,7 @@ func plan(p_course: CourseData) -> PackedFloat32Array:
 		var turn := rng.randf() * TAU
 		var y := p_course.height_at(x, z) + far_hills(p_course, x, z) - 0.05
 		var tone := rng.randf_range(0.78, 1.18)
-		var warm := rng.randf_range(-0.10, 0.16)
+		var warm := rng.randf_range(-0.02, 0.14)
 		var tint := Vector3(tone * (1.0 + warm), tone, tone * (1.0 - warm))
 		var c := cos(turn)
 		var s1 := sin(turn)
@@ -144,8 +144,15 @@ func show_plan(p_course: CourseData, far: PackedFloat32Array) -> void:
 static func far_hills(c: CourseData, x: float, z: float) -> float:
 	var hi := c.origin + c.size_m()
 	var away := Vector2(maxf(maxf(c.origin.x - x, x - hi.x), 0.0), maxf(maxf(c.origin.y - z, z - hi.y), 0.0)).length()
+	if away <= 0.0 or _edge_surface(c, x, z) == Surface.WATER:
+		return 0.0
 	var w := clampf(away / 500.0, 0.0, 1.0)
 	return w * w * (14.0 + 11.0 * sin(x * 0.0061 + 1.3) * sin(z * 0.0052) + 7.0 * sin(x * 0.0137 + z * 0.0093))
+
+
+## What lies at the edge of the map nearest to a point outside it. The sea goes on past the edge.
+static func _edge_surface(c: CourseData, x: float, z: float) -> int:
+	return c.surface_at(clampf(x, c.origin.x + 0.5, c.origin.x + (c.s_cols - 0.5) * c.s_cell), clampf(z, c.origin.y + 0.5, c.origin.y + (c.s_rows - 0.5) * c.s_cell))
 
 
 ## Woodland beyond the mapped ground, so the course does not end in an empty field.
@@ -161,9 +168,9 @@ static func _scenery(c: CourseData, rng: RandomNumberGenerator) -> PackedFloat32
 		return out                                 # an open links stays open
 	var box := Rect2(c.origin, c.size_m())
 	var wide := box.grow(650.0)
-	for i in 9000:
+	for i in 9000 if c.climate != "links" else 500:
 		var p := wide.position + Vector2(rng.randf(), rng.randf()) * wide.size
-		if box.grow(8.0).has_point(p) or noise.get_noise_2d(p.x, p.y) < 0.02:
+		if box.grow(8.0).has_point(p) or noise.get_noise_2d(p.x, p.y) < 0.02 or _edge_surface(c, p.x, p.y) == Surface.WATER:
 			continue
 		var pick := rng.randi_range(0, c.tree_count() - 1)
 		var kind := int(c.trees[pick * CourseData.TREE_STRIDE + 4])

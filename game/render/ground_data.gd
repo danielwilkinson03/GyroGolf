@@ -16,6 +16,14 @@ const CHANNELS := {
 	Surface.PATH: Vector2i(1, 1), Surface.DEEP_ROUGH: Vector2i(1, 2), Surface.WOODS: Vector2i(1, 3),
 }
 
+## Grass tint and sand colour (linear) for each climate.
+const CLIMATES := {
+	temperate = [Vector3(0.98, 1.20, 1.08), Vector3(0.71, 0.60, 0.42)],
+	links = [Vector3(1.08, 1.17, 0.96), Vector3(0.68, 0.58, 0.40)],
+	desert = [Vector3(1.04, 1.21, 1.00), Vector3(0.72, 0.56, 0.36)],
+	tropical = [Vector3(0.93, 1.26, 1.04), Vector3(0.80, 0.74, 0.62)],
+}
+
 var course: CourseData
 var _height: Image
 var _normal: Image
@@ -33,17 +41,23 @@ func _init(p_course: CourseData) -> void:
 
 func build(progress: Callable) -> void:
 	_height = Image.create_from_data(course.cols, course.rows, false, Image.FORMAT_RF, course.heights.to_byte_array())
-	_build_normals()
-	progress.call(0.2)
+	var jobs: Array[int] = [
+		WorkerThreadPool.add_task(_build_normals),
+		WorkerThreadPool.add_task(_build_mowing),
+		WorkerThreadPool.add_task(_build_open_sky),
+	]
 	_build_zones(progress)
-	_build_mowing()
-	_build_open_sky()
+	for job in jobs:
+		WorkerThreadPool.wait_for_task_completion(job)
 
 
 func publish() -> void:
 	var size := course.size_m()
 	RenderingServer.global_shader_parameter_set(&"course_rect", Vector4(course.origin.x, course.origin.y, size.x, size.y))
-	RenderingServer.global_shader_parameter_set(&"course_grid", Vector4(course.cols, course.rows, course.cell, 0.0))
+	RenderingServer.global_shader_parameter_set(&"course_grid", Vector4(course.cols, course.rows, course.cell, 1.0 if course.climate == "desert" else 0.0))
+	var look: Array = CLIMATES.get(course.climate, CLIMATES.temperate)
+	RenderingServer.global_shader_parameter_set(&"course_grass_tint", look[0])
+	RenderingServer.global_shader_parameter_set(&"course_sand", look[1])
 	RenderingServer.global_shader_parameter_set(&"course_sizes", Vector4(course.s_cols * course.s_cell, course.s_rows * course.s_cell,
 			_shade_size.x * _shade_cell, _shade_size.y * _shade_cell))
 	_set_texture(&"course_height", _height)
@@ -114,15 +128,20 @@ func _build_zones(progress: Callable) -> void:
 	var layers: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()]
 	for k in 2:
 		layers[k].resize(course.s_cols * course.s_rows * 4)
-	var done := 0
+	# One job for each kind of surface: they write different bytes, so they cannot get in each other's way.
+	var kinds := {}
 	for area in course.areas:
 		var at: Vector2i = CHANNELS.get(area.surface, Vector2i(-1, -1))
 		if at.x >= 0:
+			kinds.get_or_add(at, []).append(area)
+	var places := kinds.keys()
+	var job := WorkerThreadPool.add_group_task(func(i: int) -> void:
+		var at: Vector2i = places[i]
+		for area in kinds[at]:
 			_fill(layers[at.x], at.y, area.rings)
 			_edge(layers[at.x], at.y, area.rings)
-		done += 1
-		if done % 16 == 0:
-			progress.call(0.2 + 0.5 * done / course.areas.size())
+		progress.call(0.1 + 0.6 * i / places.size()), places.size())
+	WorkerThreadPool.wait_for_group_task_completion(job)
 	# Woods found from the air have no outline, only cells in the surface grid.
 	for i in course.surfaces.size():
 		if course.surfaces[i] == Surface.WOODS and layers[1][i * 4 + 3] < 190:
@@ -201,6 +220,10 @@ func _build_mowing() -> void:
 	var h := maxi(1, ceili(size.y / MOW_CELL))
 	var bytes := PackedByteArray()
 	bytes.resize(w * h * 2)
+	if course.climate == "links":                    # shared fairways and greens: one direction for all, faint
+		_mow = Image.create(1, 1, false, Image.FORMAT_RG8)
+		_mow.fill(Color(0.5, 0.56, 0.0))
+		return
 	for r in h:
 		for c in w:
 			var p := course.origin + Vector2((c + 0.5) / w * size.x, (r + 0.5) / h * size.y)

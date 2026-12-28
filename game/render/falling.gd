@@ -40,6 +40,9 @@ func apply(w: WeatherState) -> void:
 	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	look.albedo_color = Color(0.78, 0.84, 0.9, 0.26) if not w.snow else Color(0.95, 0.97, 1.0, 0.85)
 	look.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y if not w.snow else BaseMaterial3D.BILLBOARD_ENABLED
+	look.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA      # a drop at the lens is a thick white bar
+	look.distance_fade_min_distance = 1.5
+	look.distance_fade_max_distance = 5.0
 	quad.material = look
 	draw_pass_1 = quad
 

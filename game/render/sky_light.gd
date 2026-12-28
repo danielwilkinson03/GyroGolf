@@ -3,18 +3,19 @@ extends Node3D
 ## Sky, sun, moon, haze, wind and the wet or white look of the ground, all from one WeatherState.
 
 ## Which photographed sky suits the hour and the clouds: picture, sun height in it, and the light it gives.
+## fill is extra light from all around for the darker skies, so the ball and the ground stay easy to see on a TV.
 ## The light's height follows the picture, so shadows always agree with the sky on screen.
 const LOOKS := {
-	clear = { height = 43.0, sun = Color(1.0, 0.95, 0.86), energy = 3.3, sky = 1.0, haze = Color(0.62, 0.74, 0.88) },
-	partly = { height = 48.0, sun = Color(1.0, 0.95, 0.87), energy = 3.1, sky = 1.15, haze = Color(0.66, 0.75, 0.87) },
-	overcast = { height = 50.0, sun = Color(0.92, 0.95, 1.0), energy = 0.9, sky = 1.7, haze = Color(0.68, 0.72, 0.76) },
-	storm = { height = 50.0, sun = Color(0.85, 0.9, 1.0), energy = 0.5, sky = 1.35, haze = Color(0.5, 0.54, 0.58) },
-	low_clear = { height = 19.0, sun = Color(1.0, 0.83, 0.62), energy = 3.0, sky = 0.95, haze = Color(0.75, 0.76, 0.78) },
-	low_partly = { height = 17.0, sun = Color(1.0, 0.82, 0.62), energy = 2.8, sky = 1.05, haze = Color(0.74, 0.74, 0.77) },
-	sunset = { height = 9.0, sun = Color(1.0, 0.62, 0.36), energy = 2.5, sky = 0.95, haze = Color(0.85, 0.66, 0.52) },
-	sunset_cloudy = { height = 9.0, sun = Color(1.0, 0.60, 0.36), energy = 2.1, sky = 0.95, haze = Color(0.76, 0.63, 0.55) },
-	dusk = { height = 14.0, sun = Color(1.0, 0.72, 0.68), energy = 1.0, sky = 1.05, haze = Color(0.60, 0.48, 0.55) },
-	night = { height = 32.0, sun = Color(0.62, 0.76, 1.0), energy = 1.15, sky = 0.30, haze = Color(0.10, 0.15, 0.24) },
+	clear = { height = 43.0, sun = Color(1.0, 0.95, 0.86), energy = 3.3, sky = 1.0, fill = 0.0, haze = Color(0.62, 0.74, 0.88) },
+	partly = { height = 48.0, sun = Color(1.0, 0.95, 0.87), energy = 3.1, sky = 1.15, fill = 0.0, haze = Color(0.66, 0.75, 0.87) },
+	overcast = { height = 50.0, sun = Color(0.92, 0.95, 1.0), energy = 1.5, sky = 1.3, fill = 0.9, haze = Color(0.68, 0.72, 0.76) },
+	storm = { height = 50.0, sun = Color(0.85, 0.9, 1.0), energy = 1.0, sky = 1.1, fill = 0.8, haze = Color(0.5, 0.54, 0.58) },
+	low_clear = { height = 19.0, sun = Color(1.0, 0.83, 0.62), energy = 3.0, sky = 0.95, fill = 0.15, haze = Color(0.75, 0.76, 0.78) },
+	low_partly = { height = 17.0, sun = Color(1.0, 0.82, 0.62), energy = 2.8, sky = 1.05, fill = 0.15, haze = Color(0.74, 0.74, 0.77) },
+	sunset = { height = 9.0, sun = Color(1.0, 0.62, 0.36), energy = 2.5, sky = 0.95, fill = 0.35, haze = Color(0.85, 0.66, 0.52) },
+	sunset_cloudy = { height = 9.0, sun = Color(1.0, 0.60, 0.36), energy = 2.1, sky = 0.95, fill = 0.4, haze = Color(0.76, 0.63, 0.55) },
+	dusk = { height = 14.0, sun = Color(1.0, 0.72, 0.68), energy = 1.9, sky = 0.6, fill = 0.9, haze = Color(0.60, 0.48, 0.55) },
+	night = { height = 32.0, sun = Color(0.62, 0.76, 1.0), energy = 2.4, sky = 0.35, fill = 0.75, haze = Color(0.10, 0.15, 0.24) },
 }
 
 var sun := DirectionalLight3D.new()
@@ -35,7 +36,7 @@ func _init() -> void:
 	_env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	_env.tonemap_exposure = 1.18
 	_env.adjustment_enabled = true
-	_env.adjustment_contrast = 1.08
+	_env.adjustment_contrast = 1.13
 	_env.adjustment_saturation = 1.12
 	_env.fog_enabled = true
 	_env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
@@ -92,6 +93,9 @@ func apply(w: WeatherState) -> void:
 	_sky.set_shader_parameter(&"sun_dir", to_sun)
 	var disc: float = 0.0 if id in [&"overcast", &"storm", &"dusk"] else 1.0
 	_sky.set_shader_parameter(&"sun_disc", Vector3(look.sun.r, look.sun.g, look.sun.b) * disc * (0.12 if id == &"night" else 1.0))
+	_env.ambient_light_sky_contribution = 0.6 if look.fill > 0.0 else 1.0
+	_env.ambient_light_color = haze.lerp(Color.WHITE, 0.5)
+	_env.ambient_light_energy = look.fill / 0.4
 	_env.fog_light_color = haze
 	_env.fog_light_energy = 0.9
 	var wet := clampf(w.rain_mm_h / 2.0, 0.0, 1.0) * float(not w.snow)

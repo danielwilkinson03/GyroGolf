@@ -9,21 +9,26 @@ global uniform sampler2D course_shade : repeat_disable, filter_linear;        //
 global uniform sampler2D course_mow : repeat_disable, filter_nearest;         // mowing direction
 global uniform sampler2D course_noise : repeat_enable, filter_linear_mipmap;
 global uniform vec4 course_rect;                                              // min x, min z, size x, size z
-global uniform vec4 course_grid;                                              // height points across, down, metres between, unused
+global uniform vec4 course_grid;                                              // height points across, down, metres between, 1 for desert
 global uniform vec4 course_sizes;                                             // metres covered by the zone (x, z) and shade (x, z) pictures
 global uniform vec4 course_wind;                                              // direction x, z, strength 0..1, cloud shadow 0..1
 global uniform vec4 course_look;                                              // dryness, wetness, snow, unused
 global uniform vec3 course_grass_tint;
+global uniform vec3 course_sand;
 
 const float ZONE_REACH = 4.0;     // zone textures hold distances up to this many metres, inside positive
 
 float far_hills(vec2 p) {
-	// Gentle hills beyond the mapped ground. Trees.gd has the same sum: keep them equal.
+	// Gentle hills beyond the mapped ground, but the sea stays flat. Trees.gd has the same sum: keep them equal.
 	vec2 lo = course_rect.xy;
 	vec2 hi = lo + course_rect.zw;
 	float away = length(max(max(lo - p, p - hi), vec2(0.0)));
+	if (away <= 0.0) {
+		return 0.0;
+	}
+	float land = 1.0 - smoothstep(0.35, 0.55, textureLod(course_zone_b, (p - course_rect.xy) / course_sizes.xy, 0.0).r);
 	float w = clamp(away / 500.0, 0.0, 1.0);
-	return w * w * (14.0 + 11.0 * sin(p.x * 0.0061 + 1.3) * sin(p.y * 0.0052) + 7.0 * sin(p.x * 0.0137 + p.y * 0.0093));
+	return land * w * w * (14.0 + 11.0 * sin(p.x * 0.0061 + 1.3) * sin(p.y * 0.0052) + 7.0 * sin(p.x * 0.0137 + p.y * 0.0093));
 }
 
 float ground_height(vec2 p) {

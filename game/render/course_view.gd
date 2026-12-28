@@ -47,8 +47,9 @@ func load_course(p_course: CourseData) -> void:
 	var made := {}
 	_share = 0.0
 	var task := WorkerThreadPool.add_task(func() -> void:
+		var planting := WorkerThreadPool.add_task(func() -> void: made.far = _trees.plan(course))
 		_ground.build(func(f: float) -> void: _share = f * 0.8)
-		made.far = _trees.plan(course)
+		WorkerThreadPool.wait_for_task_completion(planting)
 		made.shade = _ground.shade_image(_light.to_sun))
 	while not WorkerThreadPool.is_task_completed(task):
 		progress.emit(0.15 + 0.8 * _share)

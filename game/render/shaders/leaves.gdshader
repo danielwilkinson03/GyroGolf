@@ -38,7 +38,7 @@ void fragment() {
 	// The smaller copies of the picture lose the gaps between leaves, so bring that contrast back.
 	float light_and_dark = dot(t.rgb, vec3(0.35, 0.55, 0.1)) / 0.085;
 	vec3 c = t.rgb * tint * vec3(0.72, 0.82, 0.80) * mix(1.0, clamp(light_and_dark, 0.25, 2.0), 0.75);
-	c = mix(c, vec3(0.8, 0.84, 0.9), course_look.z * 0.55 * COLOR.r);
+	c = mix(c, vec3(0.52, 0.56, 0.62), course_look.z * 0.55 * COLOR.r);
 	ALBEDO = c;
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	vec3 d = texture(normal, UV).xyz * 2.0 - 1.0;

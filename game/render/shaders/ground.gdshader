@@ -7,7 +7,6 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2DArray ground_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray ground_detail : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 sand_color : source_color = vec3(0.86, 0.80, 0.68);
 uniform vec3 water_color : source_color = vec3(0.10, 0.17, 0.15);
 
 varying vec3 world;
@@ -38,7 +37,7 @@ void vertex() {
 
 struct Layer { vec3 color; vec3 normal; float height; };
 
-Layer read_layer(float layer, vec2 uv, vec2 dx, vec2 dy, float turn) {
+Layer read_layer(float layer, vec2 uv, vec2 dx, vec2 dy) {
 	Layer l;
 	l.color = textureGrad(ground_albedo, vec3(uv, layer), dx, dy).rgb;
 	vec3 d = textureGrad(ground_detail, vec3(uv, layer), dx, dy).rgb;
@@ -54,9 +53,9 @@ Layer untiled(float layer, vec2 p, float metres, float pick) {
 	vec2 dy = dFdy(uv);
 	const mat2 R = mat2(vec2(0.819, 0.574), vec2(-0.574, 0.819));
 	float w = smoothstep(0.42, 0.58, pick);
-	Layer a = read_layer(layer, uv, dx, dy, 0.0);
+	Layer a = read_layer(layer, uv, dx, dy);
 	if (w > 0.01) {
-		Layer b = read_layer(layer, R * uv * 0.87 + 0.31, R * dx * 0.87, R * dy * 0.87, 0.0);
+		Layer b = read_layer(layer, R * uv * 0.87 + 0.31, R * dx * 0.87, R * dy * 0.87);
 		a.color = mix(a.color, b.color, w);
 		a.normal = mix(a.normal, b.normal, w);
 		a.height = mix(a.height, b.height, w);
@@ -97,7 +96,14 @@ void fragment() {
 		Layer d = untiled(DRY, p, 2.4, pick);
 		g.color = mix(g.color, mix(g.color * vec3(1.35, 1.15, 0.8), d.color, 0.55 * clump), deep);
 	}
-	float woods = smoothstep(-2.5, 1.5, zb.a + wobble * 5.0);
+	// In a desert nothing is watered beyond the rough: bare ground with dry tufts.
+	float bare = course_grid.w * max(deep, smoothstep(-2.5, 1.5, zb.a)) * smoothstep(0.75, 0.45, clump);
+	if (bare > 0.01) {
+		Layer e = untiled(SAND, p, 3.1, pick);
+		e.color *= course_sand * vec3(0.95, 0.82, 0.72) / vec3(0.62, 0.52, 0.37) * 0.6;
+		lay(g, e, (bare - 0.5) * 3.0, 0.8, 0.5);
+	}
+	float woods = smoothstep(-2.5, 1.5, zb.a + wobble * 5.0) * (1.0 - course_grid.w);
 	if (woods > 0.01) {
 		Layer w = untiled(WOODS, p, 2.2, pick);
 		float keep = smoothstep(0.35, 0.7, clump + 0.25 * (1.0 - woods));   // grass survives in patches
@@ -109,8 +115,9 @@ void fragment() {
 
 	// Mown turf.
 	vec2 mow = texture(course_mow, uv).rg * 2.0 - 1.0;
-	float stripe_width = length(mow) > 0.75 ? 5.5 : 1.3;
-	mow = length(mow) > 0.1 ? normalize(mow) : vec2(0.0, 1.0);
+	float stripes = length(mow) > 0.3 ? 1.0 : 0.3;      // very short means faint, as on a links
+	float stripe_width = length(mow) > 0.75 || length(mow) < 0.3 ? 5.5 : 1.3;
+	mow = length(mow) > 0.03 ? normalize(mow) : vec2(0.0, 1.0);
 	vec2 cross_mow = vec2(-mow.y, mow.x);
 	vec2 flat_view = normalize(view.xz + 1e-4);
 	vec2 lean = vec2(0.0);
@@ -126,6 +133,7 @@ void fragment() {
 		float edge = clamp(fwidth(across) * 1.5, 0.02, 0.5);
 		float s = abs(fract(across * 0.5) * 2.0 - 1.0);
 		float stripe = smoothstep(0.5 - edge, 0.5 + edge, s) * 2.0 - 1.0;
+		stripe *= stripes;
 		float in_fairway = smoothstep(-0.1, 0.1, za.r);
 		lean = mow * stripe * in_fairway;
 		f.color = turf_drift(p, f.color, 0.65) * vec3(1.16, 1.14, 1.0);
@@ -144,6 +152,7 @@ void fragment() {
 		float a1 = abs(fract(dot(p, normalize(mow + cross_mow)) / 2.6) * 2.0 - 1.0);
 		float e1 = clamp(fwidth(dot(p, mow)) * 1.2, 0.03, 0.5);
 		float stripe = smoothstep(0.5 - e1, 0.5 + e1, a1) * 2.0 - 1.0;
+		stripe *= stripes;
 		t.color = turf_drift(p, t.color, 0.32) * vec3(1.22, 1.34, 1.22);
 		t.color *= 1.0 + 0.10 * stripe * (0.5 + dot(flat_view, normalize(mow + cross_mow)));
 		t.normal *= vec3(0.5, 0.5, 1.0);
@@ -160,15 +169,13 @@ void fragment() {
 
 	if (za.a > -0.6) {
 		Layer s = untiled(SAND, p, 1.9, pick);
-		s.color *= sand_color / vec3(0.62, 0.52, 0.37) * 0.72;
-		// Raked lines follow the edge of the bunker and fade with distance before they shimmer.
-		float line = (za.a + wobble * 0.5) * 34.0;
-		float near = clamp(1.0 - dist / 28.0, 0.0, 1.0) * smoothstep(0.25, 0.7, za.a);
-		vec2 e = 1.0 / course_sizes.xy;
-		vec2 grad = normalize(vec2(zone_a(zuv + vec2(e.x, 0.0)).a - zone_a(zuv - vec2(e.x, 0.0)).a,
-				zone_a(zuv + vec2(0.0, e.y)).a - zone_a(zuv - vec2(0.0, e.y)).a) + 1e-4);
-		s.normal.xy = s.normal.xy * 0.5 + grad * cos(line) * 0.32 * near;
-		s.color *= 1.0 + 0.05 * sin(line) * near;
+		s.color *= course_sand / vec3(0.62, 0.52, 0.37) * 0.72;
+		// Raked lines, slightly wavy, fading out before they shimmer.
+		vec2 rake = normalize(vec2(0.8, 0.6));
+		float line = (dot(p, rake) + 0.5 * texture(course_noise, p * 0.006).g + 0.012 * wobble) * TAU / 0.085;
+		float near = clamp(1.0 - dist / 16.0, 0.0, 1.0) * smoothstep(0.3, 0.8, za.a);
+		s.normal.xy = s.normal.xy * 0.4 + vec2(rake.x, -rake.y) * cos(line) * 0.11 * near;
+		s.color *= 1.0 + 0.035 * sin(line) * near;
 		// The face under the lip is in its own shade and darker with damp soil.
 		float lip = smoothstep(0.55, 0.0, za.a);
 		s.color *= mix(vec3(1.0), vec3(0.62, 0.55, 0.45), lip * 0.8);
@@ -186,9 +193,11 @@ void fragment() {
 	g.color *= 1.0 - 0.25 * course_look.y;
 	rough = mix(rough, rough * 0.72, course_look.y);
 	float snow = course_look.z * smoothstep(0.25, 0.6, up.y - g.height * 0.25 + wobble * 0.5);
-	g.color = mix(g.color, vec3(0.82, 0.86, 0.92), snow);
+	// A thin fall: mown turf, sand and paths still show through, so you can read the hole.
+	float swept = max(max(smoothstep(-0.1, 0.1, za.r) * 0.35, smoothstep(-0.05, 0.05, za.g) * 0.55), max(smoothstep(-0.05, 0.05, za.a) * 0.45, smoothstep(-0.05, 0.05, zb.g) * 0.6));
+	snow *= 1.0 - swept * (0.7 + 0.6 * clump);
+	g.color = mix(g.color, vec3(0.50, 0.54, 0.60), snow);
 
-	float metal = 0.0;
 	if (zb.r > -0.7) {
 		float bank = smoothstep(-0.7, 0.0, zb.r);
 		g.color = mix(g.color, vec3(0.07, 0.055, 0.035), bank * 0.75);      // wet mud at the waterline
@@ -218,7 +227,6 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = rough;
 	SPECULAR = spec;
-	METALLIC = metal;
 	AO = open * mix(1.0, 0.55 + 0.45 * g.height, 0.6 * detail);
 	AO_LIGHT_AFFECT = 0.0;
 }
