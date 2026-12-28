@@ -150,7 +150,7 @@ static func _flat_putt_omega(course: CourseData, ball: Vector3, aim_deg: float, 
 	var speed := 0.0
 	for i in range(ceili((distance + PUTT_PAST) / PART) - 1, -1, -1):
 		var p := ball + dir * (minf(i * PART, distance) + PART * 0.5)
-		speed = sqrt(speed * speed + 2.0 * PART * BallSim.roll_drag(course.surface_at(p.x, p.z), speed, weather.firmness, green_drag))
+		speed = sqrt(speed * speed + 2.0 * PART * BallSim.roll_drag(course.surface_at(p.x, p.z), speed, BallPhysics.turf_firmness(weather), green_drag))
 	return minf(speed / BallPhysics.PUTT_SPEED_PER_OMEGA, MAX_PUTT_OMEGA)
 
 

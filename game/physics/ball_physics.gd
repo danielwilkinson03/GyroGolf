@@ -104,9 +104,20 @@ static func simulate(course: CourseData, start: Vector3, l: Launch, aim_deg: flo
 
 
 ## Today's green speed as a Stimpmeter reading in feet: the course's own, slower when soaked and
-## faster when baked. WeatherState's default firmness changes nothing.
+## faster when baked. WeatherState's default firmness changes nothing. Snow holds the ball back.
 static func green_speed(course: CourseData, weather: WeatherState) -> float:
-	return course.stimp * (1.0 + 0.25 * (weather.firmness - 0.6))
+	return course.stimp * (1.0 + 0.25 * (turf_firmness(weather) - 0.6)) * (0.7 if weather.snow else 1.0)
+
+
+## How wet the ball, the club face and the top of the grass are right now: 0 dry .. 1 steady rain.
+static func wetness(weather: WeatherState) -> float:
+	return clampf(weather.rain_mm_h / 2.5, 0.0, 1.0)
+
+
+## Firmness as the ball feels it, 0..1. WeatherState has the soil after the last days; water still
+## standing on the grass makes it play softer, and snow covers it.
+static func turf_firmness(weather: WeatherState) -> float:
+	return 0.0 if weather.snow else clampf(weather.firmness - 0.15 * wetness(weather), 0.0, 1.0)
 
 
 ## Slowing of a rolling ball on a green that reads `stimp` feet. The ball leaves a Stimpmeter at 1.83 m/s.

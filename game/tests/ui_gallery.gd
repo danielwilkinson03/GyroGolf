@@ -10,6 +10,7 @@ var course := DemoCourse.build()
 var sent: Array = []                   ## [name, args] of every command
 var tv := false
 var long_names := false
+var weather := WeatherState.new()
 
 
 func _ready() -> void:
@@ -74,6 +75,26 @@ func scenes() -> Dictionary:
 			ui.settings.units = &"metres"
 			start_hole()
 			turn(),
+		"tee_storm": func() -> void:
+			storm()
+			start_hole()
+			turn(),
+		"intro_storm": func() -> void:
+			storm()
+			start_hole(),
+		"tee_snow": func() -> void:
+			weather = WeatherState.new().from_dict({ live = true, snow = true, rain_mm_h = 1.5, cloud = 1.0, temp_c = -2.0, wind_ms = 0.0, gust_ms = 0.0 })
+			start_hole()
+			turn(),
+		"conditions": func() -> void:
+			start_hole()
+			turn()
+			press("Conditions"),
+		"conditions_storm": func() -> void:
+			storm()
+			start_hole()
+			turn()
+			press("Conditions"),
 		"pass_phone": func() -> void:
 			start_hole(4)
 			turn(1),
@@ -163,11 +184,18 @@ func scenes() -> Dictionary:
 
 func show_scene(name: String) -> void:
 	long_names = false
+	weather = WeatherState.new()
+	weather.live = true
 	ui.leave_lobby()
 	ui.players.clear()
 	menu()
 	sent.clear()
 	scenes()[name].call()
+
+
+## The longest words the conditions can need.
+func storm() -> void:
+	weather = WeatherState.new().from_dict({ live = true, thunder = true, rain_mm_h = 12.0, cloud = 1.0, temp_c = 38.0, wind_ms = 19.0, gust_ms = 31.0, wind_from_deg = 315.0, firmness = 0.2 })
 
 
 func menu(calibrated := true, can_resume := true) -> void:
@@ -203,8 +231,6 @@ func lobby(hosting: bool, you: String) -> void:
 
 func start_hole(count := 1) -> void:
 	ui.set_course(course)
-	var weather := WeatherState.new()
-	weather.live = true
 	ui.handle_event(&"round", { course_id = "demo", course_name = "The Royal and Ancient Championship Links at Example Head" if long_names else "GyroGolf Links", config = RoundConfig.new().to_dict(), weather = weather.to_dict(), players = people(count) })
 	var hole := course.holes[0].to_dict()
 	if long_names:

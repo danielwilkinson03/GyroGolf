@@ -333,3 +333,38 @@ func test_a_full_shot_is_quick_to_compute() -> void:
 		worst = maxi(worst, Time.get_ticks_usec() - t)
 	print("     slowest full shot: %.1f ms" % (worst / 1000.0))
 	check(worst < 50000, "under 50 ms: %.1f" % (worst / 1000.0))
+
+
+func test_rain_and_snow_change_the_shot() -> void:
+	var c := _ground(Surface.FAIRWAY)
+	var rain := _weather()
+	rain.rain_mm_h = 4.0
+	var snow := _weather()
+	snow.snow = true
+	snow.rain_mm_h = 1.0
+	var dry := _hit(c, &"DR", _weather())
+	var wet := _hit(c, &"DR", rain)
+	check(wet.launch.spin_rpm > dry.launch.spin_rpm * 1.1 and wet.carry_m < dry.carry_m - 4.0, "a wet driver spins more and carries less: %.0f, %.0f" % [wet.carry_m, dry.carry_m])
+	check(wet.carry_m > dry.carry_m - 25.0, "but not wildly less")
+	check(wet.total_m - wet.carry_m < dry.total_m - dry.carry_m, "wet turf runs less")
+	check(_hit(c, &"LW", rain).launch.spin_rpm < _hit(c, &"LW", _weather()).launch.spin_rpm * 0.8, "a wet lob wedge loses spin")
+	check(BallPhysics.green_speed(c, rain) < BallPhysics.green_speed(c, _weather()), "rain slows the greens")
+	check(BallPhysics.green_speed(c, snow) < BallPhysics.green_speed(c, rain), "snow slows them more")
+	check(_hit(c, &"DR", snow).total_m < dry.total_m - 10.0, "no run on snow")
+	var l := BallPhysics.launch(_swing(), _setup(&"DR"), Surface.TEE, _player())
+	var spin := l.spin_rpm
+	BallPhysics.simulate(c, START, l, 0.0, rain)
+	check(l.spin_rpm == spin, "the caller's launch is left alone")
+
+
+func test_conditions_say_what_the_ball_does() -> void:
+	var w := _weather(8.0)
+	var e := Conditions.effects(w, 0.0, _player())
+	check(e.into < -10.0 and e.with > 5.0, "wind: %s" % e)
+	check(e.air > 0.0 and e.rain == 0.0, "warm and dry")
+	w.temp_c = 2.0
+	w.rain_mm_h = 5.0
+	w.firmness = 0.1
+	e = Conditions.effects(w, 0.0, _player())
+	check(e.air < -3.0 and e.rain < -4.0 and e.ground < -3.0, "cold, wet and soft: %s" % e)
+	check(Conditions.effects(w, 2000.0, _player()).air > e.air + 5.0, "mountain air")
