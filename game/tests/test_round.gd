@@ -1,5 +1,5 @@
 extends TestCase
-## Complete rounds, first tee to final scorecard, in every format.
+## Complete rounds, first tee to final scorecard, in every format and on every built-in course.
 
 
 func _players(count: int) -> Array[PlayerInfo]:
@@ -13,14 +13,14 @@ func _players(count: int) -> Array[PlayerInfo]:
 	return out
 
 
-func _play(format: StringName, count: int, wind: float) -> void:
+func _play(format: StringName, count: int, wind: float, course := DemoCourse.build()) -> void:
 	var config := RoundConfig.new()
 	config.format = format
 	var weather := WeatherState.new()
 	weather.wind_ms = wind
 	weather.wind_from_deg = 200.0
 	var bot := RoundBot.new()
-	var card := await bot.play(self, DemoCourse.build(), _players(count), config, weather)
+	var card := await bot.play(self, course, _players(count), config, weather)
 	check(not card.is_empty(), "%s: reached the final scorecard" % format)
 	check(bot.problems.is_empty(), "%s: %s" % [format, "; ".join(bot.problems)])
 	print("     %s: %d players, %d strokes, slowest wait %d ms, slowest shot %d ms, %s" % [format, count, bot.strokes, bot.slowest_ready, bot.slowest_shot, card.get("summary", "")])
@@ -40,3 +40,12 @@ func test_skins_with_four() -> void:
 
 func test_stableford_with_three() -> void:
 	await _play(&"stableford", 3, 4.0)
+
+
+func test_every_bundled_course() -> void:
+	var library := CourseLibrary.new()
+	add_child(library)
+	for entry: Dictionary in library.list():
+		var course := await library.load_course(entry.id)
+		print("     %s, %d holes" % [entry.name, course.holes.size()])
+		await _play(&"stroke", 2, 4.0, course)

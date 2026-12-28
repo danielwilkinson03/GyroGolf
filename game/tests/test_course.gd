@@ -1,0 +1,318 @@
+extends TestCase
+## Importer and course library, without the internet: a small made-up map in OpenStreetMap's own
+## format, plus every course that comes with the game.
+
+const LAT := 40.0
+const LON := -90.0
+const BOX := [39.99, -90.01, 40.01, -89.99]
+
+
+## Slow, so holes are shared out over the processor cores. Without high priority Godot uses only one of four.
+func _play_all(c: CourseData) -> Array:
+	var stuck := []
+	stuck.resize(c.holes.size())
+	var work := func(i: int) -> void:
+		var one: Array = []
+		for tee in c.holes[i].tees.size():
+			var r := CoursePlayer.play_hole(c, c.holes[i], tee)
+			if r.error != "":
+				one.append("hole %d tee %d: %s" % [c.holes[i].number, tee, r.error])
+		stuck[i] = one
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, stuck.size(), -1, true))
+	return stuck.reduce(func(all: Array, one: Array) -> Array: return all + one, [])
+
+
+# ---------- a made-up map ----------
+
+## Metres east and south of the middle, as the map service would send them.
+func _points(line: Array) -> Array:
+	var frame := GeoFrame.new(LAT, LON)
+	return line.map(func(p: Vector2) -> Dictionary:
+		var x := (frame.px0 + p.x / frame.mx) / GeoFrame.WORLD_PX
+		var y := (frame.py0 + p.y / frame.mz) / GeoFrame.WORLD_PX
+		return { lat = rad_to_deg(atan(sinh(PI * (1.0 - 2.0 * y)))), lon = x * 360.0 - 180.0 })
+
+
+func _way(id: int, tags: Dictionary, line: Array) -> Dictionary:
+	return { type = "way", id = float(id), tags = tags, geometry = _points(line) }
+
+
+func _box_way(id: int, tags: Dictionary, center: Vector2, half: Vector2) -> Dictionary:
+	return _way(id, tags, [center - half, center + Vector2(half.x, -half.y), center + half, center + Vector2(-half.x, half.y), center - half])
+
+
+func _map(extra: Array) -> OsmMap:
+	var elements := [_box_way(1, { leisure = "golf_course", name = "Test Links" }, Vector2.ZERO, Vector2(600, 600))]
+	elements.append_array(extra)
+	return OsmMap.parse({ elements = elements }, "w1", BOX)
+
+
+func _flat_ground(map: OsmMap, land: Rect2) -> HeightMap:
+	var h := HeightMap.new()
+	h.frame = map.frame
+	h.rect = HeightMap.area_pixels(map.frame, land)
+	h.values.resize(h.rect.size.x * h.rect.size.y)
+	for i in h.values.size():
+		h.values[i] = 100.0 + (i % h.rect.size.x) * 0.2 # 0.2 m up for each 3.6 m east: a steep hill
+	return h
+
+
+func _build(map: OsmMap) -> CourseData:
+	var loops := HolePlan.build(map)
+	if loops.is_empty():
+		return null
+	return CourseBuilder.build("w1", "Test Links", "Testville", map, loops[0], _flat_ground(map, CourseBuilder.area(map, loops)), null)
+
+
+# ---------- reading the map ----------
+
+func test_frame_is_true_to_scale() -> void:
+	var f := GeoFrame.new(56.0, -3.0)
+	check_near(f.to_local(56.01, -3.0).y, -1113.6, 1.0, "0.01 degrees north")
+	check_near(f.to_local(56.0, -2.99).x, 623.9, 1.0, "0.01 degrees east")
+
+
+func test_missing_parts_are_filled_in() -> void:
+	# Only a line: no tee, fairway or green on the map.
+	var c := _build(_map([_way(2, { golf = "hole", ref = "1" }, [Vector2(-200, 180), Vector2(-180, 0), Vector2(0, -130)])]))
+	check(c != null and c.holes.size() == 1, "imports")
+	var h := c.holes[0]
+	check(h.par == 4, "par guessed from length: %d" % h.par)
+	check(c.surface_at(h.pin.x, h.pin.y) == Surface.GREEN, "a green is made")
+	check(c.surface_at(h.tees[0].x, h.tees[0].y) == Surface.TEE, "a tee is made")
+	check(c.surface_at(-180, 0) == Surface.FAIRWAY, "a fairway is made")
+	check(c.surface_at(-420, 400) == Surface.ROUGH, "the rest of the course is rough")
+	check(c.tree_count() > 0, "trees are made up when none are mapped")
+	check(CoursePlayer.play_hole(c, h, 0).error == "", "can be played")
+	check(CourseData.from_dict(bytes_to_var(var_to_bytes(c.to_dict()))) != null, "passes the checks for saved courses")
+
+
+func test_island_green_stays_dry() -> void:
+	var c := _build(_map([
+		_way(2, { golf = "hole", ref = "1", par = "3" }, [Vector2(0, 150), Vector2(0, 0)]),
+		_box_way(3, { natural = "water" }, Vector2.ZERO, Vector2(60, 60)),
+		_box_way(4, { golf = "green" }, Vector2.ZERO, Vector2(12, 10)),
+		_box_way(5, { golf = "tee" }, Vector2(0, 40), Vector2(4, 4)),
+		_box_way(6, { golf = "tee" }, Vector2(3, 43), Vector2(4, 4)),
+	]))
+	check(c.surface_at(0, 0) == Surface.GREEN, "green is not under water")
+	check(c.surface_at(30, 0) == Surface.WATER, "water round it")
+	check(c.surface_at(2, 41) == Surface.TEE, "overlapping tees stay dry too")
+	check_near(c.height_at(30, 0), c.height_at(-40, 20), 0.01, "water is level")
+	check(c.height_at(30, 0) < c.height_at(0, 0), "water is below the green")
+
+
+func test_greens_and_tees_are_gentle() -> void:
+	var c := _build(_map([
+		_way(2, { golf = "hole", ref = "1" }, [Vector2(-200, 0), Vector2(150, 0)]),
+		_box_way(3, { golf = "green" }, Vector2(150, 0), Vector2(16, 13)),
+		_box_way(4, { golf = "bunker" }, Vector2(150, 24), Vector2(7, 5)),
+	]))
+	_check_slopes(c)
+	check(c.height_at(150, 24) < c.height_at(150, 32) - 0.4, "bunker is sunk")
+
+
+func test_several_courses_in_one_club() -> void:
+	var elements := []
+	for loop in 2:
+		for i in 9:
+			var x := -400.0 + i * 45.0
+			var up := 1.0 if i % 2 == 0 else -1.0
+			var mid := -250.0 + loop * 500.0
+			elements.append(_way(10 + loop * 20 + i, { golf = "hole", ref = str(i + 1), par = "3" }, [Vector2(x, mid + 70 * up), Vector2(x, mid - 70 * up)]))
+	var loops := HolePlan.build(_map(elements))
+	check(loops.size() == 2 and loops[0].holes.size() == 9 and loops[1].holes.size() == 9, "two loops of nine")
+	for loop: Dictionary in loops:
+		var side: float = signf(loop.holes[0].pin.y)
+		check(loop.holes.all(func(d: HolePlan.Draft) -> bool: return signf(d.pin.y) == side), "holes are not mixed up")
+
+
+func test_holes_without_lines_are_worked_out() -> void:
+	var elements := []
+	for i in 4:
+		var x := -300.0 + i * 150.0
+		var up := 1.0 if i % 2 == 0 else -1.0
+		elements.append(_box_way(10 + i, { golf = "tee" }, Vector2(x, 170 * up), Vector2(5, 5)))
+		elements.append(_box_way(20 + i, { golf = "fairway" }, Vector2(x, 0), Vector2(18, 130)))
+		elements.append(_box_way(30 + i, { golf = "green" }, Vector2(x, -170 * up), Vector2(12, 12)))
+	var loops := HolePlan.build(_map(elements))
+	check(loops.size() == 1 and loops[0].holes.size() == 4 and loops[0].guessed, "four holes found")
+	check(loops[0].holes.all(func(d: HolePlan.Draft) -> bool: return absf(d.line[0].x - d.pin.x) < 5.0), "each tee goes with its own green")
+
+
+func test_unmapped_course_is_refused() -> void:
+	check(HolePlan.build(_map([])).is_empty(), "no holes")
+	check(OsmMap.parse({ elements = [] }, "w1", BOX) == null, "no course")
+	check(OsmMap.parse({ elements = [1, "x", { type = "way" }, { type = "node", lat = "a" }, { type = "relation", members = [3] }] }, "w1", BOX) == null, "nonsense is ignored")
+
+
+func test_sea_is_on_the_right_of_the_coast() -> void:
+	# Drawn west to east with land to the north, so the sea is south.
+	var map := _map([_way(2, { natural = "coastline" }, [Vector2(-3000, 300), Vector2(0, 250), Vector2(3000, 300)])])
+	var sea: Array = map.shapes.filter(func(s: Dictionary) -> bool: return s.surface == Surface.WATER)
+	check(sea.size() == 1 and Shapes.contains(sea[0].rings, Vector2(0, 500)), "sea south of the line")
+	check(sea.size() == 1 and not Shapes.contains(sea[0].rings, Vector2(0, 0)), "course is dry")
+
+
+## The coast of an island closes on itself. The map box is about 1700 m wide and 2200 m high.
+func test_islands_have_sea_round_them() -> void:
+	for size: Vector2 in [Vector2(700, 800), Vector2(3000, 900)]: # all on the map; running off it
+		for lagoon: bool in [false, true]:
+			var coast := [size * Vector2(-1, -1), size * Vector2(-1, 1), size, size * Vector2(1, -1), size * Vector2(-1, -1)]
+			if lagoon:
+				coast.reverse()
+			var map := _map([_way(2, { natural = "coastline" }, coast)])
+			var wet := func(p: Vector2) -> bool: return map.shapes.any(func(s: Dictionary) -> bool: return s.surface == Surface.WATER and Shapes.contains(s.rings, p))
+			check(map.by_sea, "has a sea")
+			check(wet.call(Vector2(0, 1000)) != lagoon and wet.call(Vector2.ZERO) == lagoon, "sea on the right side, %s %s" % [size, lagoon])
+
+
+func _lines(count: int, first_x: float, tags: Callable) -> Array:
+	return range(count).map(func(i: int) -> Dictionary:
+		var x := first_x + i * 22.0
+		var line := [Vector2(x, 150), Vector2(x, -150)]
+		if i % 2:
+			line.reverse()
+		return _way(100 + int(first_x) + 1000 + i, { golf = "hole", par = "4" }.merged(tags.call(i)), line))
+
+
+func test_no_hole_is_lost_without_numbers() -> void:
+	var loops := HolePlan.build(_map(_lines(36, -400, func(_i: int) -> Dictionary: return {})))
+	check(loops.map(func(l: Dictionary) -> int: return l.holes.size()) == [18, 18], "36 holes make two courses")
+	var mixed := _lines(18, -400, func(i: int) -> Dictionary: return { ref = str(i + 1) }) + _lines(9, 100, func(_i: int) -> Dictionary: return {})
+	loops = HolePlan.build(_map(mixed))
+	check(loops.map(func(l: Dictionary) -> int: return l.holes.size()) == [18, 9], "a short course without numbers is kept")
+
+
+func test_every_course_starts_at_hole_one() -> void:
+	var loops := HolePlan.build(_map(_lines(9, -200, func(i: int) -> Dictionary: return { ref = str(i + 10) })))
+	check(loops[0].holes.map(func(d: HolePlan.Draft) -> int: return d.number) == range(1, 10), "10 to 18 becomes 1 to 9")
+
+
+func test_shaping_leaves_neighbours_alone() -> void:
+	var c := CourseData.new()
+	c.cell = 1.0
+	c.cols = 60
+	c.rows = 60
+	c.origin = Vector2.ZERO
+	c.heights.resize(3600)
+	for i in 3600:
+		c.heights[i] = 11.0 if i % 60 < 30 else 10.0
+	c.s_cell = 1.0
+	c.s_cols = 60
+	c.s_rows = 60
+	c.surfaces.resize(3600)
+	c.surfaces.fill(Surface.ROUGH)
+	var box := func(x0: float, z0: float, x1: float, z1: float) -> PackedVector2Array: return PackedVector2Array([Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)])
+	var tees: Array[Array] = [[box.call(20, 5, 28, 15)], [box.call(32, 5, 40, 15)]]
+	var owner := GroundShaper.owners(c, tees)
+	for k in 2:
+		GroundShaper.tee(c, tees[k], owner, k, true)
+	check(absf(c.height_at(27.5, 10) - 11.0) < 0.15 and absf(c.height_at(32.5, 10) - 10.0) < 0.15, "stepped tees stay level: %.2f %.2f" % [c.height_at(27.5, 10), c.height_at(32.5, 10)])
+	var before := c.height_at(30, 40)
+	GroundShaper.bunker(c, [box.call(20, 30, 40, 50), box.call(26, 36, 34, 44)])
+	check(absf(c.height_at(30, 40) - before) < 0.05 and c.height_at(23, 40) < 10.6, "a grass island stays up in its bunker")
+
+
+func test_canopy_index_refuses_other_files() -> void:
+	check(CanopyMap.read_index(PackedByteArray()).is_empty(), "empty")
+	var junk := PackedByteArray([0x49, 0x49, 42, 0, 8, 0, 0, 0, 255, 255])
+	junk.resize(200)
+	check(CanopyMap.read_index(junk).is_empty(), "damaged")
+	check(CanopyMap.quadkey(5, 3, 3) == "123" or CanopyMap.quadkey(3, 5, 3) == "213", "quadkey order")
+
+
+# ---------- the library ----------
+
+func _library() -> CourseLibrary:
+	var l := CourseLibrary.new()
+	l.folder = "user://test_courses"
+	for file in DirAccess.get_files_at(l.folder) if DirAccess.dir_exists_absolute(l.folder) else PackedStringArray():
+		DirAccess.remove_absolute(l.folder.path_join(file))
+	add_child(l)
+	return l
+
+
+func test_saving_and_removing() -> void:
+	var l := _library()
+	var c := DemoCourse.build()
+	check(not l.store(c), "the practice course can't be replaced")
+	c.id = "w123"
+	check(l.store(c), "stores a received course")
+	check(l.list().any(func(x: Dictionary) -> bool: return x.id == "w123" and x.holes == 3 and not x.builtin), "listed")
+	var back := await l.load_course("w123")
+	check(back != null and absf(back.height_at(10, 20) - c.height_at(10, 20)) < 0.003 and back.trees == c.trees, "same course back")
+	l.remove("w123")
+	check(await l.load_course("w123") == null, "removed")
+
+
+func test_bad_ids_and_files() -> void:
+	var l := _library()
+	var c := DemoCourse.build()
+	for id: String in ["", "../settings", "a/b", "W1", "x".repeat(60), "a.b"]:
+		c.id = id
+		check(not l.store(c), "refuses id '%s'" % id)
+	check(await l.load_course("../settings") == null, "no reading outside the folder")
+	c.id = "w5"
+	l.store(c)
+	var bytes := FileAccess.get_file_as_bytes("user://test_courses/w5.course")
+	var f := FileAccess.open("user://test_courses/w5.course", FileAccess.WRITE)
+	f.store_buffer(bytes.slice(0, bytes.size() / 2))
+	f.close()
+	check(await l.load_course("w5") == null, "a cut-off file is refused")
+
+
+func test_search_and_import_refuse_nonsense() -> void:
+	var l := _library()
+	check(not (await l.search("ab")).ok, "too short")
+	for hit: Dictionary in [{}, { ref = "w1" }, { ref = "w1;out", box = BOX }, { ref = "w1", box = [0.0, 0.0, 5.0, 5.0] }, { ref = "w1", box = [1, 2, "x", 4] }]:
+		check(not (await l.import_course(hit)).ok, "refuses %s" % hit)
+
+
+# ---------- courses in the app ----------
+
+func test_search_order() -> void:
+	var words := CourseImporter._own_words("Old Course St Andrews")
+	var hits := [{ name = "Old Mill Golf Club", place = "Selkirk, Canada", at = 0 }, { name = "New Course", place = "St Andrews, Scotland", at = 1 }, { name = "Old Course", place = "St Andrews, Scotland", at = 2 }]
+	hits.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return CourseImporter._order(x, words, "Old Course St Andrews") > CourseImporter._order(y, words, "Old Course St Andrews"))
+	check(hits[0].at == 2, "the name and the town together find the course: %s" % [hits])
+
+
+func test_every_hole_of_the_bundled_courses_can_be_played() -> void:
+	var l := _library()
+	var courses := l.list()
+	check(courses.size() >= 4, "several courses come with the game")
+	for about in courses:
+		var c := await l.load_course(about.id)
+		check(c != null, "%s loads" % about.name)
+		if not c:
+			continue
+		check(about.id == "demo" or c.attribution.contains("OpenStreetMap"), "%s credits its sources" % about.name)
+		var stuck := _play_all(c)
+		check(stuck.is_empty(), "%s: %s" % [about.name, stuck])
+		_check_slopes(c)
+
+
+func _check_slopes(c: CourseData) -> void:
+	for h in c.holes:
+		var slopes := PackedFloat32Array()
+		var near := 0.0
+		for x in range(-14, 15):
+			for z in range(-14, 15):
+				var p := h.pin + Vector2(x, z)
+				if c.surface_at(p.x, p.y) == Surface.GREEN and c.surface_at(p.x + 2, p.y) == Surface.GREEN and c.surface_at(p.x - 2, p.y) == Surface.GREEN and c.surface_at(p.x, p.y + 2) == Surface.GREEN and c.surface_at(p.x, p.y - 2) == Surface.GREEN:
+					var slope := rad_to_deg(c.normal_at(p.x, p.y).angle_to(Vector3.UP))
+					slopes.append(slope)
+					if Vector2(x, z).length() <= 3.0:
+						near = maxf(near, slope)
+		slopes.sort()
+		var name := "%s hole %d" % [c.name, h.number]
+		check(slopes.size() > 20, name + " has a green")
+		if slopes.is_empty():
+			continue
+		check(slopes[slopes.size() / 2] < 1.8, "%s green averages %.1f degrees" % [name, slopes[slopes.size() / 2]])
+		check(slopes[-1] < 3.3, "%s green is %.1f degrees at its steepest" % [name, slopes[-1]])
+		check(near < 2.2, "%s is %.1f degrees by the pin" % [name, near])
+		for t in h.tees:
+			var slope := rad_to_deg(c.normal_at(t.x, t.y).angle_to(Vector3.UP))
+			check(slope < 1.2, "%s tee slopes %.1f degrees" % [name, slope])

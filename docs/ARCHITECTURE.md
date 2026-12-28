@@ -52,6 +52,7 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 - Metres, in Godot space: +x east, +y up, **-z north**. Headings are compass degrees; use `Heading`.
 - Ground positions in `Vector2` are (x, z).
 - `CourseData` is the single source for heights and surfaces. Physics and drawing must both read it. If the look needs different ground, change the course data, not the picture.
+- A real course file can have woods in the surface grid without an outline. A club with several courses saves one file per course. Screens must show `CourseData.attribution`: the map and tree licences require it.
 - Swing signs: face + is open, path + is in-to-out, already mirrored for left-handers.
 
 ## Main decisions
@@ -60,7 +61,7 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 - **Multiplayer is several phones on one Wi-Fi or hotspot, or passing one phone around.** The host's phone runs `Game` and is the one that casts. Up to 4 players.
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.
 - **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
-- **Outside services** (HTTPS only): `overpass-api.de` and its mirrors and `nominatim.openstreetmap.org` for courses, `s3.amazonaws.com/elevation-tiles-prod` for heights, `api.open-meteo.com` for weather. Google Play services supplies the QR scanner and may send Google its own usage statistics.
+- **Outside services** (HTTPS only): `nominatim.openstreetmap.org` for course search, `overpass.private.coffee` (first, it welcomes apps) or `overpass-api.de` for course maps, `s3.amazonaws.com/elevation-tiles-prod` for heights, `dataforgood-fb-data.s3.amazonaws.com` for tree heights, `api.open-meteo.com` for weather. Google Play services supplies the QR scanner and may send Google its own usage statistics.
 
 ## The golfer model
 `stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).

@@ -139,7 +139,9 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			_tell(&"search_results", await library.search(str(args.get("text", ""))))
 		&"import_course":
 			var result := await library.import_course(args)
-			_tell(&"import_done", result)
+			# A newer import has already taken this one's place on the screen.
+			if not result.get("replaced", false):
+				_tell(&"import_done", result)
 			_tell(&"courses", { courses = library.list() })
 		&"cancel_import":
 			library.cancel_import()
