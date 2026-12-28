@@ -1,0 +1,142 @@
+extends TestCase
+## The drawn course must agree with the course the ball plays on, and always be light enough to play.
+
+var course := DemoCourse.build()
+
+
+func _ground() -> GroundData:
+	var ground := GroundData.new(course)
+	ground.build(func(_f: float) -> void: pass)
+	return ground
+
+
+func test_edges_on_screen_match_the_surface_the_ball_meets() -> void:
+	var ground := _ground()
+	var tested := 0
+	for i in range(0, course.surfaces.size(), 397):
+		var at: Vector2i = GroundData.CHANNELS.get(course.surfaces[i], Vector2i(-1, -1))
+		if at.x < 0:
+			continue
+		@warning_ignore("integer_division")
+		var texel := ground._zones[at.x].get_pixel(i % course.s_cols, i / course.s_cols)
+		tested += 1
+		check(texel[at.y] > 0.49, "surface %d is drawn at cell %d" % [course.surfaces[i], i])
+	check(tested > 50, "enough cells tested: %d" % tested)
+
+
+func test_nothing_mown_is_drawn_in_the_rough() -> void:
+	var ground := _ground()
+	for i in range(0, course.surfaces.size(), 397):
+		if course.surfaces[i] == Surface.ROUGH:
+			@warning_ignore("integer_division")
+			var texel := ground._zones[0].get_pixel(i % course.s_cols, i / course.s_cols)
+			check(maxf(maxf(texel.r, texel.g), maxf(texel.b, texel.a)) < 0.51, "only rough at cell %d" % i)
+
+
+func test_hills_beyond_the_map_never_change_the_course() -> void:
+	var end := course.origin + course.size_m()
+	for p: Vector2 in [course.origin, end, (course.origin + end) * 0.5]:
+		check(Trees.far_hills(course, p.x, p.y) == 0.0, "flat at %s" % p)
+	check(absf(Trees.far_hills(course, end.x + 1.0, end.y)) < 0.01, "no step at the edge")
+
+
+func test_trees_are_drawn_as_big_as_the_ones_the_ball_hits() -> void:
+	var trees := Trees.new()
+	trees.plan(course)
+	for i in course.tree_count():
+		var o := i * CourseData.TREE_STRIDE
+		var d := i * Trees.FLOATS
+		var model: Array = Trees.SPECIES.values()[trees._species[i]]
+		var wide := Vector2(trees._data[d], trees._data[d + 2]).length()
+		check_near(trees._data[d + 5] * model[0], course.trees[o + 2], 0.01, "height of tree %d" % i)
+		check_near(wide * model[1], course.trees[o + 3], 0.01, "crown of tree %d" % i)
+		check(trees._species[i] in Trees.KINDS[int(course.trees[o + 4])], "kind of tree %d" % i)
+	trees.free()
+
+
+func test_every_hour_and_weather_has_a_sky_and_enough_light() -> void:
+	var light := SkyLight.new()
+	add_child(light)
+	for height in [-73.0, -5.0, 3.0, 15.0, 45.0, 88.0]:
+		for cloud in [0.0, 0.5, 1.0]:
+			for rain in [0.0, 1.0, 9.0]:
+				var w := WeatherState.new()
+				w.sun_elevation_deg = height
+				w.cloud = cloud
+				w.rain_mm_h = rain
+				var id := SkyLight.look_for(w)
+				check(ResourceLoader.exists("res://assets/nature/sky/%s.jpg" % id), "picture for %s" % id)
+				light.apply(w)
+				check(light.sun.light_energy >= 0.9, "light at sun %d, rain %d" % [height, rain])
+				check(light.to_sun.y > 0.1, "light comes from above at sun %d" % height)
+	light.queue_free()
+
+
+func test_loads_a_course_twice() -> void:
+	var view := CourseView.new()
+	add_child(view)
+	await view.load_course(course)
+	await view.load_course(course)
+	view.show_hole(course.holes[0])
+	check(view.find_children("*", "Terrain", true, false).size() == 1, "the old ground is gone")
+	view.queue_free()
+
+
+func test_hole_items_stand_where_the_ball_is_played() -> void:
+	var view := CourseView.new()
+	add_child(view)
+	await view.load_course(course)
+	for hole in course.holes:
+		view.show_hole(hole)
+		var pin := course.pin_position(hole)
+		check(view._items._flag.position.distance_to(pin) < 0.001, "flag in the hole on %d" % hole.number)
+		await tree.process_frame
+		for item: Node3D in view._items.get_children():
+			var p := item.position
+			check_near(p.y, course.height_at(p.x, p.z), 0.01, "%s on the ground" % item.name)
+			check(course.surface_at(p.x, p.z) != Surface.WATER, "%s is not in the water" % item.name)
+	view.queue_free()
+
+
+## A flat square course with nothing on it but these areas.
+func _with(areas: Array[Dictionary]) -> GroundData:
+	var c := CourseData.new()
+	c.cell = 4.0
+	c.cols = 26
+	c.rows = 26
+	c.heights.resize(26 * 26)
+	c.s_cell = 1.0
+	c.s_cols = 100
+	c.s_rows = 100
+	c.surfaces.resize(100 * 100)
+	c.surfaces.fill(Surface.ROUGH)
+	c.areas = areas
+	var ground := GroundData.new(c)
+	ground._build_zones(func(_f: float) -> void: pass)
+	return ground
+
+
+func test_overlapping_ponds_have_no_line_between_them() -> void:
+	var ground := _with([
+		{ surface = Surface.WATER, rings = [PackedVector2Array([Vector2(10, 10), Vector2(60, 10), Vector2(60, 60), Vector2(10, 60)])] },
+		{ surface = Surface.WATER, rings = [PackedVector2Array([Vector2(40, 20), Vector2(90, 20), Vector2(90, 50), Vector2(40, 50)])] },
+	])
+	for x in range(16, 84):
+		check(ground._zones[1].get_pixel(x, 35).r > 0.95, "deep water at %d" % x)
+	check_near(ground._zones[1].get_pixel(10, 35).r, 0.56, 0.03, "the real edge is still there")
+
+
+func test_trees_and_ground_are_there_in_the_first_picture_after_a_cut() -> void:
+	var trees := Trees.new()
+	var camera := Camera3D.new()
+	add_child(camera)
+	add_child(trees)
+	camera.make_current()
+	trees.show_plan(course, trees.plan(course))
+	for spot: Vector2 in [Vector2(0, 0), Vector2(-200, 200), Vector2(200, -200)]:
+		camera.look_at_from_position(course.ground(spot.x, spot.y) + Vector3.UP * 2.0, course.ground(0, 30) + Vector3.UP)
+		trees._process(0.0)
+		check(trees._last == camera.global_position and trees._task < 0, "trees chosen at once at %s" % spot)
+	check(trees.process_priority > 0, "the camera moves first")
+	trees.queue_free()
+	camera.queue_free()

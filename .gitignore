@@ -11,4 +11,5 @@ certs/
 *.keystore
 local.properties
 .DS_Store
+art/.src/
 __pycache__/

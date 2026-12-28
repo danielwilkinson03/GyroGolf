@@ -92,4 +92,6 @@ The look to aim for is a realistic, professionally made golf game such as PGA TO
 - **Budget** on a Pixel 9 Pro at 60 frames a second, a starting point to correct with measurements from the phone: 800,000 triangles in view, 300 draw calls, 400 MB of textures, one shadow-casting sun, 3D drawn at 70 to 100% of screen size.
 - **App size**: under 300 MB in all, and no single file in the repo over 50 MB.
 - **What you see is what you hit**: tree height and crown radius, bunker shape and green shape come from `CourseData`. Scale models to fit it.
+- **How the course is drawn**: `GroundData` turns a `CourseData` into pictures on worker threads: heights, distance to the edge of every surface, mowing direction, tree shade. They are global shader parameters (`course_*` in `project.godot`, shared code in `render/shaders/course.gdshaderinc`), so ground, grass and trees always agree. Nothing is rebuilt while playing.
+- **Light** comes from one table in `render/sky_light.gd`. It keeps night and storms bright enough to play on a TV in a lit room; don't make them darker for realism.
 - Set `CourseView.set_quality` levels by lowering density, shadow distance and 3D resolution, in that order.

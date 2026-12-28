@@ -1,0 +1,86 @@
+// What every course shader shares: where the ground is, what grows on it, and how light and shade fall.
+// Set as global shader parameters by GroundData and SkyLight, so all materials agree.
+
+global uniform sampler2D course_height : repeat_disable, filter_nearest;      // metres, one texel per height point
+global uniform sampler2D course_normal : repeat_disable, filter_linear;       // x, z of the ground normal
+global uniform sampler2D course_zone_a : repeat_disable, filter_linear;       // distance to: fairway+tee, green, fringe, bunker
+global uniform sampler2D course_zone_b : repeat_disable, filter_linear;       // distance to: water, path, deep rough, woods
+global uniform sampler2D course_shade : repeat_disable, filter_linear;        // under trees: open sky, sun
+global uniform sampler2D course_mow : repeat_disable, filter_nearest;         // mowing direction
+global uniform sampler2D course_noise : repeat_enable, filter_linear_mipmap;
+global uniform vec4 course_rect;                                              // min x, min z, size x, size z
+global uniform vec4 course_grid;                                              // height points across, down, metres between, 1 for desert
+global uniform vec4 course_sizes;                                             // metres covered by the zone (x, z) and shade (x, z) pictures
+global uniform vec4 course_wind;                                              // direction x, z, strength 0..1, cloud shadow 0..1
+global uniform vec4 course_look;                                              // dryness, wetness, snow, metres that real shadows reach
+global uniform vec3 course_grass_tint;
+global uniform vec3 course_sand;
+global uniform vec3 course_cup;                                               // x, z, radius
+
+const float ZONE_REACH = 4.0;     // zone textures hold distances up to this many metres, inside positive
+
+float far_hills(vec2 p) {
+	// Gentle hills beyond the mapped ground, but the sea stays flat. Trees.gd has the same sum: keep them equal.
+	vec2 lo = course_rect.xy;
+	vec2 hi = lo + course_rect.zw;
+	float away = length(max(max(lo - p, p - hi), vec2(0.0)));
+	if (away <= 0.0) {
+		return 0.0;
+	}
+	float land = 1.0 - smoothstep(0.35, 0.55, textureLod(course_zone_b, (p - course_rect.xy) / course_sizes.xy, 0.0).r);
+	float w = clamp(away / 500.0, 0.0, 1.0);
+	return land * w * w * (14.0 + 11.0 * sin(p.x * 0.0061 + 1.3) * sin(p.y * 0.0052) + 7.0 * sin(p.x * 0.0137 + p.y * 0.0093));
+}
+
+float ground_height(vec2 p) {
+	// The same bilinear rule as CourseData.height_at, so what you see is what you hit.
+	vec2 g = clamp((p - course_rect.xy) / course_grid.z, vec2(0.0), course_grid.xy - 1.001);
+	ivec2 i = ivec2(g);
+	g -= vec2(i);
+	float a = texelFetch(course_height, i, 0).r;
+	float b = texelFetch(course_height, i + ivec2(1, 0), 0).r;
+	float c = texelFetch(course_height, i + ivec2(0, 1), 0).r;
+	float d = texelFetch(course_height, i + ivec2(1, 1), 0).r;
+	return mix(mix(a, b, g.x), mix(c, d, g.x), g.y) + far_hills(p);
+}
+
+vec2 course_uv(vec2 p) {
+	return (p - course_rect.xy) / course_rect.zw;
+}
+
+vec2 zone_uv(vec2 p) {
+	return (p - course_rect.xy) / course_sizes.xy;
+}
+
+vec2 shade_uv(vec2 p) {
+	return (p - course_rect.xy) / course_sizes.zw;
+}
+
+vec3 ground_normal(vec2 p) {
+	vec2 at = (p - course_rect.xy) / course_grid.z + 0.5;
+	vec2 n = texture(course_normal, at / course_grid.xy).rg * 2.0 - 1.0;
+	return vec3(n.x, sqrt(max(0.05, 1.0 - dot(n, n))), n.y);
+}
+
+vec4 zone_a(vec2 uv) {
+	return (textureLod(course_zone_a, uv, 0.0) - 0.5) * 2.0 * ZONE_REACH;
+}
+
+vec4 zone_b(vec2 uv) {
+	return (textureLod(course_zone_b, uv, 0.0) - 0.5) * 2.0 * ZONE_REACH;
+}
+
+float cloud_shadow(vec2 p) {
+	float n = textureLod(course_noise, p * 0.0011 - course_wind.xy * TIME * 0.0016, 0.0).r;
+	return 1.0 - course_wind.w * smoothstep(0.5, 0.68, n);
+}
+
+// Slow colour drift over tens of metres: real turf is never one green.
+vec3 turf_drift(vec2 p, vec3 color, float amount) {
+	float big = textureLod(course_noise, p * 0.0047, 0.0).g - 0.5;
+	float mid = textureLod(course_noise, p * 0.031 + 0.37, 0.0).b - 0.5;
+	float v = (big * 0.9 + mid * 0.7) * amount;
+	color *= 1.0 + v * 0.75;
+	color = mix(color, color * vec3(1.35, 1.10, 0.75), clamp(v * 1.1 + course_look.x * 0.5, 0.0, 0.85));
+	return color * course_grass_tint;
+}

@@ -1,17 +1,18 @@
 # Third-party assets
 
-All textures in `game/assets/textures/` are derived from **ambientCG** materials, licensed
-**CC0 1.0 Universal** (public domain): https://ambientcg.com — https://docs.ambientcg.com/license/
+The course (`game/assets/nature/`) is modelled and baked by the Blender scripts in `art/nature/`. The leaf clusters,
+bark, ground pictures and skies are derived from **Poly Haven** assets, licensed **CC0 1.0 Universal** (public domain):
+https://polyhaven.com/license. Each asset's page is `https://polyhaven.com/a/<name>`. Tree shapes, palm leaves, grass
+blades, mown turf and noise are made by the scripts alone.
 
-| File(s) | ambientCG asset |
+| Used for | Poly Haven asset |
 |---|---|
-| `fairway_*` (fairways, greens, fringe) | Grass005 |
-| `rough_*` | Grass004 |
-| `forest_*` (woods floor, deep rough) | Ground037 |
-| `sand_*` (bunkers) | Ground054 |
-| `bark_*` | Bark012 |
-| `leaves_broad.png` (leaf clusters composed by a script in the old game) | LeafSet024 |
-| `leaves_conifer.png` | LeafSet019 |
+| Leaf clusters | `tree_small_02`, `island_tree_01`, `fir_tree_01`, `pine_tree_01` |
+| Bark | `bark_brown_02`, `pine_bark`, `palm_tree_bark` |
+| Bunker sand, woods floor, paths | `sand_01`, `forest_leaves_03`, `forrest_ground_01`, `gravel_concrete` |
+| Clear and partly cloudy skies | `kloofendal_43d_clear_puresky`, `kloofendal_48d_partly_cloudy_puresky`, `syferfontein_18d_clear_puresky`, `table_mountain_1_puresky` |
+| Overcast and storm skies | `kloofendal_overcast_puresky`, `overcast_soil_puresky` |
+| Sunset, dusk and night skies | `qwantani_sunset_puresky`, `kloppenheim_06_puresky`, `qwantani_dusk_2_puresky`, `qwantani_moonrise_puresky` |
 
 ## Golfer
 

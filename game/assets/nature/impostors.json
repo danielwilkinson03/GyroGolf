@@ -1,0 +1,50 @@
+{
+ "oak_a": {
+  "width": 15.05,
+  "height": 15.16
+ },
+ "oak_b": {
+  "width": 12.47,
+  "height": 15.94
+ },
+ "lime_a": {
+  "width": 10.34,
+  "height": 15.77
+ },
+ "lime_b": {
+  "width": 8.16,
+  "height": 14.48
+ },
+ "spruce_a": {
+  "width": 8.21,
+  "height": 16.16
+ },
+ "spruce_b": {
+  "width": 5.99,
+  "height": 15.15
+ },
+ "pine_a": {
+  "width": 11.5,
+  "height": 20.82
+ },
+ "pine_b": {
+  "width": 8.9,
+  "height": 19.83
+ },
+ "palm_a": {
+  "width": 9.59,
+  "height": 11.57
+ },
+ "palm_b": {
+  "width": 8.19,
+  "height": 9.5
+ },
+ "bush_a": {
+  "width": 3.26,
+  "height": 2.36
+ },
+ "bush_b": {
+  "width": 2.73,
+  "height": 1.94
+ }
+}

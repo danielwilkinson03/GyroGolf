@@ -1,69 +1,108 @@
 class_name CourseView
 extends Node3D
-## Draws the course: ground, grass, trees, water, sky, weather. STUB, owned by the graphics piece.
+## Draws the course: ground, grass, trees, water, sky, weather.
 ## The camera and the ball belong to ShotStage, not here.
 
 signal progress(fraction: float)
 
+const AFTER_CAMERA := 100     ## process priority: what follows the camera moves after the stage has placed it
+
 var course: CourseData
+
+var _ground: GroundData
+var _light := SkyLight.new()
+var _terrain: Terrain
+var _grass: Grass
+var _trees: Trees
+var _falling := Falling.new()
+var _items := HoleItems.new()
+var _weather := WeatherState.new()
+var _quality := &"high"
+var _share := 0.0             ## written by the worker thread, read by the loading screen
+
+
+func _init() -> void:
+	add_child(_light)
+	add_child(_falling)
+	add_child(_items)
+	_light.apply(_weather)
 
 
 ## Awaitable; spread over frames so the loading screen keeps moving.
 func load_course(p_course: CourseData) -> void:
+	for old: Node in [_terrain, _grass, _trees]:
+		if old:
+			old.queue_free()
+	_terrain = null
+	_grass = null
+	_trees = null
 	course = p_course
-	for child in get_children():
-		child.queue_free()
-	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color(0.55, 0.75, 0.95)
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color.WHITE
-	env.environment.ambient_light_energy = 0.5
-	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-45, 30, 0)
-	add_child(sun)
-	var ground := MeshInstance3D.new()
-	ground.mesh = _ground_mesh()
-	add_child(ground)
+	progress.emit(0.05)
+	await get_tree().process_frame
+	_trees = Trees.new()
+	_terrain = Terrain.new()
+	_grass = Grass.new()
+	_trees.to_sun = _light.to_sun
+	for node: Node3D in [_terrain, _grass, _trees]:
+		add_child(node)
+	progress.emit(0.15)
+	_ground = GroundData.new(course)
+	var made := {}
+	_share = 0.0
+	# A thread of its own, because it waits for jobs in the worker pool and a pool worker that waits can block them.
+	var loader := Thread.new()
+	loader.start(func() -> void:
+		var planting := WorkerThreadPool.add_task(func() -> void: made.far = _trees.plan(course))
+		_ground.build(func(f: float) -> void: _share = f * 0.8)
+		WorkerThreadPool.wait_for_task_completion(planting)
+		made.shade = _ground.shade_image(_light.to_sun))
+	while loader.is_alive():
+		progress.emit(0.15 + 0.8 * _share)
+		await get_tree().process_frame
+	loader.wait_to_finish()
+	_ground.publish()
+	_ground.publish_shade(made.shade)
+	_terrain.course = course
+	_grass.course = course
+	_trees.show_plan(course, made.far)
+	_items.course = course
+	set_quality(_quality)
 	progress.emit(1.0)
 	await get_tree().process_frame
 
 
-func set_weather(_weather: WeatherState) -> void:
-	pass
+func set_weather(weather: WeatherState) -> void:
+	var before := _light.to_sun
+	_weather = weather
+	_light.apply(weather)
+	_falling.apply(weather)
+	_items.turn_flag(weather)
+	if _trees:
+		_trees.to_sun = _light.to_sun
+	if _ground and before.dot(_light.to_sun) < 0.9999:
+		var ground := _ground
+		var made := {}
+		var task := WorkerThreadPool.add_task(func() -> void: made.shade = ground.shade_image(_light.to_sun))
+		while not WorkerThreadPool.is_task_completed(task):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
+		if ground == _ground:
+			_ground.publish_shade(made.shade)
 
 
-## Move the flag and markers to this hole and favour detail near it.
-func show_hole(_hole: HoleData) -> void:
-	pass
+## Move the flag and markers to this hole.
+func show_hole(hole: HoleData) -> void:
+	_items.show_hole(hole, _weather)
 
 
 ## low, medium or high. The game lowers it when the phone gets hot or slow.
-func set_quality(_level: StringName) -> void:
-	pass
-
-
-func _ground_mesh() -> ArrayMesh:
-	const COLORS := [Color(0.35, 0.4, 0.25), Color(0.28, 0.5, 0.2), Color(0.15, 0.35, 0.15), Color(0.35, 0.65, 0.25), Color(0.4, 0.7, 0.3), Color(0.38, 0.68, 0.3), Color(0.45, 0.78, 0.38), Color(0.9, 0.84, 0.62), Color(0.2, 0.42, 0.7), Color(0.6, 0.6, 0.58), Color(0.24, 0.42, 0.18)]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for r in course.rows:
-		for c in course.cols:
-			var x := course.origin.x + c * course.cell
-			var z := course.origin.y + r * course.cell
-			st.set_color(COLORS[course.surface_at(x, z)])
-			st.set_normal(course.normal_at(x, z))
-			st.add_vertex(Vector3(x, course.heights[r * course.cols + c], z))
-	for r in course.rows - 1:
-		for c in course.cols - 1:
-			var i := r * course.cols + c
-			for k: int in [i, i + 1, i + course.cols, i + 1, i + course.cols + 1, i + course.cols]:
-				st.add_index(k)
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.roughness = 1.0
-	st.set_material(m)
-	return st.commit()
+func set_quality(level: StringName) -> void:
+	_quality = level
+	var step := maxi([&"low", &"medium", &"high"].find(level), 0)
+	if _grass:
+		_grass.density = [0.25, 0.5, 1.0][step]
+	if _trees:
+		_trees.set_reach([0.55, 0.75, 1.0][step])
+	_light.set_shadow_reach([50.0, 70.0, 85.0][step])
+	if is_inside_tree():
+		get_viewport().scaling_3d_scale = [0.7, 0.8, 1.0][step]
