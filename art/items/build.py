@@ -38,18 +38,18 @@ detect_3d/compress_to=0
 
 
 def main():
-    from bake import OUT
+    import bake
     for name in sys.argv[1:] or GROUPS:
         importlib.import_module(name).build()
-    for glb in OUT.glob("*.glb"):
-        settings = Path(f"{glb}.import")
-        if not settings.exists():
-            settings.write_text(SETTINGS)
-        unpack(glb)
+        for glb in bake.OUT.glob("*.glb"):
+            unpack(glb)
 
 
 def unpack(glb):
     """Save the pictures inside a model beside it, named as Godot expects, with our settings."""
+    settings = Path(f"{glb}.import")
+    if not settings.exists():
+        settings.write_text(SETTINGS)
     data = glb.read_bytes()
     start = 20 + int.from_bytes(data[12:16], "little")
     about = json.loads(data[20:start])

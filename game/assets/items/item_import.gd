@@ -11,6 +11,11 @@ func _post_import(scene: Node) -> Object:
 	var glass := scene.find_child("glass") as MeshInstance3D
 	if glass:
 		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mesh: MeshInstance3D in scene.find_children("*", "MeshInstance3D"):
+		# Godot forgets this for the first material of a file. The vertices hold the corner shade.
+		for i in mesh.mesh.get_surface_count():
+			if mesh.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_COLOR:
+				(mesh.mesh.surface_get_material(i) as BaseMaterial3D).vertex_color_use_as_albedo = true
 	var lods: Array[MeshInstance3D] = []
 	for i in 3:
 		var lod := scene.find_child("lod%d" % i) as MeshInstance3D

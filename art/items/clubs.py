@@ -345,18 +345,21 @@ RED = (0.55, 0.05, 0.035)
 NIGHT = (0.02, 0.022, 0.028)
 
 
+# Lengths and lies match the golfer's swings, so the sole meets the turf: woods share the driver's
+# swing, the hybrid the iron's.
+
 def driver():
     wood("club_driver", half=59, depth=112, height=58, tail=30, tail_low=17, loft=10.5, lie=58.0, length=1.14, offset=41.0, hosel=78,
         paint=NIGHT, accent=RED)
 
 
 def fairway_wood():
-    wood("club_wood", half=51, depth=86, height=38, tail=21, tail_low=9, loft=15, lie=58.0, length=1.09, offset=35.0, hosel=72, step=0.5,
+    wood("club_wood", half=51, depth=86, height=38, tail=21, tail_low=9, loft=15, lie=58.0, length=1.14, offset=35.0, hosel=72, step=0.5,
         paint=NIGHT, accent=RED)
 
 
 def hybrid():
-    wood("club_hybrid", half=47, depth=60, height=35, tail=21, tail_low=7, loft=22, lie=60.0, length=1.02, offset=32.0, hosel=70, step=0.45,
+    wood("club_hybrid", half=47, depth=60, height=35, tail=21, tail_low=7, loft=22, lie=62.0, length=0.94, offset=32.0, hosel=70, step=0.45,
         paint=NIGHT, accent=RED)
 
 
