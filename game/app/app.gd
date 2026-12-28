@@ -327,7 +327,7 @@ func _cancel_calibration() -> void:
 
 func _calibrate() -> void:
 	calibration = Calibration.new()
-	calibration.updated.connect(func(done: int, message: String) -> void: _tell(&"calibration", { done = done, total = Calibration.SWINGS, message = message, finished = false }))
+	calibration.updated.connect(func(done: int, message: String, state: StringName) -> void: _tell(&"calibration", { done = done, total = Calibration.SWINGS, message = message, state = state, finished = false }))
 	calibration.finished.connect(func(profile: SwingProfile) -> void:
 		settings.profile = profile
 		_save(SETTINGS_PATH, settings.to_dict())

@@ -3,7 +3,8 @@ extends RefCounted
 ## Learns a player's full swing from three swings: its speed, and where the face, path and height
 ## usually end up at impact, so that their normal swing is a straight 100% shot.
 
-signal updated(swings_done: int, message: String)
+## `state` uses the names of the `swing_state` event: arming, address or missed.
+signal updated(swings_done: int, message: String, state: StringName)
 signal finished(profile: SwingProfile)
 
 const SWINGS := 3
@@ -31,7 +32,7 @@ func start(profile: SwingProfile) -> void:
 	_detector.missed.connect(_on_missed)
 	_detector.swung.connect(_on_swung)
 	_detector.arm()
-	updated.emit(0, READY)
+	updated.emit(0, READY, &"arming")
 
 
 func cancel() -> void:
@@ -44,24 +45,24 @@ func feed(samples: PackedFloat64Array) -> void:
 
 func _on_address() -> void:
 	Platform.haptic(&"address")  # the player is looking at the ball, not at the screen
-	updated.emit(_swings.size(), "Ready. Swing!")
+	updated.emit(_swings.size(), "Ready. Swing!", &"address")
 
 
 func _on_missed(reason: String) -> void:
-	updated.emit(_swings.size(), reason + ". Hold still and try again")
+	updated.emit(_swings.size(), reason + ". Hold still and try again", &"missed")
 
 
 func _on_swung(result: SwingResult) -> void:
 	Platform.haptic(&"strike")
 	if result.omega < MIN_SPEED:
 		_detector.arm()
-		updated.emit(_swings.size(), "That was a gentle one. Hold still, then make a full swing")
+		updated.emit(_swings.size(), "That was a gentle one. Hold still, then make a full swing", &"arming")
 		return
 	_swings.append(result)
 	_lifts.append(_detector.lift_deg)
 	if _swings.size() < SWINGS:
 		_detector.arm()
-		updated.emit(_swings.size(), "Good swing. " + READY)
+		updated.emit(_swings.size(), "Good swing. " + READY, &"arming")
 		return
 	_profile.full_omega = _median(_swings.map(func(s: SwingResult) -> float: return s.omega))
 	_profile.face_bias_deg = clampf(_median(_swings.map(func(s: SwingResult) -> float: return s.face_deg)), -MAX_FACE_BIAS, MAX_FACE_BIAS)
