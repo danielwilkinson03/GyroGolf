@@ -12,6 +12,8 @@ fail() {
   adb logcat -d >"$OUT/logcat.txt"
   adb logcat -d -b crash | tail -60
   grep -E " godot |AndroidRuntime" "$OUT/logcat.txt" | tail -60
+  # The log is the only thing every checker can reach, so the last screen goes in it too.
+  echo "failed.jpg as base64:"; adb exec-out screencap -j | base64 -w 0; echo
   exit 1
 }
 wait_for() { # stage seconds
@@ -33,7 +35,8 @@ adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
-adb shell am start -W -n "$APP/com.godot.game.GodotAppLauncher" --esa command_line_params "--,--autoplay" || fail "could not open"
+# Godot ignores start-up arguments sent to the launcher entry, so this opens the activity behind it.
+adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--,--autoplay" || fail "could not open"
 wait_for menu 180
 sleep 3; picture 1-menu
 wait_for tee 300
