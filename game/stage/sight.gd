@@ -10,6 +10,7 @@ static func _crown_base(kind: int) -> float:
 	match kind:
 		1, 3: return 0.03       # conifer, bush: leaves almost to the ground
 		2: return 0.7           # palm
+		4: return 0.45          # tall pine
 	return 0.22
 
 
