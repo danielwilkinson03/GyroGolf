@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Opens the app on a running Android emulator and lets it play the first hole by itself.
 # Usage: tools/emulator_check.sh <apk> <out-dir>. Saves pictures; a person or Claude must look at them.
-set -uo pipefail
+# No pipefail: grep -q stops reading early, which would make a match look like a failure.
+set -u
 APK=$1; OUT=$2; APP=app.gyrogolf.play
 mkdir -p "$OUT"
 

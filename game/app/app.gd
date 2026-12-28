@@ -21,6 +21,8 @@ var game: Game
 var _course: CourseData
 var _practice := false
 var _turn_player := ""
+## player id -> bool; people sharing one phone may differ.
+var _left_handed := {}
 var _lobby: Array = []
 ## Goes up when the player leaves or joins, so a round still loading knows to give up.
 var _load_serial := 0
@@ -35,28 +37,28 @@ func _ready() -> void:
 	stage.flyover_finished.connect(func() -> void: _to_game(&"intro_done", {}))
 	stage.shot_finished.connect(func() -> void: _to_game(&"shot_shown", {}))
 	stage.shot_time.connect(audio.shot_time)
-	view.progress.connect(func(f: float) -> void: ui.handle_event(&"loading", { text = "Building the course", fraction = f }))
-	library.import_progress.connect(func(f: float, text: String) -> void: ui.handle_event(&"import_progress", { fraction = f, text = text }))
+	view.progress.connect(func(f: float) -> void: _tell(&"loading", { text = "Building the course", fraction = f }))
+	library.import_progress.connect(func(f: float, text: String) -> void: _tell(&"import_progress", { fraction = f, text = text }))
 	session.event_received.connect(_show)
 	session.command_received.connect(func(id: String, n: StringName, args: Dictionary) -> void:
 		if game:
 			game.command(id, n, args))
 	session.lobby_changed.connect(func(players: Array) -> void:
 		_lobby = players
-		ui.handle_event(&"lobby", { players = players, hosting = session.hosting, you = session.my_id }))
+		_tell(&"lobby", { players = players, hosting = session.hosting, you = session.my_id }))
 	session.course_received.connect(func(course: CourseData) -> void:
 		await _prepare_course(course)
 		session.course_ready(course))
-	session.notice.connect(func(text: String) -> void: ui.handle_event(&"notice", { text = text }))
+	session.notice.connect(func(text: String) -> void: _tell(&"notice", { text = text }))
 	session.player_left.connect(func(id: String) -> void: _to_game(&"remove_player", { id = id }))
 	session.disconnected.connect(func(reason: String) -> void:
 		_end_round()
-		ui.handle_event(&"notice", { text = reason }))
+		_tell(&"notice", { text = reason }))
 	Platform.motion.connect(_on_motion)
-	Platform.cast_changed.connect(func(on: bool) -> void: ui.handle_event(&"cast", { on = on }))
-	Platform.device_changed.connect(func(info: Dictionary) -> void: ui.handle_event(&"device", info))
+	Platform.cast_changed.connect(func(on: bool) -> void: _tell(&"cast", { on = on }))
+	Platform.device_changed.connect(func(info: Dictionary) -> void: _tell(&"device", info))
 	# Any web page can open a join link, so the player confirms first.
-	Platform.join_link.connect(func(text: String) -> void: ui.handle_event(&"join_request", { code = text, in_round = _in_round() }))
+	Platform.join_link.connect(func(text: String) -> void: _tell(&"join_request", { code = text, in_round = _in_round() }))
 	detector.address_set.connect(func() -> void:
 		Platform.haptic(&"address")
 		_swing_state(&"address"))
@@ -72,7 +74,7 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		ui.handle_event(&"back", {})
+		_tell(&"back", {})
 
 
 func _process(_delta: float) -> void:
@@ -81,7 +83,7 @@ func _process(_delta: float) -> void:
 
 
 func _show_menu() -> void:
-	ui.handle_event(&"menu", { settings = settings.to_dict(), courses = library.list(), can_resume = FileAccess.file_exists(ROUND_PATH) })
+	_tell(&"menu", { settings = settings.to_dict(), courses = library.list(), can_resume = FileAccess.file_exists(ROUND_PATH) })
 
 
 func _on_command(name: StringName, args: Dictionary) -> void:
@@ -95,7 +97,8 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			_end_round()
 		&"arm":
 			_practice = args.get("practice", false)
-			detector.profile = settings.profile
+			detector.profile = SwingProfile.new().from_dict(settings.profile.to_dict())
+			detector.profile.left_handed = _left_handed.get(_turn_player, settings.player.left_handed)
 			detector.putting = args.get("putting", false)
 			detector.arm()
 			Platform.start_motion()
@@ -115,7 +118,7 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			_apply_settings()
 			_save(SETTINGS_PATH, settings.to_dict())
 		&"cast":
-			ui.handle_event(&"cast_opened", { ok = Platform.open_cast_picker() })
+			_tell(&"cast_opened", { ok = Platform.open_cast_picker() })
 		&"share_logs":
 			Platform.share_logs()
 		&"start_recording":
@@ -125,23 +128,23 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			Platform.share_file(Platform.stop_recording(str(args.get("label", "swing"))))
 			Platform.stop_motion()
 		&"search_courses":
-			ui.handle_event(&"search_results", await library.search(str(args.get("text", ""))))
+			_tell(&"search_results", await library.search(str(args.get("text", ""))))
 		&"import_course":
 			var result := await library.import_course(args)
-			ui.handle_event(&"import_done", result)
-			ui.handle_event(&"courses", { courses = library.list() })
+			_tell(&"import_done", result)
+			_tell(&"courses", { courses = library.list() })
 		&"cancel_import":
 			library.cancel_import()
 		&"remove_course":
 			library.remove(str(args.get("id", "")))
-			ui.handle_event(&"courses", { courses = library.list() })
+			_tell(&"courses", { courses = library.list() })
 		&"scan_code":
 			Platform.scan_join_code()
 		&"host":
-			ui.handle_event(&"hosted", await session.host(settings.player))
+			_tell(&"hosted", await session.host(settings.player))
 		&"join":
 			_end_round()
-			ui.handle_event(&"joined", await session.join(str(args.get("code", "")), settings.player))
+			_tell(&"joined", await session.join(str(args.get("code", "")), settings.player))
 		&"leave_lobby":
 			session.leave()
 		&"skip":
@@ -193,19 +196,19 @@ func _resume_round() -> void:
 	if not game.resume(_course, saved, ready.weather):
 		DirAccess.remove_absolute(ROUND_PATH)
 		_end_round()
-		ui.handle_event(&"notice", { text = "The saved round could not be opened." })
+		_tell(&"notice", { text = "The saved round could not be opened." })
 
 
 func _load_for_round(config: RoundConfig) -> Dictionary:
 	_load_serial += 1
 	var serial := _load_serial
-	ui.handle_event(&"loading", { text = "Loading the course", fraction = 0.0 })
+	_tell(&"loading", { text = "Loading the course", fraction = 0.0 })
 	var course: CourseData = await library.load_course(config.course_id)
 	if serial != _load_serial:
 		return {}
 	if not course:
 		_show_menu()
-		ui.handle_event(&"notice", { text = "That course could not be opened. Try importing it again." })
+		_tell(&"notice", { text = "That course could not be opened. Try importing it again." })
 		return {}
 	session.send_course(course)
 	await _prepare_course(course)
@@ -230,11 +233,20 @@ func _new_game() -> void:
 		_show(name, data))
 
 
+## News for this phone only: the screen and the sound.
+func _tell(name: StringName, data: Dictionary) -> void:
+	ui.handle_event(name, data)
+	audio.handle_event(name, data)
+
+
 ## A round event, from our own game or the host's.
 func _show(name: StringName, data: Dictionary) -> void:
 	match name:
 		&"round":
 			view.set_weather(WeatherState.new().from_dict(data.weather))
+			_left_handed.clear()
+			for p: Dictionary in data.players:
+				_left_handed[p.id] = p.left_handed
 		&"hole":
 			view.show_hole(HoleData.new().from_dict(data.hole))
 		&"turn":
@@ -245,8 +257,7 @@ func _show(name: StringName, data: Dictionary) -> void:
 	if game and name in [&"hole", &"outcome"]:
 		_save(ROUND_PATH, game.save_state())
 	# The screen first: the stage may answer at once.
-	ui.handle_event(name, data)
-	audio.handle_event(name, data)
+	_tell(name, data)
 	stage.handle_event(name, data)
 
 
@@ -288,13 +299,13 @@ func _swing_state(state: StringName) -> void:
 
 func _calibrate() -> void:
 	calibration = Calibration.new()
-	calibration.updated.connect(func(done: int, message: String) -> void: ui.handle_event(&"calibration", { done = done, total = Calibration.SWINGS, message = message, finished = false }))
+	calibration.updated.connect(func(done: int, message: String) -> void: _tell(&"calibration", { done = done, total = Calibration.SWINGS, message = message, finished = false }))
 	calibration.finished.connect(func(profile: SwingProfile) -> void:
 		settings.profile = profile
 		_save(SETTINGS_PATH, settings.to_dict())
 		calibration = null
 		Platform.stop_motion()
-		ui.handle_event(&"calibration", { done = Calibration.SWINGS, total = Calibration.SWINGS, message = "Calibrated", finished = true }))
+		_tell(&"calibration", { done = Calibration.SWINGS, total = Calibration.SWINGS, message = "Calibrated", finished = true }))
 	Platform.start_motion()
 	calibration.start(settings.profile)
 
