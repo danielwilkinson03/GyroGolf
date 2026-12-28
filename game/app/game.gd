@@ -19,7 +19,11 @@ var turn: TurnInfo
 var _turn_serial := 0
 var _shots := 0
 var _last_shot: ShotResult
-var _tasks: Array[int] = []
+var _work := BackgroundWork.new()
+
+
+func _init() -> void:
+	add_child(_work)
 
 
 func start(p_course: CourseData, players: Array[PlayerInfo], config: RoundConfig, p_weather: WeatherState) -> void:
@@ -156,7 +160,7 @@ func _next_turn() -> void:
 	_turn_serial += 1
 	var serial := _turn_serial
 	var out := []
-	await _in_background(func() -> void: out.append(Caddie.suggest(course, hole, t.ball, t.lie, weather, player)))
+	await _work.run(func() -> void: out.append(Caddie.suggest(course, hole, t.ball, t.lie, weather, player)))
 	if serial != _turn_serial:
 		return
 	t.setup = out[0]
@@ -200,7 +204,7 @@ func _send_turn() -> void:
 	var hole := rules.hole()
 	var player := rules.player(t.player_id)
 	var out := []
-	await _in_background(func() -> void: out.append(Caddie.predict(course, hole, t.ball, t.lie, setup, weather, player)))
+	await _work.run(func() -> void: out.append(Caddie.predict(course, hole, t.ball, t.lie, setup, weather, player)))
 	if serial != _turn_serial or phase != Phase.AIMING:
 		return
 	t.preview = out[0].preview
@@ -239,21 +243,3 @@ func _finish_stroke(id: String, result: Dictionary) -> void:
 	event.emit(&"outcome", result)
 	await get_tree().create_timer(OUTCOME_SECONDS).timeout
 	_next_turn()
-
-
-func _in_background(work: Callable) -> void:
-	var id := WorkerThreadPool.add_task(work)
-	_tasks.append(id)
-	# Always at least one frame, so callers see the same order whether the work is quick or slow.
-	await get_tree().process_frame
-	while not WorkerThreadPool.is_task_completed(id):
-		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(id)
-	_tasks.erase(id)
-
-
-## Leaving a round must not free what a worker thread is still using.
-func _exit_tree() -> void:
-	for id in _tasks:
-		WorkerThreadPool.wait_for_task_completion(id)
-	_tasks.clear()

@@ -15,8 +15,13 @@ const NO_INTERNET := "Couldn't reach the course map. Check your internet connect
 const BUSY := "The course map service is busy right now. Try again in a minute."
 const NOT_MAPPED := "This course's holes haven't been mapped yet, so it can't be played. Try another course."
 
+var _work := BackgroundWork.new()
 var _fetcher: Fetcher
 var _last_search := -100000
+
+
+func _init() -> void:
+	add_child(_work)
 
 
 func cancel() -> void:
@@ -128,7 +133,7 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 	var body: PackedByteArray = answer.body
 	progress.emit(0.35, "Reading the map")
 	var read := {}
-	await _in_background(func() -> void:
+	await _work.run(func() -> void:
 		var json: Variant = JSON.parse_string(body.get_string_from_utf8())
 		var map := OsmMap.parse(json, ref, box) if json is Dictionary else null
 		if map:
@@ -164,7 +169,7 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 		if read.loops.size() > 1 and not (loop.name != "" and course_name.containsn(loop.name)):
 			full += " – " + (loop.name if loop.name != "" else "Course %d" % (i + 1))
 		var id := ref if i == 0 else "%s-%d" % [ref, i + 1]
-		await _in_background(func() -> void:
+		await _work.run(func() -> void:
 			courses.append(CourseBuilder.build(id, full, str(hit.get("place", "")).left(80), map, loop, heights, canopy)))
 		if _fetcher.cancelled:
 			return {}
@@ -197,13 +202,6 @@ func _ask_map(fetcher: Fetcher, query: String) -> Dictionary:
 		ready_at[i] = Time.get_ticks_msec() + 1000 * clampi(str(a.headers.get("retry-after", "5")).to_int(), 3, 15)
 	a.code = worst
 	return a
-
-
-func _in_background(work: Callable) -> void:
-	var task := WorkerThreadPool.add_task(work)
-	while not WorkerThreadPool.is_task_completed(task):
-		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
 
 
 ## The search service allows one question a second, and sometimes turns one away for no reason.

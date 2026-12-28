@@ -12,6 +12,7 @@ const _MAX_COURSE_BYTES := 80000000
 ## Where imported courses are kept. Tests point it elsewhere.
 var folder := "user://courses"
 
+var _work := BackgroundWork.new()
 var _importer := CourseImporter.new()
 var _importing := false
 var _replaced := false
@@ -20,6 +21,7 @@ var _list: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	add_child(_work)
 	add_child(_importer)
 	_importer.progress.connect(func(f: float, message: String) -> void: import_progress.emit(f, message))
 
@@ -45,12 +47,12 @@ func list() -> Array[Dictionary]:
 func load_course(id: String) -> CourseData:
 	var out := [null]
 	if id == "demo":
-		await _in_background(func() -> void: out[0] = DemoCourse.build())
+		await _work.run(func() -> void: out[0] = DemoCourse.build())
 	elif is_valid_id(id):
 		var path := _path(id)
 		if not FileAccess.file_exists(path):
 			path = BUILTIN.path_join(id + ".course")
-		await _in_background(func() -> void: out[0] = read_file(path))
+		await _work.run(func() -> void: out[0] = read_file(path))
 	else:
 		await get_tree().process_frame
 	return out[0]
@@ -79,7 +81,7 @@ func import_course(hit: Dictionary) -> Dictionary:
 	var error: String = result.error
 	if error == "":
 		var saved := [true]
-		await _in_background(func() -> void:
+		await _work.run(func() -> void:
 			for c: CourseData in result.courses:
 				saved[0] = saved[0] and write_file(c, _path(c.id)))
 		_list.clear()
@@ -173,10 +175,3 @@ static func _read_about(path: String) -> Dictionary:
 			return {}
 		out[key] = about[key]
 	return out
-
-
-func _in_background(work: Callable) -> void:
-	var task := WorkerThreadPool.add_task(work)
-	while not WorkerThreadPool.is_task_completed(task):
-		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(task)

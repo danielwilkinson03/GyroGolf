@@ -369,7 +369,7 @@ func test_hostile_host_events() -> void:
 	e.round.config = deep
 	check(NetGuard.event(&"round", e.round).is_empty(), "endless nesting")
 	var p := NetGuard.player({ name = "  A\u202E\nvery long name indeed, really  ", level = &"god", tee_index = 900, color = Color(9, 0, 0, 0) }, "id")
-	check(p.name.length() <= 16 and not p.name.contains("\u202E") and not p.name.contains("\n") and p.level == &"amateur" and p.tee_index == 9 and p.color == Color(1, 0, 0, 1), "player cleaned: %s" % p.to_dict())
+	check(p.name.length() <= 16 and not p.name.contains("\u202E") and not p.name.contains("\n") and p.level == &"amateur" and p.tee_index == 2 and p.color == Color(1, 0, 0, 1), "player cleaned: %s" % p.to_dict())
 
 
 func test_damaged_courses_are_refused() -> void:

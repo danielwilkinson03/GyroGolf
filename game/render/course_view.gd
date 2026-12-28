@@ -18,6 +18,8 @@ var _falling := Falling.new()
 var _items := HoleItems.new()
 var _weather := WeatherState.new()
 var _quality := &"high"
+var _loader: Thread
+var _work := BackgroundWork.new()
 var _share := 0.0             ## written by the worker thread, read by the loading screen
 
 
@@ -25,7 +27,15 @@ func _init() -> void:
 	add_child(_light)
 	add_child(_falling)
 	add_child(_items)
+	add_child(_work)
 	_light.apply(_weather)
+
+
+## The app can close, or a round end, while a course is still being built.
+func _exit_tree() -> void:
+	if _loader:
+		_loader.wait_to_finish()
+		_loader = null
 
 
 ## Awaitable; spread over frames so the loading screen keeps moving.
@@ -50,16 +60,17 @@ func load_course(p_course: CourseData) -> void:
 	var made := {}
 	_share = 0.0
 	# A thread of its own, because it waits for jobs in the worker pool and a pool worker that waits can block them.
-	var loader := Thread.new()
-	loader.start(func() -> void:
+	_loader = Thread.new()
+	_loader.start(func() -> void:
 		var planting := WorkerThreadPool.add_task(func() -> void: made.far = _trees.plan(course))
 		_ground.build(func(f: float) -> void: _share = f * 0.8)
 		WorkerThreadPool.wait_for_task_completion(planting)
 		made.shade = _ground.shade_image(_light.to_sun))
-	while loader.is_alive():
+	while _loader.is_alive():
 		progress.emit(0.15 + 0.8 * _share)
 		await get_tree().process_frame
-	loader.wait_to_finish()
+	_loader.wait_to_finish()
+	_loader = null
 	_ground.publish()
 	_ground.publish_shade(made.shade)
 	_terrain.course = course
@@ -82,10 +93,7 @@ func set_weather(weather: WeatherState) -> void:
 	if _ground and before.dot(_light.to_sun) < 0.9999:
 		var ground := _ground
 		var made := {}
-		var task := WorkerThreadPool.add_task(func() -> void: made.shade = ground.shade_image(_light.to_sun))
-		while not WorkerThreadPool.is_task_completed(task):
-			await get_tree().process_frame
-		WorkerThreadPool.wait_for_task_completion(task)
+		await _work.run(func() -> void: made.shade = ground.shade_image(_light.to_sun))
 		if ground == _ground:
 			_ground.publish_shade(made.shade)
 

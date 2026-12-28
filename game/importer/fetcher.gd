@@ -8,7 +8,12 @@ const USER_AGENT := "GyroGolf/1.0 (Android golf game; course import)"
 const _PARALLEL := 8
 
 var cancelled := false
+var work := BackgroundWork.new()   ## for reading what was downloaded
 var _threads: Array[Thread] = []
+
+
+func _init() -> void:
+	add_child(work)
 
 
 ## Awaitable. {code: int (0 = no answer), body: PackedByteArray, headers: Dictionary}

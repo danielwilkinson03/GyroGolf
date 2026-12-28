@@ -45,7 +45,7 @@ var keep_seat_in_round := 180.0
 var keep_seat_in_lobby := 20.0
 
 var _clock := 0
-var _tasks: Array[int] = []
+var _work := BackgroundWork.new()
 var _saved_key := PackedByteArray()
 var _serial := 0               ## goes up on leave(), so unfinished waits know they are stale
 var _ending: Array = []        ## [NetLink, seconds]: said goodbye, waiting for it to arrive
@@ -90,6 +90,7 @@ class Seat:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_work)
 	_clock = Time.get_ticks_usec()
 
 
@@ -220,7 +221,7 @@ func send_course(course: CourseData) -> void:
 	_course_serial += 1
 	var serial := _course_serial
 	var out := []
-	await _in_background(func() -> void:
+	await _work.run(func() -> void:
 		var packed := NetGuard.pack_course(course)
 		var course_hash := _hash(packed.bytes)
 		out.append(course_hash)
@@ -617,7 +618,7 @@ func _receive_course(course_hash: String, size: int, bytes: PackedByteArray) -> 
 	_link.limit = NetLink.LARGE
 	var serial := _serial
 	var out := []
-	await _in_background(func() -> void: out.append(NetGuard.unpack_course(size, bytes)))
+	await _work.run(func() -> void: out.append(NetGuard.unpack_course(size, bytes)))
 	if serial != _serial or course_hash != _wanted_hash or _loading or _loaded_hash == course_hash:
 		return
 	if not out[0]:
@@ -674,19 +675,3 @@ static func _hash(bytes: PackedByteArray) -> String:
 	h.start(HashingContext.HASH_SHA256)
 	h.update(bytes)
 	return h.finish().hex_encode()
-
-
-func _in_background(work: Callable) -> void:
-	var id := WorkerThreadPool.add_task(work)
-	_tasks.append(id)
-	while not WorkerThreadPool.is_task_completed(id):
-		await get_tree().process_frame
-	_tasks.erase(id)
-	WorkerThreadPool.wait_for_task_completion(id)
-
-
-## Godot crashes if the app closes while one of these is still running.
-func _exit_tree() -> void:
-	for id in _tasks:
-		WorkerThreadPool.wait_for_task_completion(id)
-	_tasks.clear()

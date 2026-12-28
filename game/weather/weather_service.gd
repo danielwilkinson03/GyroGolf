@@ -15,6 +15,12 @@ var server := "https://api.open-meteo.com"
 var port := -1
 var saved_path := "user://weather.dat"
 
+var _work := BackgroundWork.new()
+
+
+func _init() -> void:
+	add_child(_work)
+
 
 ## Awaitable. Never fails and never takes more than about 3 seconds: without internet it returns the
 ## last known or default conditions. mode: live, calm, windy, wet.
@@ -75,10 +81,7 @@ func _download(lat: float, lon: float) -> Dictionary:
 	# Not an HTTPRequest: without its thread it advances once per frame, so slow frames while a course
 	# loads eat up the time, and with its thread a silent server freezes the game.
 	var out: Array[Dictionary] = []
-	var task := WorkerThreadPool.add_task(func() -> void: out.append(_ask(server, port, "/v1/forecast" + OpenMeteo.query(lat, lon))))
-	while not WorkerThreadPool.is_task_completed(task):
-		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	await _work.run(func() -> void: out.append(_ask(server, port, "/v1/forecast" + OpenMeteo.query(lat, lon))))
 	return out[0]
 
 

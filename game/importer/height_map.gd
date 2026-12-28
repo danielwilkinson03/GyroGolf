@@ -38,10 +38,7 @@ static func download(fetcher: Fetcher, p_frame: GeoFrame, area: Rect2, by_sea: b
 		if a.code != 200:
 			return null
 	var ok := [false]
-	var task := WorkerThreadPool.add_task(func() -> void: ok[0] = m._read(tiles, answers))
-	while not WorkerThreadPool.is_task_completed(task):
-		await fetcher.get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	await fetcher.work.run(func() -> void: ok[0] = m._read(tiles, answers))
 	return m if ok[0] else null
 
 
