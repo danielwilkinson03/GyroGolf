@@ -15,3 +15,6 @@ All textures in `game/assets/textures/` are derived from **ambientCG** materials
 
 Course layouts come from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the
 AWS Terrain Tiles open dataset.
+
+Weather comes from Open-Meteo (https://open-meteo.com), licensed CC BY 4.0: the app must credit it.
+Its free service is for non-commercial use only, so no ads or subscriptions.
