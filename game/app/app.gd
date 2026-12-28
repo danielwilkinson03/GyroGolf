@@ -64,7 +64,7 @@ func _ready() -> void:
 		_swing_state(&"address"))
 	detector.backswing_started.connect(func() -> void: _swing_state(&"back"))
 	detector.top_reached.connect(func() -> void: _swing_state(&"down"))
-	detector.missed.connect(func(_reason: String) -> void: _swing_state(&"missed"))
+	detector.missed.connect(func(reason: String) -> void: _swing_state(&"missed", reason))
 	detector.swung.connect(_on_swung)
 	_apply_settings()
 	_show_menu()
@@ -293,8 +293,8 @@ func _disarm() -> void:
 	Platform.stop_motion()
 
 
-func _swing_state(state: StringName) -> void:
-	_to_game(&"swing_state", { state = state })
+func _swing_state(state: StringName, text := "") -> void:
+	_to_game(&"swing_state", { state = state, text = text })
 
 
 func _calibrate() -> void:
