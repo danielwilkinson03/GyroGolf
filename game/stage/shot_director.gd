@@ -265,10 +265,13 @@ static func reaction(course: CourseData, at: Vector3, aim_deg: float, left_hande
 	var golfer := at - ahead.cross(Vector3.UP) * (-0.7 if left_handed else 0.7)
 	var chest := course.ground(golfer.x, golfer.z) + Vector3.UP * 1.15
 	var facing := (at - golfer).normalized()
-	var best := chest + facing * 3.0
-	for angle: float in [25.0, -25.0, 0.0, 50.0, -50.0, 80.0, -80.0]:
+	# Both reactions turn the golfer 55 degrees toward the target.
+	var toward := -1.0 if left_handed else 1.0
+	var front := facing.rotated(Vector3.UP, deg_to_rad(55.0 * toward))
+	var best := chest + front * 3.0
+	for angle: float in [15.0, -15.0, 40.0, -40.0, 70.0, -70.0, 100.0, -100.0]:
 		for distance: float in [4.6, 3.2]:
-			var p := chest + facing.rotated(Vector3.UP, deg_to_rad(angle)) * distance
+			var p := chest + front.rotated(Vector3.UP, deg_to_rad(angle * toward)) * distance
 			p.y = maxf(chest.y + 0.25, course.height_at(p.x, p.z) + 0.5)
 			if not Sight.in_tree(course, p) and Sight.clear(course, p, chest):
 				return { pos = p, dir = (chest - p).normalized(), fov = 34.0 }
