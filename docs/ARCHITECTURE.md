@@ -1,0 +1,66 @@
+# How the game is put together
+
+One Android app made with Godot 4.7 and typed GDScript, plus one small Kotlin plugin for the things only Android can do. All game code is in `game/` (`res://`). There is no server, no web view and no second app.
+
+## The pieces
+Each folder belongs to one piece of work. Change only your own folder; if you need something from another piece, use its public functions. Every piece starts as a working stub, so the whole game always runs.
+
+| Folder | Public face | Does |
+|---|---|---|
+| `contracts/` | all the shared data types | Data only. Shared: see "Changing a contract" |
+| `app/` | `App`, `Game` | `App` wires everything together. `Game` runs a round and owns the truth |
+| `platform/` + `/android/` | `Platform` (autoload) | Motion sensors, vibration, casting, heat, logs, sharing, QR links |
+| `swing/` | `SwingDetector`, `Calibration` | Motion samples in, `SwingResult` out |
+| `physics/` | `BallPhysics`, `Clubs`, `Caddie` | Swing to ball flight, bounce, roll; club advice and preview |
+| `rules/` | `RoundRules` | Turn order, penalties, formats, scorecard |
+| `course/` + `importer/` | `CourseLibrary`, `DemoCourse` | Saved courses; search and import of real ones |
+| `weather/` | `WeatherService` | Live conditions and presets |
+| `render/` | `CourseView` | Ground, grass, trees, water, sky, rain |
+| `stage/` | `ShotStage` | Cameras, balls, tracer, aim line, flyover, golfer |
+| `ui/` | `GameUi` | Every menu, read-out and screen |
+| `audio/` | `GameAudio` | Sound |
+| `net/` | `Session` | Several phones in one round |
+| `tests/` | | One `test_<piece>.gd` or more per piece |
+
+## The one idea: events and commands
+`Game` is the only thing that changes a round. It takes **commands** and emits **events**. The screen, 3D stage and sound react to events and never call each other. On a guest phone in multiplayer the same events arrive over Wi-Fi, so every piece works there without knowing it.
+
+Events and commands are a name and a Dictionary of plain values (no objects), so they can be sent to another phone. Contract types travel as `to_dict()`; read them with `TurnInfo.new().from_dict(data)`.
+
+### Events
+| Name | Data |
+|---|---|
+| `round` | course_id, course_name, config (RoundConfig), weather (WeatherState), players [PlayerInfo] |
+| `hole` | hole (HoleData), index, count. The stage flies over it, then says `flyover_finished` |
+| `turn` | a TurnInfo. Sent twice after each change: at once, then again with `preview` filled in |
+| `swing_state` | player_id, state: idle, arming, address, back, down, missed |
+| `practice` | like `shot`, for a ghost ball; nothing is recorded |
+| `shot` | player_id, club_id, aim_deg, swing (SwingResult), shot (ShotResult). The stage plays it, then says `shot_finished` |
+| `outcome` | player_id, strokes, penalty, message, lie, pos, done. Shown 1.8 s |
+| `scorecard`, `round_over` | see `RoundRules.scorecard()` |
+
+`App` also sends these to the local `GameUi` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, finished), `lobby` (players, hosting), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `device` (thermal, battery, charging, power_saver).
+
+### Commands to `Game`
+From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state}, `swing` {swing, practice}.
+From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
+
+### Commands `GameUi` sends to `App`
+`start_round` {config, players}, `resume_round`, `leave_round`, `arm` {practice, putting}, `disarm`, `calibrate`, `cancel_calibration`, `settings` (GameSettings fields), `cast`, `share_logs`, `start_recording`, `stop_recording` {label}, `search_courses` {text}, `import_course` (a search result), `cancel_import`, `remove_course` {id}, `host`, `join` {code}, `leave_lobby`, `skip`. Anything else goes on to `Game`.
+
+## World
+- Metres, in Godot space: +x east, +y up, **-z north**. Headings are compass degrees; use `Heading`.
+- Ground positions in `Vector2` are (x, z).
+- `CourseData` is the single source for heights and surfaces. Physics and drawing must both read it. If the look needs different ground, change the course data, not the picture.
+- Swing signs: face + is open, path + is in-to-out, already mirrored for left-handers.
+
+## Main decisions
+- **Casting is Android's own screen casting.** The app opens the system picker, and the TV shows the phone's screen in landscape. It works with any TV that has Google Cast and needs no TV app or fees. The TV picture lags slightly, so timing cues (vibration, sound, meter) happen on the phone.
+- **The swing is measured on the phone that swings.** Motion samples carry the sensor's own time stamps, are collected on their own thread, and are handed over in batches. A slow frame delays a sample but never changes or drops it.
+- **Multiplayer is several phones on one Wi-Fi or hotspot, or passing one phone around.** The host's phone runs `Game` and is the one that casts. Up to 4 players.
+- **Results are repeatable.** The same swing, course, weather and seed give the same shot.
+- **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
+- **Outside services** (HTTPS only): `overpass-api.de` and its mirrors and `nominatim.openstreetmap.org` for courses, `s3.amazonaws.com/elevation-tiles-prod` for heights, `api.open-meteo.com` for weather.
+
+## Changing a contract
+Adding a field with a default to a type in `contracts/`, or a new event, is fine in any PR: also add it to the tables here. Never rename, remove or change the meaning of an existing one, and don't change another piece's function signatures, without agreeing it with the rebuild foundation thread first.

@@ -4,7 +4,7 @@ Swing your phone like a real club, on real courses, in the weather those courses
 
 **The goal:** a finished, playable, phone-only golf game with multiplayer and imported courses. It should work anywhere there is a TV to cast to.
 
-**Who it's for:** Daniel and the people he plays with. <!-- verify: the old game allowed 4 players in one room; the player count and online play are undecided -->
+**Who it's for:** The owner and the people they play with. <!-- verify: the old game allowed 4 players in one room; the player count and online play are undecided -->
 
 ## Principles
 When two good ideas conflict, the higher one wins.
@@ -18,11 +18,11 @@ When two good ideas conflict, the higher one wins.
 7. **Play never waits for the internet.** If live weather or a download fails, the round still starts.
 8. **Real courses stay real.** Use mapped data where it exists, and add generated detail only where the data is too coarse.
 
-## Needs Daniel's OK first
+## Needs the owner's OK first
 <!-- verify: this list is a proposal -->
 - Anything that costs money, needs an account, or shows ads
-- Publishing the game or the repo to anyone else, including the Play Store
+- Publishing the game to an app store
 - Making multiplayer depend on a paid or hosted service
-- Once the new game is on his phone, anything that erases saved calibration, settings or courses
+- Once the new game is on the owner's phone, anything that erases saved calibration, settings or courses
 
 Already approved: changing or deleting anything from the old game.
