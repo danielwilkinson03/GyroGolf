@@ -311,13 +311,9 @@ func _refresh_weather(for_game: Game) -> void:
 	if mode != &"live":
 		return
 	var fresh: WeatherState = await weather.fetch(for_game.course.lat, for_game.course.lon, mode)
-	if not is_instance_valid(for_game):
-		return
-	if not fresh.live:
-		# Out of reach: the last weather stays, and the screen says that it isn't live any more.
-		fresh = WeatherState.new().from_dict(for_game.weather.to_dict())
-		fresh.live = false
-	for_game.next_weather = fresh
+	# Out of reach: the last weather stays, and the game stops calling it live once it is old.
+	if is_instance_valid(for_game) and fresh.live:
+		for_game.next_weather = fresh
 
 
 ## A guest who starts a round of their own is no longer waiting for the host's.

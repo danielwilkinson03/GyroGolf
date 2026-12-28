@@ -116,7 +116,13 @@ func test_live_weather_is_read_again_after_each_hole() -> void:
 	check(game.next_weather == null, "chosen weather stays as chosen")
 	game.rules.config.weather = &"live"
 	await app._refresh_weather(game)
-	check(game.next_weather.wind_ms == 5.0 and not game.next_weather.live and game.weather.live, "out of reach: the last weather, no longer called live")
+	check(game.next_weather == null and game.weather.wind_ms == 5.0, "out of reach: the last weather stays")
+	game.weather.read_at = Time.get_unix_time_from_system() - 60.0
+	game._begin_hole()
+	check(game.weather.live, "a minute old is still live")
+	game.weather.read_at -= 3600.0
+	game._begin_hole()
+	check(not game.weather.live and not events[-1][1].weather.live, "an hour old is not")
 	app.weather.answer.live = true
 	await app._refresh_weather(game)
 	check(game.next_weather.wind_ms == 9.0 and game.next_weather.live, "the new weather")

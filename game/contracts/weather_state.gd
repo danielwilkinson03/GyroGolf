@@ -3,6 +3,8 @@ extends Dto
 ## Conditions at the course. Defaults are a pleasant day, used whenever live weather is unavailable.
 
 var live := false
+## When it was read from the weather service, in seconds since 1970. 0 = not a reading.
+var read_at := 0.0
 var temp_c := 18.0
 var humidity := 60.0         ## 0..100
 var pressure_hpa := 0.0      ## at the station; 0 = unknown, use altitude

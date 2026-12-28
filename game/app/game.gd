@@ -7,6 +7,8 @@ extends Node
 signal event(name: StringName, data: Dictionary)
 
 const OUTCOME_SECONDS := 1.8
+## The weather service has news every 15 minutes; a reading older than that is not live any more.
+const LIVE_S := 900.0
 
 enum Phase { IDLE, INTRO, PREPARING, AIMING, FLYING, OUTCOME, SCORECARD, OVER }
 
@@ -134,6 +136,8 @@ func _begin_hole() -> void:
 	if next_weather:
 		weather = next_weather
 		next_weather = null
+	if weather.live and Time.get_unix_time_from_system() - weather.read_at > LIVE_S:
+		weather.live = false
 	event.emit(&"hole", { hole = rules.hole().to_dict(), index = rules.hole_index, count = rules.hole_numbers.size(), weather = weather.to_dict() })
 
 

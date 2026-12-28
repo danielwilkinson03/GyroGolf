@@ -34,7 +34,7 @@ var _open := PackedByteArray()
 var _tops := PackedByteArray()            ## treetops above the ground in units of TOP_UNIT, for reflections in water
 var _shade_cell := 2.0
 var _shade_size := Vector2i.ZERO
-var _textures: Array[Texture2D] = []
+var _textures := {}                        ## shader parameter -> its picture; a new shade replaces the last
 
 
 func _init(p_course: CourseData) -> void:
@@ -103,7 +103,7 @@ func publish_shade(image: Image) -> void:
 
 func _set_texture(name: StringName, image: Image) -> void:
 	var texture := ImageTexture.create_from_image(image)
-	_textures.append(texture)                      # globals do not keep textures alive
+	_textures[name] = texture                      # globals do not keep textures alive
 	RenderingServer.global_shader_parameter_set(name, texture)
 
 

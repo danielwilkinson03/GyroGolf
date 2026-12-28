@@ -47,6 +47,7 @@ func fetch(lat: float, lon: float, mode: StringName) -> WeatherState:
 		return WeatherState.new()
 	var state: WeatherState = WeatherState.new().from_dict(saved.weather)
 	state.live = now - saved.time <= FRESH_S
+	state.read_at = saved.time
 	state.local_hour = fposmod((now + saved.utc_offset) / 3600.0, 24.0)
 	var sun := SunPosition.at(now, lat, lon)
 	state.sun_elevation_deg = sun.x

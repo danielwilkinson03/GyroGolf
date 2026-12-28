@@ -64,16 +64,18 @@ func load_course(p_course: CourseData) -> void:
 		add_child(node)
 	progress.emit(0.15)
 	_ground = GroundData.new(course)
+	# One for each job: two threads adding to the same Dictionary can crash.
 	var made := {}
+	var dressed := {}
 	_share = 0.0
 	# A thread of its own, because it waits for jobs in the worker pool and a pool worker that waits can block them.
 	_loader = Thread.new()
 	_loader.start(func() -> void:
 		var planting := WorkerThreadPool.add_task(func() -> void: made.far = _trees.plan(course))
 		var dressing := WorkerThreadPool.add_task(func() -> void:
-			made.plants = Undergrowth.plan(course)
-			made.animals = Wildlife.plan(course)
-			made.house = Company.plan(course))
+			dressed.plants = Undergrowth.plan(course)
+			dressed.animals = Wildlife.plan(course)
+			dressed.house = Company.plan(course))
 		_ground.build(func(f: float) -> void: _share = f * 0.8)
 		WorkerThreadPool.wait_for_task_completion(planting)
 		WorkerThreadPool.wait_for_task_completion(dressing)
@@ -90,9 +92,9 @@ func load_course(p_course: CourseData) -> void:
 	_trees.show_plan(course, made.far)
 	_items.course = course
 	_beams.course = course
-	_undergrowth.show_plan(made.plants)
-	_wildlife.show_plan(course, made.animals)
-	_company.show_plan(course, made.house)
+	_undergrowth.show_plan(dressed.plants)
+	_wildlife.show_plan(course, dressed.animals)
+	_company.show_plan(course, dressed.house)
 	set_quality(_quality)
 	progress.emit(1.0)
 	await get_tree().process_frame

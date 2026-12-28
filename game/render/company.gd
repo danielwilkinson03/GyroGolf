@@ -215,3 +215,4 @@ func set_level(level: int) -> void:
 func _show() -> void:
 	for i in _people.size():
 		_people[i].visible = _outside and i < mini(_placed, GROUP * _level)
+		_players[i].active = _people[i].visible              # no work for people nobody sees

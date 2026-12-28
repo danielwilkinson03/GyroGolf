@@ -59,7 +59,7 @@ func _source(w: WeatherState) -> String:
 	if ui.config.weather != &"live":
 		return "You chose %s weather for this round." % String(Kit.WEATHERS.get(ui.config.weather, "this")).to_lower()
 	if w.live:
-		return "Live from Open-Meteo.com at the start of this hole. Ground from the last week's rain and sun."
+		return "Live from Open-Meteo.com, read again for every hole. Ground from the last week's rain and sun."
 	return "Live weather can't be reached, so this is saved or typical weather."
 
 
