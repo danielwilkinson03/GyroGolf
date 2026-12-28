@@ -1,0 +1,25 @@
+class_name TurnInfo
+extends Dto
+## Everything the screen needs for the shot about to be played.
+
+var player_id := ""
+var player_name := ""
+var hole := 1
+var par := 4
+var stroke := 1
+var ball := Vector3.ZERO
+var pin := Vector3.ZERO
+var distance_m := 0.0
+var elevation_m := 0.0                   ## pin above ball
+var lie := Surface.TEE
+var putting := false
+var setup := ShotSetup.new()
+var suggested_club: StringName = &"DR"
+var club_name := "Driver"
+## Predicted ball positions for the current club, aim and shape, without wind.
+var preview := PackedVector3Array()
+var preview_carry_m := 0.0
+## Swing strength that reaches the target: a SwingResult.power, or for putts omega / putt_omega.
+var target_power := 1.0
+## Other players' balls: id -> Vector3 (holed balls left out).
+var balls := {}
