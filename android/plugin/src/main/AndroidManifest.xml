@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- All of these are granted at install, without asking the player. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Courses, weather and playing together on one Wi-Fi. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Tells the app that its own screen is being cast (Android 15 and later). -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
+
+    <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
+
+    <application>
+        <meta-data
+            android:name="org.godotengine.plugin.v2.GyroGolfPhone"
+            android:value="app.gyrogolf.phone.PhonePlugin" />
+        <!-- Google Play services fetches its QR scanner when the app is installed, not on first use. -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
+    </application>
+</manifest>

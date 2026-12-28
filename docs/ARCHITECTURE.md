@@ -8,7 +8,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | Folder | Public face | Does |
 |---|---|---|
 | `contracts/` | all the shared data types | Data only. Shared: see "Changing a contract" |
-| `app/` | `App`, `Game` | `App` wires everything together. `Game` runs a round and owns the truth |
+| `app/` | `App`, `Game`, `PerformanceGuard` | `App` wires everything together. `Game` runs a round and owns the truth. `PerformanceGuard` sets the picture quality and frame limit, and logs speed and heat |
 | `platform/` + `/android/` | `Platform` (autoload) | Motion sensors, vibration, casting, heat, logs, sharing, QR links |
 | `swing/` | `SwingDetector`, `Calibration` | Motion samples in, `SwingResult` out |
 | `physics/` | `BallPhysics`, `Clubs`, `Caddie` | Swing to ball flight, bounce, roll; club advice and preview |
@@ -56,11 +56,11 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 
 ## Main decisions
 - **Casting is Android's own screen casting.** The app opens the system picker, and the TV shows the phone's screen in landscape. It works with any TV that has Google Cast and needs no TV app or fees. The TV picture lags slightly, so timing cues (vibration, sound, meter) happen on the phone.
-- **The swing is measured on the phone that swings.** Motion samples carry the sensor's own time stamps, are collected on their own thread, and are handed over in batches. A slow frame delays a sample but never changes or drops it.
+- **The swing is measured on the phone that swings.** Motion samples carry the sensor's own time stamps, are collected on their own thread, and are handed over in batches. A slow frame delays a sample but never changes or drops it. `MotionQueue.kt` is that hand-over.
 - **Multiplayer is several phones on one Wi-Fi or hotspot, or passing one phone around.** The host's phone runs `Game` and is the one that casts. Up to 4 players.
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.
 - **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
-- **Outside services** (HTTPS only): `overpass-api.de` and its mirrors and `nominatim.openstreetmap.org` for courses, `s3.amazonaws.com/elevation-tiles-prod` for heights, `api.open-meteo.com` for weather.
+- **Outside services** (HTTPS only): `overpass-api.de` and its mirrors and `nominatim.openstreetmap.org` for courses, `s3.amazonaws.com/elevation-tiles-prod` for heights, `api.open-meteo.com` for weather. Google Play services supplies the QR scanner and may send Google its own usage statistics.
 
 ## The golfer model
 `stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).

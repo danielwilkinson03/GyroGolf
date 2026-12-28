@@ -45,6 +45,13 @@ func _pictures(out: String) -> void:
 		_camera.look_at_from_position(shot[2], at)
 		_camera.fov = shot[3]
 		await _save(out, "%s_%.2f_%d" % [shot[0], shot[1], int(shot[2].z * 10.0)])
+	# Left-handers are the same model mirrored, as the stage does it.
+	_golfer.scale.x = -1.0
+	_pose("swing_iron", 1.0)
+	_camera.look_at_from_position(Vector3(-3.4, 1.3, 0.6), Vector3(0.6, 0.93, 0.0))
+	_camera.fov = 34
+	await _save(out, "left_handed")
+	_golfer.scale.x = 1.0
 	# Everybody in the clothes list, standing in a row.
 	for i in range(1, Golfer.LOOKS.size()):
 		var other := _add_golfer(Vector3(0.0, 0.0, i * 0.95))
