@@ -52,10 +52,12 @@ func _write(text: String) -> void:
 
 
 func _next_file() -> void:
-	var name := "%s-%07d.txt" % [Time.get_datetime_string_from_system().replace(":", "-"), Time.get_ticks_msec()]
+	var name := "%s-%07d.txt" % [Time.get_datetime_string_from_system(true).replace(":", "-"), Time.get_ticks_msec()]
 	_file = FileAccess.open(folder.path_join(name), FileAccess.WRITE)
 	var names := _names()
-	for old in names.slice(0, maxi(0, names.size() - KEEP)):
+	# The clock may have been set back, which would sort the new file among the old.
+	names.erase(name)
+	for old in names.slice(0, maxi(0, names.size() - KEEP + 1)):
 		DirAccess.remove_absolute(folder.path_join(old))
 
 

@@ -137,6 +137,11 @@ func test_log_keeps_errors_and_stays_small() -> void:
 	log._log_message("the newest line", false)
 	check(DirAccess.get_files_at(folder).size() <= AppLog.KEEP, "too many files")
 	check(log.read_all().contains("the newest line"), "newest line missing")
+	for i in AppLog.KEEP:
+		FileAccess.open(folder.path_join("9999-%d.txt" % i), FileAccess.WRITE)
+	log = AppLog.new(folder)
+	log._log_message("after the clock was set back", false)
+	check(log.read_all().contains("after the clock was set back"), "the log in use was deleted")
 	log = null
 	for name in DirAccess.get_files_at(folder):
 		DirAccess.remove_absolute(folder.path_join(name))
@@ -150,6 +155,7 @@ func test_phone_signals_and_haptics() -> void:
 	p.cast_changed.connect(func(on: bool) -> void: seen.append(on))
 	p.device_changed.connect(func(info: Dictionary) -> void: seen.append(info))
 	p.join_link.connect(func(text: String) -> void: seen.append(text))
+	phone.cast_changed.emit(false) # Already off.
 	phone.cast_changed.emit(true)
 	phone.device_changed.emit(3, 55, false, true)
 	phone.join_link.emit("gyrogolf://join?code=A")

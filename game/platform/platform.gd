@@ -58,6 +58,8 @@ func use_phone(phone: Object) -> void:
 	has_motion = phone.hasMotion()
 	log_line("app", "%s, gyroscope: %s" % [_about(), has_motion])
 	phone.connect(&"cast_changed", func(on: bool) -> void:
+		if on == casting:
+			return
 		casting = on
 		log_line("cast", "on" if on else "off")
 		cast_changed.emit(on))

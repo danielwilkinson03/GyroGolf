@@ -38,6 +38,8 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
         }
         cast = CastWatcher(activity) { send(CAST, it) }.also { it.start() }
         device = DeviceWatcher(activity) { sendDevice(it) }.also { it.start() }
+        // The new watchers don't know what the game was last told.
+        if (listening) refresh()
         return null
     }
 
