@@ -26,7 +26,11 @@ wait_for() { # stage seconds
 }
 picture() { # name. The app must be what is on the screen, with no pop-up over it.
   local focus
-  focus=$(adb shell dumpsys window | grep -m1 mCurrentFocus)
+  for _ in $(seq 45); do # the emulator is slow to bring a window to the front
+    focus=$(adb shell dumpsys window | grep mCurrentFocus)
+    case $focus in *"$APP"*) break ;; esac
+    sleep 1
+  done
   adb exec-out screencap -p >"$OUT/$1.png"
   case $focus in *"$APP"*) ;; *) fail "something else covers the app at '$1': $focus" ;; esac
 }
