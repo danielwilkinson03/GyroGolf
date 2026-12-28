@@ -27,6 +27,8 @@ var _left_handed := {}
 var _lobby: Array = []
 ## Goes up when the player leaves or joins, so a round still loading knows to give up.
 var _load_serial := 0
+var _loading := false
+var _building := false
 
 
 func _ready() -> void:
@@ -38,7 +40,9 @@ func _ready() -> void:
 	stage.flyover_finished.connect(func() -> void: _to_game(&"intro_done", {}))
 	stage.shot_finished.connect(func() -> void: _to_game(&"shot_shown", {}))
 	stage.shot_time.connect(audio.shot_time)
-	view.progress.connect(func(f: float) -> void: _tell(&"loading", { text = "Building the course", fraction = f }))
+	view.progress.connect(func(f: float) -> void:
+		if _loading:
+			_tell(&"loading", { text = "Building the course", fraction = f }))
 	library.import_progress.connect(func(f: float, text: String) -> void: _tell(&"import_progress", { fraction = f, text = text }))
 	session.event_received.connect(_show)
 	session.command_received.connect(func(id: String, n: StringName, args: Dictionary) -> void:
@@ -48,8 +52,11 @@ func _ready() -> void:
 		_lobby = players
 		_tell(&"lobby", { players = players, hosting = session.hosting, you = session.my_id }))
 	session.course_received.connect(func(course: CourseData) -> void:
+		_loading = true
+		var serial := _load_serial
 		await _prepare_course(course)
-		session.course_ready(course))
+		if serial == _load_serial:
+			session.course_ready(course))
 	session.notice.connect(func(text: String) -> void: _tell(&"notice", { text = text }))
 	session.player_left.connect(func(id: String) -> void: _to_game(&"remove_player", { id = id }))
 	session.disconnected.connect(func(reason: String) -> void:
@@ -212,11 +219,13 @@ func _refuse_save() -> void:
 func _load_for_round(config: RoundConfig) -> Dictionary:
 	_load_serial += 1
 	var serial := _load_serial
+	_loading = true
 	_tell(&"loading", { text = "Loading the course", fraction = 0.0 })
 	var course: CourseData = await library.load_course(config.course_id)
 	if serial != _load_serial:
 		return {}
 	if not course:
+		_loading = false
 		_show_menu()
 		_tell(&"notice", { text = "That course could not be opened. Try importing it again." })
 		return {}
@@ -227,10 +236,15 @@ func _load_for_round(config: RoundConfig) -> Dictionary:
 
 
 func _prepare_course(course: CourseData) -> void:
+	# A cancelled load still has to finish building before the next can start.
+	while _building:
+		await get_tree().process_frame
+	_building = true
 	_course = course
 	stage.set_course(course)
 	ui.set_course(course)
 	await view.load_course(course)
+	_building = false
 	performance.ignore_until_now()
 
 
@@ -254,6 +268,7 @@ func _tell(name: StringName, data: Dictionary) -> void:
 func _show(name: StringName, data: Dictionary) -> void:
 	match name:
 		&"round":
+			_loading = false
 			view.set_weather(WeatherState.new().from_dict(data.weather))
 			_left_handed.clear()
 			for p: Dictionary in data.players:
@@ -287,6 +302,7 @@ func _in_round() -> bool:
 
 func _end_round() -> void:
 	_load_serial += 1
+	_loading = false
 	_disarm()
 	_cancel_calibration()
 	stage.stop()
