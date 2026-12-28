@@ -41,8 +41,11 @@ func _ready() -> void:
 			game.command(id, n, args))
 	session.lobby_changed.connect(func(players: Array) -> void:
 		_lobby = players
-		ui.handle_event(&"lobby", { players = players, hosting = session.hosting }))
-	session.course_received.connect(_prepare_course)
+		ui.handle_event(&"lobby", { players = players, hosting = session.hosting, you = session.my_id }))
+	session.course_received.connect(func(course: CourseData) -> void:
+		await _prepare_course(course)
+		session.course_ready(course))
+	session.notice.connect(func(text: String) -> void: ui.handle_event(&"notice", { text = text }))
 	session.player_left.connect(func(id: String) -> void: _to_game(&"remove_player", { id = id }))
 	session.disconnected.connect(func(reason: String) -> void:
 		_end_round()
@@ -50,7 +53,8 @@ func _ready() -> void:
 	Platform.motion.connect(_on_motion)
 	Platform.cast_changed.connect(func(on: bool) -> void: ui.handle_event(&"cast", { on = on }))
 	Platform.device_changed.connect(func(info: Dictionary) -> void: ui.handle_event(&"device", info))
-	Platform.join_link.connect(func(text: String) -> void: _on_command(&"join", { code = text }))
+	# Any web page can open a join link, so the player confirms first.
+	Platform.join_link.connect(func(text: String) -> void: ui.handle_event(&"join_request", { code = text, in_round = _in_round() }))
 	detector.address_set.connect(func() -> void:
 		Platform.haptic(&"address")
 		_swing_state(&"address"))
@@ -60,6 +64,8 @@ func _ready() -> void:
 	detector.swung.connect(_on_swung)
 	_apply_settings()
 	_show_menu()
+	if "--autoplay" in OS.get_cmdline_user_args():
+		add_child(Autoplay.new())
 
 
 func _process(_delta: float) -> void:
@@ -122,21 +128,28 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 		&"remove_course":
 			library.remove(str(args.get("id", "")))
 			ui.handle_event(&"courses", { courses = library.list() })
+		&"scan_code":
+			Platform.scan_join_code()
 		&"host":
 			ui.handle_event(&"hosted", await session.host(settings.player))
 		&"join":
+			_end_round()
 			ui.handle_event(&"joined", await session.join(str(args.get("code", "")), settings.player))
 		&"leave_lobby":
 			session.leave()
 		&"skip":
 			stage.skip()
+		&"remove_player" when session.hosting:
+			session.remove_player(str(args.get("id", "")))
 		_:
 			_to_game(name, args)
 
 
 func _to_game(name: StringName, args: Dictionary) -> void:
 	if game:
-		game.command("", name, args)
+		# With other phones in the round, the host may only play its own turns.
+		var own_turn_only := session.hosting and name in [&"aim", &"club", &"shape", &"swing_state", &"swing"]
+		game.command(session.my_id if own_turn_only else "", name, args)
 	elif session.connected and not session.hosting:
 		session.send_command(name, args)
 
@@ -188,6 +201,7 @@ func _load_for_round(config: RoundConfig) -> Dictionary:
 func _prepare_course(course: CourseData) -> void:
 	_course = course
 	stage.set_course(course)
+	ui.set_course(course)
 	await view.load_course(course)
 
 
@@ -213,11 +227,16 @@ func _show(name: StringName, data: Dictionary) -> void:
 		&"turn":
 			_turn_player = data.player_id
 		&"round_over":
-			DirAccess.remove_absolute(ROUND_PATH)
+			if game:
+				DirAccess.remove_absolute(ROUND_PATH)
 	# The screen first: the stage may answer at once.
 	ui.handle_event(name, data)
 	audio.handle_event(name, data)
 	stage.handle_event(name, data)
+
+
+func _in_round() -> bool:
+	return game != null or (session.connected and not session.hosting)
 
 
 func _end_round() -> void:
@@ -267,6 +286,7 @@ func _apply_settings() -> void:
 	settings.profile.left_handed = settings.player.left_handed
 	view.set_quality(&"medium" if settings.quality == &"auto" else settings.quality)
 	audio.set_volume(settings.effects_volume, settings.ambience_volume)
+	Platform.haptics_on = settings.haptics
 
 
 func _load_settings() -> void:
