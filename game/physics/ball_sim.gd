@@ -14,6 +14,9 @@ const MAX_TIME := 90.0
 
 const MAX_PULL := 0.75               ## share of the rolling drag a slope can cancel
 
+## A ball that keeps touching the ground without getting away from it is rolling.
+const MAX_GRAZES := 4
+
 const CUP_RADIUS := 0.054
 const POLE_HEIGHT := 2.13
 const POLE_REACH := 0.028            ## ball centre to pole centre when they touch
@@ -62,6 +65,8 @@ var _leaf_tree := -1                 ## crown already clipped, until the ball le
 var _pole_hit := false               ## in the air, once per shot
 var _rammed := false                 ## rolled hard into the pole and is bouncing away
 var _landed := false
+var _touched := -1.0                 ## time of the last contact with the ground
+var _grazes := 0                     ## contacts in a row without leaving the ground
 var _r := ShotResult.new()
 
 
@@ -155,7 +160,9 @@ func _fly() -> bool:
 			_splash()
 			return false
 		_hit("sand" if surface == Surface.BUNKER else "bounce")
-		if not _bounce(surface):
+		_grazes = _grazes + 1 if _t - _touched < STEP else 0
+		_touched = _t
+		if not _bounce(surface) or _grazes > MAX_GRAZES:
 			return true
 	return false
 
@@ -211,7 +218,14 @@ func _bounce(surface: int) -> bool:
 	_apply_friction(n, turf[2] * down * (1.0 + spring))
 	# Grass also drags on the ball as it ploughs through.
 	_v = _v.slide(n) * (1.0 - 0.12 * minf(turf[1], 1.0)) + n * (down * spring)
-	return _v.dot(_normal()) > 0.35
+	if _v.dot(_normal()) <= 0.35:
+		return false
+	# In a hollow the ground just ahead can be steeper than the smoothed ground: leave along it, or
+	# the ball would hit the same spot for ever.
+	var ahead := _exact_normal()
+	if _v.dot(ahead) < 0.0:
+		_v = _v.slide(ahead) + ahead * 0.1
+	return true
 
 
 ## Friction at the contact point, up to `limit` m/s, until the ball rolls without skidding.

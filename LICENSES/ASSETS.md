@@ -14,6 +14,8 @@ blades, mown turf and noise are made by the scripts alone.
 | Overcast and storm skies | `kloofendal_overcast_puresky`, `overcast_soil_puresky` |
 | Sunset, dusk and night skies | `qwantani_sunset_puresky`, `kloppenheim_06_puresky`, `qwantani_dusk_2_puresky`, `qwantani_moonrise_puresky` |
 
+## Golfer
+
 The golfer (`game/assets/golfer/`) starts from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
 trousers), licensed **CC0 1.0 Universal**: http://www.makehumancommunity.org. `art/golfer/sources.py` downloads fixed
 versions of the two packages that carry it, `anny` 0.6.2 on PyPI (only its CC0 `data/mpfb2` folder) and `ara3d-data`

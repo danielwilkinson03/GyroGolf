@@ -15,6 +15,7 @@ Then look at the result in the game engine: `source tools/env.sh`, import (`tool
 ## What is in a model
 - Nodes `lod0`, `lod1`, `lod2`: the same item with less and less detail, one shared material. `item_import.gd` makes them switch by distance; for a `MultiMesh`, take the meshes.
 - Metres, front towards -z, origin on the ground. Three exceptions: a **club's** origin is the butt of the grip, with the shaft along +y to the head, face to -z and toe to -x (right-handed); the **ball's** is its centre; the **cup's** and **flagstick's** is the level of the green.
+- Club lengths and lies match the golfer's swings (`CLUBS` in `art/golfer/motion.py`), so change both together.
 - `flagstick` also has a node `flag`: the cloth, with its own material and uv 0 to 1 from pole to free edge.
 - `golf_cart` also has a node `glass`.
 - `tee_marker`: tint the white material `tee_marker_paint` for each tee colour.

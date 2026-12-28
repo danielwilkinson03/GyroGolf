@@ -48,7 +48,8 @@ def siding_material(name, color, boards=8, size=1024):
 
 
 def lay(ob, size, along=None):
-    """Texture positions in real size: `along` is the direction of the texture's u (wood grain)."""
+    """Texture positions in real size. `along` is the way the wood grain runs; in the photographs
+    it runs up the picture."""
     me = ob.data
     uv = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
     su, sv = _shift.random() * (along is not None), _shift.random() * (along is not None)
@@ -64,7 +65,8 @@ def lay(ob, size, along=None):
         v = n.cross(u)
         for i in p.loop_indices:
             co = me.vertices[me.loops[i].vertex_index].co
-            uv.data[i].uv = (co.dot(u) / size + su, co.dot(v) / size + sv)
+            a, b = co.dot(u) / size + su, co.dot(v) / size + sv
+            uv.data[i].uv = (a, b) if along is None else (-b, a)
     return ob
 
 

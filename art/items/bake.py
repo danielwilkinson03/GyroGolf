@@ -83,8 +83,9 @@ def _set_uvs(me, uv):
     me.uv_layers.active.data.foreach_set("uv", uv.astype(np.float32).ravel())
 
 
-def bake(ob, name, size=1024, source=None, reach=0.0015, ao_distance=0.0):
-    """Bake every material on `ob`, or on the finer `source` mesh, into one glTF material."""
+def bake(ob, name, size=1024, source=None, reach=0.0015, ao_distance=0.0, casters=()):
+    """Bake every material on `ob`, or on the finer `source` mesh, into one glTF material.
+    `casters` are other objects that shade it."""
     if DRAFT:
         size //= 2
     scene = bpy.context.scene
@@ -93,7 +94,7 @@ def bake(ob, name, size=1024, source=None, reach=0.0015, ao_distance=0.0):
     scene.render.bake.margin = 12
     scene.render.bake.margin_type = "EXTEND"
     src = source or ob
-    alone(ob, src)
+    alone(ob, src, *casters)
     _only(ob) if src is ob else _only(src, ob)
     scene.render.bake.use_selected_to_active = src is not ob
     scene.render.bake.cage_extrusion = reach
@@ -267,9 +268,11 @@ def item(name, parts, size=1024, lods=(0.35, 0.08), copies=(), extra=(), **kw):
             _tag(ob, i + 1)
     ob = join([*parts, *(o for group, _ in copies for o in group)], name)
     unwrap(ob)
-    use(ob, bake(ob, name, size, **kw))
-    pieces = [ob] + [_copy_tagged(ob, i + 1, m) for i, (_, matrices) in enumerate(copies) for m in matrices]
-    ob = join(pieces, name)
+    repeats = [_copy_tagged(ob, i + 1, m) for i, (_, matrices) in enumerate(copies) for m in matrices]
+    done = bake(ob, name, size, casters=repeats, **kw)
+    for piece in (ob, *repeats):
+        use(piece, done)
+    ob = join([ob, *repeats], name)
     ob.data.attributes.remove(ob.data.attributes["copy_id"])
     n = triangles(ob)
     export(name, [ob] + [simplify(ob, n * r, f"s{i}") for i, r in enumerate(lods)], extra)

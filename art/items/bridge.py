@@ -63,13 +63,5 @@ def build():
     boards = tiled.photo_material("bridge_boards", "rough_wood", (1.25, 1.12, 0.98), 0.25, (0.45, 0.40, 0.34))
     beams = tiled.photo_material("bridge_beams", "rough_wood", (0.85, 0.68, 0.54), 0.2, (0.42, 0.36, 0.30))
     iron = bake.plain_material("bridge_bolts", (0.09, 0.085, 0.08), 0.6, 0.7)
-    # The photograph's grain runs up the picture, so turn the texture a quarter.
-    lods = []
-    for d in range(3):
-        ob = tiled.shaded(parts(d, boards, beams, iron), f"bridge{d}", 0.9 if d < 2 else 0, 0.6)
-        lods.append(ob)
-    for ob in lods:
-        uv = ob.data.uv_layers.active.data
-        for loop in uv:
-            loop.uv = (loop.uv[1], loop.uv[0])
+    lods = [tiled.shaded(parts(d, boards, beams, iron), f"bridge{d}", 0.9 if d < 2 else 0, 0.6) for d in range(3)]
     bake.export("bridge", lods)

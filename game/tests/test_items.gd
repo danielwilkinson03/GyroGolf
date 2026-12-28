@@ -22,7 +22,7 @@ const ITEMS := {
 	"clubhouse": [Vector3(30.0, 12.8, 18.0), 30000],
 }
 ## Name: length from the butt of the grip to the sole, along the shaft.
-const CLUBS := { "club_driver": 1.14, "club_wood": 1.09, "club_hybrid": 1.02, "club_iron": 0.94, "club_wedge": 0.90, "club_putter": 0.86 }
+const CLUBS := { "club_driver": 1.14, "club_wood": 1.14, "club_hybrid": 0.94, "club_iron": 0.94, "club_wedge": 0.90, "club_putter": 0.86 }
 
 
 func _open(id: String) -> Node3D:
@@ -75,6 +75,16 @@ func test_clubs_hang_from_the_hand() -> void:
 		check(-box.position.x > box.end.x + 0.005, "%s toe points to -x" % id)
 		# The face is in front of the shaft and the body of the head is behind it.
 		check(box.position.z < 0.0 and box.end.z > -box.position.z, "%s face looks to -z" % id)
+		item.free()
+
+
+func test_big_items_show_their_corner_shade() -> void:
+	for id: String in ["bridge", "clubhouse"]:
+		var item := _open(id)
+		for lod in _lods(item):
+			for i in lod.mesh.get_surface_count():
+				var material := lod.mesh.surface_get_material(i) as BaseMaterial3D
+				check(material.vertex_color_use_as_albedo, "%s %s uses its shade" % [id, material.resource_name])
 		item.free()
 
 
