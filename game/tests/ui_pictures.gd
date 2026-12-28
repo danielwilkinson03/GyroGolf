@@ -21,11 +21,15 @@ func _run() -> void:
 	for name: String in gallery.scenes():
 		if args.size() > 2 and not name.contains(args[2]):
 			continue
+		# Drawing the course without a graphics chip is slow, so only the saved frames are drawn.
+		RenderingServer.render_loop_enabled = false
 		gallery.show_scene(name)
 		if gallery.ui.page() is PlayScreen and gallery.ui.page().turn:
 			stage.handle_event(&"turn", gallery.ui.page().turn.to_dict())
 		await get_tree().create_timer(0.2).timeout
-		await RenderingServer.frame_post_draw
+		RenderingServer.render_loop_enabled = true
+		for i in 3:
+			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [args[0], name], 0.9)
 		for p in gallery.problems():
 			bad += 1
