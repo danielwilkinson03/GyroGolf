@@ -3,7 +3,6 @@ class_name HeightMap
 
 const _URL := "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/15/%d/%d.png"
 const _STEP := 4        ## zoom-17 pixels per height pixel
-const _MAX_TILES := 64
 
 var frame: GeoFrame
 var rect: Rect2i        ## in height pixels
@@ -34,8 +33,6 @@ static func download(fetcher: Fetcher, p_frame: GeoFrame, area: Rect2, by_sea: b
 		for tx in range(m.rect.position.x / 256, (m.rect.end.x - 1) / 256 + 1):
 			tiles.append(Vector2i(tx, ty))
 			requests.append({ url = _URL % [tx, ty] })
-	if tiles.size() > _MAX_TILES:
-		return null
 	var answers := await fetcher.fetch_all(requests, 400000, on_progress)
 	for a in answers:
 		if a.code != 200:

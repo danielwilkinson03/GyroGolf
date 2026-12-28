@@ -14,6 +14,7 @@ var folder := "user://courses"
 
 var _importer := CourseImporter.new()
 var _importing := false
+var _replaced := false
 var _list: Array[Dictionary] = []
 
 
@@ -59,9 +60,14 @@ func search(text: String) -> Dictionary:
 	return await _importer.search(text)
 
 
-## Awaitable; `hit` is one of the search results. {ok, error, id}. A club with several courses adds
+## Awaitable; `hit` is one of the search results. {ok, error, id, replaced}. `replaced`: it was
+## cancelled and another import has begun, so there is nothing to tell the player. A club with several courses adds
 ## them all; `id` is the main one.
 func import_course(hit: Dictionary) -> Dictionary:
+	# A cancelled import still has to finish the step it is on.
+	while _importing and _importer.is_cancelling():
+		_replaced = true
+		await get_tree().process_frame
 	if _importing:
 		return { ok = false, error = "Another course is still being imported.", id = "" }
 	_importing = true
@@ -78,7 +84,9 @@ func import_course(hit: Dictionary) -> Dictionary:
 		else:
 			error = "The course couldn't be saved. Check that the phone has free space."
 	_importing = false
-	return { ok = error == "", error = error, id = result.courses[0].id if error == "" else "" }
+	var replaced := _replaced
+	_replaced = false
+	return { ok = error == "", replaced = replaced, error = error, id = result.courses[0].id if error == "" else "" }
 
 
 func cancel_import() -> void:

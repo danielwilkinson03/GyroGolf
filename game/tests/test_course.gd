@@ -154,6 +154,66 @@ func test_sea_is_on_the_right_of_the_coast() -> void:
 	check(sea.size() == 1 and not Shapes.contains(sea[0].rings, Vector2(0, 0)), "course is dry")
 
 
+## The coast of an island closes on itself. The map box is about 1700 m wide and 2200 m high.
+func test_islands_have_sea_round_them() -> void:
+	for size: Vector2 in [Vector2(700, 800), Vector2(3000, 900)]: # all on the map; running off it
+		for lagoon: bool in [false, true]:
+			var coast := [size * Vector2(-1, -1), size * Vector2(-1, 1), size, size * Vector2(1, -1), size * Vector2(-1, -1)]
+			if lagoon:
+				coast.reverse()
+			var map := _map([_way(2, { natural = "coastline" }, coast)])
+			var wet := func(p: Vector2) -> bool: return map.shapes.any(func(s: Dictionary) -> bool: return s.surface == Surface.WATER and Shapes.contains(s.rings, p))
+			check(map.by_sea, "has a sea")
+			check(wet.call(Vector2(0, 1000)) != lagoon and wet.call(Vector2.ZERO) == lagoon, "sea on the right side, %s %s" % [size, lagoon])
+
+
+func _lines(count: int, first_x: float, tags: Callable) -> Array:
+	return range(count).map(func(i: int) -> Dictionary:
+		var x := first_x + i * 22.0
+		var line := [Vector2(x, 150), Vector2(x, -150)]
+		if i % 2:
+			line.reverse()
+		return _way(100 + int(first_x) + 1000 + i, { golf = "hole", par = "4" }.merged(tags.call(i)), line))
+
+
+func test_no_hole_is_lost_without_numbers() -> void:
+	var loops := HolePlan.build(_map(_lines(36, -400, func(_i: int) -> Dictionary: return {})))
+	check(loops.map(func(l: Dictionary) -> int: return l.holes.size()) == [18, 18], "36 holes make two courses")
+	var mixed := _lines(18, -400, func(i: int) -> Dictionary: return { ref = str(i + 1) }) + _lines(9, 100, func(_i: int) -> Dictionary: return {})
+	loops = HolePlan.build(_map(mixed))
+	check(loops.map(func(l: Dictionary) -> int: return l.holes.size()) == [18, 9], "a short course without numbers is kept")
+
+
+func test_every_course_starts_at_hole_one() -> void:
+	var loops := HolePlan.build(_map(_lines(9, -200, func(i: int) -> Dictionary: return { ref = str(i + 10) })))
+	check(loops[0].holes.map(func(d: HolePlan.Draft) -> int: return d.number) == range(1, 10), "10 to 18 becomes 1 to 9")
+
+
+func test_shaping_leaves_neighbours_alone() -> void:
+	var c := CourseData.new()
+	c.cell = 1.0
+	c.cols = 60
+	c.rows = 60
+	c.origin = Vector2.ZERO
+	c.heights.resize(3600)
+	for i in 3600:
+		c.heights[i] = 11.0 if i % 60 < 30 else 10.0
+	c.s_cell = 1.0
+	c.s_cols = 60
+	c.s_rows = 60
+	c.surfaces.resize(3600)
+	c.surfaces.fill(Surface.ROUGH)
+	var box := func(x0: float, z0: float, x1: float, z1: float) -> PackedVector2Array: return PackedVector2Array([Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)])
+	var tees: Array[Array] = [[box.call(20, 5, 28, 15)], [box.call(32, 5, 40, 15)]]
+	var owner := GroundShaper.owners(c, tees)
+	for k in 2:
+		GroundShaper.tee(c, tees[k], owner, k, true)
+	check(absf(c.height_at(27.5, 10) - 11.0) < 0.15 and absf(c.height_at(32.5, 10) - 10.0) < 0.15, "stepped tees stay level: %.2f %.2f" % [c.height_at(27.5, 10), c.height_at(32.5, 10)])
+	var before := c.height_at(30, 40)
+	GroundShaper.bunker(c, [box.call(20, 30, 40, 50), box.call(26, 36, 34, 44)])
+	check(absf(c.height_at(30, 40) - before) < 0.05 and c.height_at(23, 40) < 10.6, "a grass island stays up in its bunker")
+
+
 func test_canopy_index_refuses_other_files() -> void:
 	check(CanopyMap.read_index(PackedByteArray()).is_empty(), "empty")
 	var junk := PackedByteArray([0x49, 0x49, 42, 0, 8, 0, 0, 0, 255, 255])
@@ -210,6 +270,13 @@ func test_search_and_import_refuse_nonsense() -> void:
 
 
 # ---------- courses in the app ----------
+
+func test_search_order() -> void:
+	var words := CourseImporter._own_words("Old Course St Andrews")
+	var hits := [{ name = "Old Mill Golf Club", place = "Selkirk, Canada", at = 0 }, { name = "New Course", place = "St Andrews, Scotland", at = 1 }, { name = "Old Course", place = "St Andrews, Scotland", at = 2 }]
+	hits.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return CourseImporter._order(x, words, "Old Course St Andrews") > CourseImporter._order(y, words, "Old Course St Andrews"))
+	check(hits[0].at == 2, "the name and the town together find the course: %s" % [hits])
+
 
 func test_every_hole_of_the_bundled_courses_can_be_played() -> void:
 	var l := _library()

@@ -327,17 +327,22 @@ func _shape_ground(fine: bool) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = hash(c.id) & 0xffff
 	noise.frequency = 1.0 / 26.0
-	for rings: Array in _shapes[Surface.GREEN]:
+	var flats: Array[Array] = []
+	flats.assign(_shapes[Surface.GREEN] + _shapes[Surface.TEE])
+	var owner := GroundShaper.owners(c, flats)
+	for k in flats.size():
+		var rings := flats[k]
+		if k >= _shapes[Surface.GREEN].size():
+			GroundShaper.tee(c, rings, owner, k, fine)
+			continue
 		var pins := PackedVector2Array()
 		for d: HolePlan.Draft in _drafts:
 			if Geometry2D.is_point_in_polygon(d.pin, rings[0]):
 				pins.append(d.pin)
-		GroundShaper.green(c, rings[0], pins, fine, noise)
-	for rings: Array in _shapes[Surface.TEE]:
-		GroundShaper.tee(c, rings[0], fine)
+		GroundShaper.green(c, rings, owner, k, pins, fine, noise)
 	for rings: Array in _shapes[Surface.BUNKER]:
 		if Shapes.area(rings[0]) < 3000.0:
-			GroundShaper.bunker(c, rings[0])
+			GroundShaper.bunker(c, rings)
 	GroundShaper.water(c, water, levels)
 
 

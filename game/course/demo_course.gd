@@ -54,11 +54,11 @@ static func _shape_ground(c: CourseData, noise: FastNoiseLite) -> void:
 		levels.append(GroundShaper.water_level(c, ring, false, false))
 	noise.frequency = 1.0 / 26.0
 	for ring: PackedVector2Array in by_surface.call(Surface.GREEN):
-		GroundShaper.green(c, ring, PackedVector2Array([Shapes.bounds(ring).get_center()]), false, noise)
+		GroundShaper.green(c, [ring], {}, 0, PackedVector2Array([Shapes.bounds(ring).get_center()]), false, noise)
 	for ring: PackedVector2Array in by_surface.call(Surface.TEE):
-		GroundShaper.tee(c, ring, false)
+		GroundShaper.tee(c, [ring], {}, 0, false)
 	for ring: PackedVector2Array in by_surface.call(Surface.BUNKER):
-		GroundShaper.bunker(c, ring)
+		GroundShaper.bunker(c, [ring])
 	GroundShaper.water(c, ponds, levels)
 
 

@@ -11,9 +11,10 @@ const _INDEX_BYTES := 40000
 var frame: GeoFrame
 var rect: Rect2i                     ## zoom-17 pixels
 var metres := PackedByteArray()      ## height of the canopy, whole metres
+var failed := false                  ## the download broke off, so trying again may help
 
 
-## Awaitable. Null if there is no map here, or it could not be read.
+## Awaitable. Null if there is no map here. Check `failed` before using it.
 static func download(fetcher: Fetcher, p_frame: GeoFrame, area: Rect2, on_progress: Callable) -> CanopyMap:
 	var m := CanopyMap.new()
 	m.frame = p_frame
@@ -28,6 +29,9 @@ static func download(fetcher: Fetcher, p_frame: GeoFrame, area: Rect2, on_progre
 	requests.clear()
 	var places: Array[Vector2i] = []
 	for i in files.size():
+		if not indexes[i].code in [206, 403, 404]: # the last two: no such file
+			m.failed = true
+			return m
 		var tiles := read_index(indexes[i].body) if indexes[i].code == 206 else []
 		if tiles.is_empty():
 			continue
@@ -39,13 +43,14 @@ static func download(fetcher: Fetcher, p_frame: GeoFrame, area: Rect2, on_progre
 				if t.y > 0 and t.y < 600000:
 					places.append(file_at + Vector2i(tx, ty) * _TILE_PX)
 					requests.append({ url = _URL % quadkey(files[i].x, files[i].y, 10), headers = PackedStringArray(["Range: bytes=%d-%d" % [t.x, t.x + t.y - 1]]) })
-	if places.is_empty() or places.size() > 200:
+	if places.is_empty():
 		return null
 	var answers := await fetcher.fetch_all(requests, 700000, on_progress)
 	var canvas := Image.create_empty(m.rect.size.x, m.rect.size.y, false, Image.FORMAT_L8)
 	for i in places.size():
 		if answers[i].code != 206:
-			return null
+			m.failed = true
+			return m
 		var data: PackedByteArray = answers[i].body.decompress(_TILE_PX * _TILE_PX, FileAccess.COMPRESSION_DEFLATE)
 		if data.size() != _TILE_PX * _TILE_PX:
 			return null

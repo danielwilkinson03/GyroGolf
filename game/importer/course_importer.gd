@@ -8,6 +8,7 @@ const _SEARCH := "https://nominatim.openstreetmap.org/search?format=jsonv2&addre
 ## The first is open to any project; the second asks apps to go easy, so it is only the fallback.
 const _MAPS: Array[String] = ["https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter"]
 const _MAP_PATIENCE_MS := 120000
+const _MOST_HEIGHTS := 8000000    ## about 7 x 7 km in Scotland, 9 x 9 km nearer the equator
 const _MAX_SIDE_DEG := 0.09       ## about 10 km
 
 const NO_INTERNET := "Couldn't reach the course map. Check your internet connection and try again."
@@ -23,6 +24,10 @@ func cancel() -> void:
 		_fetcher.cancelled = true
 
 
+func is_cancelling() -> bool:
+	return _fetcher != null and _fetcher.cancelled
+
+
 ## Awaitable. {ok, error, results: [{ref, name, place, lat, lon, box}]}
 func search(text: String) -> Dictionary:
 	text = text.strip_edges().left(100)
@@ -30,42 +35,64 @@ func search(text: String) -> Dictionary:
 		return { ok = false, error = "Type at least 3 letters.", results = [] }
 	var fetcher := Fetcher.new()
 	add_child(fetcher)
-	var found: Array[Dictionary] = []
-	var answered := false
-	var all_words := Array(text.split(" ", false))
 	var words := _own_words(text)
-	var queries := _queries(text, words)
-	for i in queries.size():
-		var list: Variant = await _ask_search(fetcher, queries[i])
-		if not list is Array:
-			continue
-		answered = true
-		for r: Variant in list:
-			var hit := _hit(r) if r is Dictionary else {}
-			if not hit.is_empty() and not found.any(func(f: Dictionary) -> bool: return f.ref == hit.ref):
-				hit.order = found.size() - 100 * words.filter(func(w: String) -> bool: return hit.name.containsn(w.trim_suffix(","))).size()
-				hit.order -= 5 * all_words.filter(func(w: String) -> bool: return hit.name.containsn(w)).size()
-				found.append(hit)
-		# Several words that all fit name one course. A single word may also be a town, so look round it.
-		if found.size() and (i >= 1 or words.size() > 1 and found.any(func(f: Dictionary) -> bool: return f.order <= -100 * words.size() + 30)):
-			break
-	found.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.order < y.order)
+	var found := {}
+	var answered := await _look(fetcher, found, _SEARCH + (text if text.containsn("golf") else text + " golf course").uri_encode())
+	# The search only answers when every word fits one name, and people mix names and towns ("Old
+	# Course St Andrews", "Bandon, Oregon"). So also find the place, then every course round it.
+	if words.size() < 2 or _best_match(found, words) < words.size():
+		for place in _places(words):
+			var spots: Variant = await _ask_search(fetcher, _SEARCH + place.uri_encode())
+			answered = answered or spots is Array
+			if not spots is Array or spots.is_empty() or not spots[0] is Dictionary:
+				continue
+			var lat := str(spots[0].get("lat")).to_float()
+			var lon := str(spots[0].get("lon")).to_float()
+			var wide := 0.15 / maxf(cos(deg_to_rad(lat)), 0.2)
+			await _look(fetcher, found, _SEARCH + "[leisure=golf_course]".uri_encode() + "&bounded=1&viewbox=%f,%f,%f,%f" % [lon - wide, lat - 0.15, lon + wide, lat + 0.15])
+			if _best_match(found, words) >= words.size():
+				break
 	fetcher.queue_free()
 	if not answered:
 		return { ok = false, error = NO_INTERNET, results = [] }
-	return { ok = true, error = "" if found.size() else "No golf courses found for \"%s\". Try the course's full name or the nearest town." % text, results = found }
+	var results := found.values()
+	results.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return _order(x, words, text) > _order(y, words, text))
+	return { ok = true, error = "" if results.size() else "No golf courses found for \"%s\". Try the course's full name or the nearest town." % text, results = results.slice(0, 20) }
 
 
-## The search only answers when every word fits, and names differ: people type "Kapalua Plantation
-## Course", the map says "Kapalua Golf". So also ask what is near the words that matter.
-static func _queries(text: String, words: Array) -> PackedStringArray:
-	var out := PackedStringArray([text if text.containsn("golf") else text + " golf course"])
-	if words.size():
-		out.append("golf course near " + " ".join(words))
-		out.append(" ".join(words) + " golf course")
-		if words.size() > 1:
-			out.append("golf course near " + words[0])
+## Adds what the search service finds to `found`. False if it didn't answer.
+func _look(fetcher: Fetcher, found: Dictionary, url: String) -> bool:
+	var list: Variant = await _ask_search(fetcher, url)
+	if not list is Array:
+		return false
+	for r: Variant in list:
+		var hit := _hit(r) if r is Dictionary else {}
+		if not hit.is_empty() and not found.has(hit.ref):
+			hit.at = found.size()
+			found[hit.ref] = hit
+	return true
+
+
+## Parts of what was typed that may be a place, most promising first.
+static func _places(words: Array) -> Array[String]:
+	var out: Array[String] = []
+	for part: Array in [words, words.slice(-2), words.slice(0, 2)]:
+		var place := " ".join(part)
+		if place != "" and not out.has(place):
+			out.append(place)
 	return out
+
+
+static func _best_match(found: Dictionary, words: Array) -> int:
+	return found.values().reduce(func(best: int, h: Dictionary) -> int: return maxi(best, _matches(h.name + " " + h.place, words)), 0)
+
+
+static func _matches(text: String, words: Variant) -> int:
+	return Array(words).filter(func(w: String) -> bool: return text.containsn(w.trim_suffix(","))).size()
+
+
+static func _order(hit: Dictionary, words: Array, text: String) -> int:
+	return 1000 * _matches(hit.name + " " + hit.place, words) + 500 * _matches(hit.name, words) + 50 * _matches(hit.name, text.split(" ", false)) - int(hit.at)
 
 
 static func _own_words(text: String) -> Array:
@@ -114,7 +141,7 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 		return { error = NOT_MAPPED, courses = [] }
 	var map: OsmMap = read.map
 	var land := CourseBuilder.area(map, read.loops)
-	if maxf(land.size.x, land.size.y) > 9000.0:
+	if maxf(land.size.x, land.size.y) > 9000.0 or HeightMap.area_pixels(map.frame, land).get_area() > _MOST_HEIGHTS:
 		return { error = "That course is too large to import.", courses = [] }
 
 	progress.emit(0.4, "Measuring the ground")
@@ -125,6 +152,8 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 	var canopy := await CanopyMap.download(_fetcher, map.frame, land, func(f: float) -> void: progress.emit(0.55 + 0.15 * f, "Finding the trees"))
 	if _fetcher.cancelled:
 		return {}
+	if canopy and canopy.failed:
+		return { error = "Couldn't download the tree map. Check your internet connection and try again.", courses = [] }
 
 	var courses: Array[CourseData] = []
 	var course_name := str(hit.get("name", "Golf course")).left(80)
@@ -155,6 +184,9 @@ func _ask_map(fetcher: Fetcher, query: String) -> Dictionary:
 		while Time.get_ticks_msec() < ready_at[i] and not fetcher.cancelled:
 			await get_tree().process_frame
 		a = await fetcher.fetch(_MAPS[i], 40000000, 60.0, PackedStringArray(), "data=" + query.uri_encode())
+		# A query that ran out of time or memory still answers 200, with only part of the map and a remark.
+		if a.code == 200 and a.body.slice(-2000).get_string_from_utf8().contains("runtime error"):
+			a.code = 504
 		if a.code == 200 or a.code == 400 or fetcher.cancelled:
 			return a
 		worst = maxi(worst, a.code)
@@ -175,11 +207,11 @@ func _in_background(work: Callable) -> void:
 
 
 ## The search service allows one question a second, and sometimes turns one away for no reason.
-func _ask_search(fetcher: Fetcher, q: String) -> Variant:
+func _ask_search(fetcher: Fetcher, url: String) -> Variant:
 	for wait_ms: int in [1100, 2500]:
 		while Time.get_ticks_msec() - _last_search < wait_ms:
 			await get_tree().process_frame
-		var a := await fetcher.fetch(_SEARCH + q.uri_encode(), 2000000, 15.0)
+		var a := await fetcher.fetch(url, 2000000, 15.0)
 		_last_search = Time.get_ticks_msec()
 		if a.code == 200:
 			return JSON.parse_string(a.body.get_string_from_utf8())

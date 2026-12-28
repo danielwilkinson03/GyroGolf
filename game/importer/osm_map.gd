@@ -240,10 +240,22 @@ func _add_sea(coast: Array[PackedVector2Array], box: Array) -> void:
 	var frame_ring := PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])
 	var pieces: Array[PackedVector2Array] = []
 	var islands: Array[PackedVector2Array] = []
+	var seas: Array[Array] = []
 	for line in _join_directed(coast):
-		if line[0].distance_to(line[-1]) < 0.05:
-			islands.append(line.slice(0, -1))
+		var closed := line[0].distance_to(line[-1]) < 0.05
+		var outside := -1
+		for i in line.size():
+			if not rect.has_point(line[i]):
+				outside = i
+		if closed and outside < 0:
+			# Water on the right: an island has it all round, a lagoon inside.
+			if _water_inside(line):
+				seas.append([line.slice(0, -1)])
+			else:
+				islands.append(line.slice(0, -1))
 		else:
+			if closed: # start off the map, so that the clipper gives whole pieces of coast
+				line = line.slice(outside, -1) + line.slice(0, outside + 1)
 			for p in Geometry2D.intersect_polyline_with_polygon(line, frame_ring):
 				# The clipper may hand a piece back reversed, which would put the sea on the wrong side.
 				if _distance_along(line, p[0]) > _distance_along(line, p[-1]):
@@ -255,8 +267,9 @@ func _add_sea(coast: Array[PackedVector2Array], box: Array) -> void:
 	for p in pieces:
 		if p.size() >= 2 and _on_edge(rect, p[0]) and _on_edge(rect, p[-1]):
 			open.append({ line = p, start = _edge_position(rect, p[0]), end = _edge_position(rect, p[-1]) })
+	if open.is_empty() and islands.size():
+		seas.append([frame_ring])
 	var perimeter := 2.0 * (rect.size.x + rect.size.y)
-	var seas: Array[Array] = []
 	while open.size():
 		var first: Dictionary = open.pop_back()
 		var ring: PackedVector2Array = first.line.duplicate()
@@ -281,6 +294,14 @@ func _add_sea(coast: Array[PackedVector2Array], box: Array) -> void:
 	by_sea = seas.size() > 0
 	for rings in Shapes._with_holes(seas, islands):
 		shapes.append({ surface = Surface.WATER, rings = rings, tags = { natural = "coastline" }, flow = false })
+
+
+## Whether a closed coast runs clockwise as seen on a map, where z points south.
+static func _water_inside(line: PackedVector2Array) -> bool:
+	var twice := 0.0
+	for i in line.size() - 1:
+		twice += line[i].cross(line[i + 1])
+	return twice > 0.0
 
 
 static func _join_directed(lines: Array[PackedVector2Array]) -> Array[PackedVector2Array]:

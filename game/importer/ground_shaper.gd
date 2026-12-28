@@ -10,8 +10,8 @@ const _TEE_TILT_MAX := 0.008
 const _BANK := 0.15
 
 
-static func green(c: CourseData, ring: PackedVector2Array, pins: PackedVector2Array, fine: bool, noise: FastNoiseLite) -> void:
-	var cells := _cells(c, ring, 9.0)
+static func green(c: CourseData, rings: Array, owner: Dictionary, me: int, pins: PackedVector2Array, fine: bool, noise: FastNoiseLite) -> void:
+	var cells := _cells(c, rings, 9.0, owner, me)
 	var inside: Array[Vector4] = [] # x, z, height, index
 	for cell in cells:
 		if cell.z <= 1.0:
@@ -45,8 +45,8 @@ static func green(c: CourseData, ring: PackedVector2Array, pins: PackedVector2Ar
 		c.heights[i] = lerpf(target, c.heights[i], smoothstep(c.cell * 0.75, 9.0, cell.z))
 
 
-static func tee(c: CourseData, ring: PackedVector2Array, fine: bool) -> void:
-	var cells := _cells(c, ring, 6.0)
+static func tee(c: CourseData, rings: Array, owner: Dictionary, me: int, fine: bool) -> void:
+	var cells := _cells(c, rings, 6.0, owner, me)
 	var inside: Array[Vector4] = []
 	for cell in cells:
 		if cell.z <= 1.0:
@@ -60,12 +60,12 @@ static func tee(c: CourseData, ring: PackedVector2Array, fine: bool) -> void:
 		c.heights[i] = lerpf(target, c.heights[i], smoothstep(c.cell * 0.75, 6.0, cell.z))
 
 
-static func bunker(c: CourseData, ring: PackedVector2Array) -> void:
-	var cells := _cells(c, ring, 2.5)
+static func bunker(c: CourseData, rings: Array) -> void:
+	var cells := _cells(c, rings, 2.5, {}, 0)
 	var deepest := 0.1
 	for cell in cells:
 		deepest = maxf(deepest, -cell.z)
-	var depth := clampf(0.5 + sqrt(Shapes.area(ring)) * 0.035, 0.6, 1.2)
+	var depth := clampf(0.5 + sqrt(Shapes.area(rings[0])) * 0.035, 0.6, 1.2)
 	var face := minf(2.5, deepest)
 	for cell in cells:
 		var i := int(cell.w)
@@ -91,6 +91,8 @@ static func water(c: CourseData, shapes: Array[Array], levels: PackedFloat32Arra
 			for s in Shapes.spans([Shapes.grow(rings[0], c.cell * 0.8)] + rings.slice(1), c.origin, c.cell, c.cols, c.rows):
 				for col in range(s.y, s.z):
 					var i := s.x * c.cols + col
+					if c.surface_at(c.origin.x + col * c.cell, c.origin.y + s.x * c.cell) in [Surface.GREEN, Surface.TEE]:
+						continue
 					if flat:
 						flat_at[i] = minf(flat_at.get(i, INF), levels[k])
 					else:
@@ -130,10 +132,24 @@ static func water_level(c: CourseData, ring: PackedVector2Array, river: bool, se
 	return edge[edge.size() / 10] - 0.35
 
 
-## Grid points in or within `reach` of the ring: x, z, signed distance (- inside), index.
-static func _cells(c: CourseData, ring: PackedVector2Array, reach: float) -> Array[Vector4]:
+## Which green or tee each grid point belongs to, by its place in `shapes`, so that shaping one leaves
+## its neighbours alone.
+static func owners(c: CourseData, shapes: Array[Array]) -> Dictionary:
+	var out := {}
+	for margin: float in [0.0, c.cell * 0.75]:
+		for k in shapes.size():
+			var rings: Array = shapes[k] if margin == 0.0 else [Shapes.grow(shapes[k][0], margin)]
+			for s in Shapes.spans(rings, c.origin, c.cell, c.cols, c.rows):
+				for col in range(s.y, s.z):
+					out.get_or_add(s.x * c.cols + col, k)
+	return out
+
+
+## Grid points in or within `reach` of the shape, apart from those another shape
+## owns: x, z, signed distance (- inside), index.
+static func _cells(c: CourseData, rings: Array, reach: float, owner: Dictionary, me: int) -> Array[Vector4]:
 	var out: Array[Vector4] = []
-	var box := Shapes.bounds(ring).grow(reach)
+	var box := Shapes.bounds(rings[0]).grow(reach)
 	var c0 := maxi(0, ceili((box.position.x - c.origin.x) / c.cell))
 	var c1 := mini(c.cols - 1, floori((box.end.x - c.origin.x) / c.cell))
 	var r0 := maxi(0, ceili((box.position.y - c.origin.y) / c.cell))
@@ -141,8 +157,12 @@ static func _cells(c: CourseData, ring: PackedVector2Array, reach: float) -> Arr
 	for r in range(r0, r1 + 1):
 		for col in range(c0, c1 + 1):
 			var p := c.origin + Vector2(col, r) * c.cell
-			var d := Shapes.edge_distance(ring, p)
-			if Geometry2D.is_point_in_polygon(p, ring):
+			if owner.get(r * c.cols + col, me) != me:
+				continue
+			var d := INF
+			for ring: PackedVector2Array in rings:
+				d = minf(d, Shapes.edge_distance(ring, p))
+			if Shapes.contains(rings, p):
 				d = -d
 			if d <= reach:
 				out.append(Vector4(p.x, p.y, d, r * c.cols + col))

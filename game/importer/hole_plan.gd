@@ -297,10 +297,10 @@ static func _split_loops(drafts: Array[Draft]) -> Array[Dictionary]:
 	for loop: String in loose:
 		var home := chains.filter(func(c: Array) -> bool: return _same_loop(c, loose[loop]))
 		if home.is_empty():
-			chains.append(_walk_order(loose[loop]))
+			chains.append_array(_walk_order(loose[loop]))
 		else:
-			for d: Draft in loose[loop]:
-				_fill_gap(home[0], d)
+			var spare: Array = loose[loop].filter(func(d: Draft) -> bool: return not _fill_gap(home[0], d))
+			chains.append_array(_walk_order(spare))
 	var out: Array[Dictionary] = []
 	for chain in chains:
 		var name := ""
@@ -312,6 +312,10 @@ static func _split_loops(drafts: Array[Draft]) -> Array[Dictionary]:
 	out = out.filter(func(l: Dictionary) -> bool: return is_same(l, out[0]) or l.holes.size() >= 6)
 	for l in out:
 		l.holes.sort_custom(func(a: Draft, b: Draft) -> bool: return a.number < b.number)
+		# A nine saved as its own course starts at 1, even if the club calls its holes 10 to 18.
+		var before: int = (l.holes[0].number - 1) / 9 * 9
+		for d: Draft in l.holes:
+			d.number -= before
 	return out.slice(0, _MAX_LOOPS)
 
 
@@ -386,7 +390,20 @@ static func _gap(a: Array, b: Array) -> float:
 
 
 ## Order for holes without numbers: always on to the nearest next tee, from the best starting hole.
-static func _walk_order(holes: Array) -> Array:
+## More than 18 make several courses.
+static func _walk_order(holes: Array) -> Array[Array]:
+	var out: Array[Array] = []
+	var left := holes
+	while left.size():
+		var course := _walk(left).slice(0, 18)
+		for i in course.size():
+			course[i].number = i + 1
+		out.append(course)
+		left = left.filter(func(d: Draft) -> bool: return not course.has(d))
+	return out
+
+
+static func _walk(holes: Array) -> Array:
 	var best: Array = []
 	var best_walk := INF
 	for first: Draft in holes:
@@ -406,14 +423,11 @@ static func _walk_order(holes: Array) -> Array:
 		if walk < best_walk:
 			best_walk = walk
 			best = order
-	best = best.slice(0, 18)
-	for i in best.size():
-		best[i].number = i + 1
 	return best
 
 
-## Gives an unnumbered hole the missing number whose neighbours are closest.
-static func _fill_gap(holes: Array, d: Draft) -> void:
+## Gives an unnumbered hole the missing number whose neighbours are closest. False if none is missing.
+static func _fill_gap(holes: Array, d: Draft) -> bool:
 	var by_number := {}
 	for h: Draft in holes:
 		by_number[h.number] = h
@@ -432,6 +446,7 @@ static func _fill_gap(holes: Array, d: Draft) -> void:
 	if number > 0:
 		d.number = number
 		holes.append(d)
+	return number > 0
 
 
 # ---------- no hole lines at all ----------
