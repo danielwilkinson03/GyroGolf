@@ -1,0 +1,157 @@
+package app.gyrogolf.phone
+
+import android.app.Activity
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.view.View
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import org.godotengine.godot.Godot
+import org.godotengine.godot.plugin.GodotPlugin
+import org.godotengine.godot.plugin.SignalInfo
+import org.godotengine.godot.plugin.UsedByGodot
+
+/**
+ * The phone hardware, for game/platform/platform.gd, the only script that talks to this.
+ * Godot may destroy and recreate its activity but keep this object, so everything tied to the
+ * activity starts in onMainCreate and stops in onMainDestroy.
+ */
+class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
+    private var sensors: MotionSensors? = null
+    private var cast: CastWatcher? = null
+    private var device: DeviceWatcher? = null
+    @Volatile private var motionWanted = false
+    @Volatile private var resumed = false
+    private var pendingLink: String? = null
+    private var listening = false
+
+    override fun getPluginName() = "GyroGolfPhone"
+
+    override fun getPluginSignals() = setOf(CAST, DEVICE, LINK, SCAN_FAILED)
+
+    override fun onMainCreate(activity: Activity?): View? {
+        activity ?: return null
+        if (sensors == null) {
+            CrashReports.install(activity.applicationContext)
+            sensors = MotionSensors(activity.applicationContext)
+        }
+        cast = CastWatcher(activity) { send(CAST, it) }.also { it.start() }
+        device = DeviceWatcher(activity) { sendDevice(it) }.also { it.start() }
+        return null
+    }
+
+    override fun onMainResume() {
+        resumed = true
+        updateSensors()
+        cast?.check()
+        readLink()
+    }
+
+    override fun onMainPause() {
+        resumed = false
+        updateSensors()
+    }
+
+    override fun onMainDestroy() {
+        cast?.stop()
+        cast = null
+        device?.stop()
+        device = null
+    }
+
+    /** Sends the current state. Called once the game listens, as signals sent before that are lost. */
+    @UsedByGodot
+    fun refresh() = runOnHostThread {
+        cast?.let { send(CAST, it.casting) }
+        device?.let { sendDevice(it.state) }
+        listening = true
+        sendPendingLink()
+    }
+
+    @UsedByGodot
+    fun hasMotion(): Boolean = sensors?.available ?: false
+
+    @UsedByGodot
+    fun startMotion() {
+        sensors?.queue?.clear()
+        motionWanted = true
+        updateSensors()
+    }
+
+    @UsedByGodot
+    fun stopMotion() {
+        motionWanted = false
+        updateSensors()
+    }
+
+    @UsedByGodot
+    fun takeMotion(): DoubleArray = sensors?.queue?.take() ?: DoubleArray(0)
+
+    @Synchronized
+    private fun updateSensors() {
+        if (motionWanted && resumed) sensors?.start() else sensors?.stop()
+    }
+
+    @UsedByGodot
+    fun haptic(kind: String) {
+        val effect = when (kind) {
+            "tick" -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+            "address" -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+            "strike" -> VibrationEffect.createOneShot(45, 255)
+            "error" -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
+            else -> return
+        }
+        activity?.getSystemService(Vibrator::class.java)?.vibrate(effect)
+    }
+
+    @UsedByGodot
+    fun openCastPicker(): Boolean = activity?.let { CastWatcher.openPicker(it) } ?: false
+
+    @UsedByGodot
+    fun shareFile(path: String): Boolean = activity?.let { Sharing.share(it, path) } ?: false
+
+    @UsedByGodot
+    fun crashReports(): String = activity?.let { CrashReports.read(it) } ?: ""
+
+    /** Google's scanner: it has its own screen and needs no camera permission. */
+    @UsedByGodot
+    fun scanCode() = runOnHostThread {
+        val a = activity ?: return@runOnHostThread
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(a, options).startScan()
+            .addOnSuccessListener { code -> code.rawValue?.let { send(LINK, it.take(MAX_LINK)) } }
+            .addOnFailureListener { send(SCAN_FAILED, it.message ?: "unknown") }
+    }
+
+    /** The link that opened or reopened the app. Read once, so coming back later doesn't join again. */
+    private fun readLink() {
+        val intent = activity?.intent ?: return
+        val link = intent.data?.toString() ?: return
+        intent.data = null
+        pendingLink = link.take(MAX_LINK)
+        sendPendingLink()
+    }
+
+    private fun sendPendingLink() {
+        val link = pendingLink ?: return
+        if (!listening) return
+        pendingLink = null
+        send(LINK, link)
+    }
+
+    private fun sendDevice(s: DeviceState) = send(DEVICE, s.thermal, s.battery, s.charging, s.powerSaver)
+
+    /** Godot's own thread is the one that may run game code. */
+    private fun send(signal: SignalInfo, vararg values: Any) = runOnRenderThread { emitSignal(signal, *values) }
+
+    private companion object {
+        const val MAX_LINK = 512
+        val BOOL = Boolean::class.javaObjectType
+        val INT = Int::class.javaObjectType
+        val CAST = SignalInfo("cast_changed", BOOL)
+        val DEVICE = SignalInfo("device_changed", INT, INT, BOOL, BOOL)
+        val LINK = SignalInfo("join_link", String::class.java)
+        val SCAN_FAILED = SignalInfo("scan_failed", String::class.java)
+    }
+}
