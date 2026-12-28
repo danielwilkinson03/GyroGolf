@@ -71,7 +71,7 @@ func _collect_shapes() -> void:
 		if not _rect.intersects(s.bounds):
 			continue
 		var surface: int = s.surface
-		if surface in [Surface.ROUGH, Surface.DEEP_ROUGH] and Shapes.area(s.rings[0]) > course_area * 0.6:
+		if surface == Surface.DEEP_ROUGH and Shapes.area(s.rings[0]) > course_area * 0.6:
 			continue # someone tagged the whole course as meadow
 		if surface == Surface.PATH and not _in_course(s.bounds.get_center()):
 			continue
@@ -146,27 +146,26 @@ func _add_missing_fairway(d: HolePlan.Draft, length: float) -> void:
 
 
 ## Where someone has outlined the mown rough of a desert course, the rest of its land is desert.
-## Without those outlines there is no telling, so it stays grass.
+## Holes without those outlines keep grass round them, as there is no telling.
 func _add_desert() -> void:
-	var rough := 0.0
-	for rings: Array in _shapes[Surface.ROUGH]:
-		rough += Shapes.area(rings[0])
-	var fairway := 0.0
-	for rings: Array in _shapes[Surface.FAIRWAY]:
-		fairway += Shapes.area(rings[0])
-	if rough < fairway or rough == 0.0:
+	var grass: Array[Array] = []
+	for d: HolePlan.Draft in _drafts:
+		if not _has_mapped_rough(d):
+			grass.append_array(Shapes.widen_line(d.line, 90.0))
+			grass.append([Shapes.grow(d.green[0], 30.0)])
+	if grass.size() and not _drafts.any(_has_mapped_rough):
 		return
 	var land: Array[Array] = []
 	for rings: Array in _map.course.pieces:
 		# A little past the outline, where play beside a hole is still in bounds.
 		land.append_array(Shapes.clip_to_rect([Shapes.grow(rings[0], 35.0)] + rings.slice(1), _rect))
-	for surface: int in [Surface.ROUGH, Surface.FAIRWAY, Surface.GREEN, Surface.TEE]:
-		for rings: Array in _shapes[surface]:
+	for mown: Array[Array] in [_shapes[Surface.ROUGH], grass, _shapes[Surface.FAIRWAY], _shapes[Surface.GREEN], _shapes[Surface.TEE]]:
+		for rings in mown:
 			# Starting a few metres off the grass closes the narrow gaps that paths leave between
 			# outlines. An outline that almost closes on itself then goes right round some desert.
 			var grown := Shapes.offset(rings[0], 2.5)
 			var gaps := grown.filter(func(r: PackedVector2Array) -> bool: return Geometry2D.is_polygon_clockwise(r))
-			if surface == Surface.ROUGH:
+			if mown == _shapes[Surface.ROUGH]:
 				for i in range(1, rings.size()):
 					gaps.append_array(Shapes.offset(rings[i], -2.5))
 			var next: Array[Array] = []
@@ -176,6 +175,19 @@ func _add_desert() -> void:
 					next.append_array(Shapes.overlap(piece, gap))
 			land = next
 	_shapes[Surface.DEEP_ROUGH].append_array(land.filter(func(rings: Array) -> bool: return Shapes.area(rings[0]) > 60.0))
+
+
+func _has_mapped_rough(d: HolePlan.Draft) -> bool:
+	var length := Shapes.line_length(d.line)
+	var hits := 0
+	var n := 0
+	for at in range(int(length * 0.4), int(length), 15):
+		var p := Shapes.point_along(d.line, at)
+		var side := (Shapes.point_along(d.line, at + 10.0) - Shapes.point_along(d.line, at - 10.0)).normalized().orthogonal()
+		for off: float in [-28.0, -20.0, 20.0, 28.0]:
+			n += 1
+			hits += int(_shapes[Surface.ROUGH].any(func(rings: Array) -> bool: return Shapes.contains(rings, p + side * off)))
+	return hits > n * 0.2
 
 
 func _is_wet_or_sand(p: Vector2) -> bool:

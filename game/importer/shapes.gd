@@ -117,8 +117,7 @@ static func subtract(rings: Array, cut: PackedVector2Array) -> Array[Array]:
 			# Ground shut in between the two is still part of the shape.
 			for pocket in union:
 				if Geometry2D.is_polygon_clockwise(pocket) and area(pocket) > 1.0:
-					pocket.reverse()
-					var left: Array[Array] = [[pocket]]
+					var left := overlap([rings[0]], pocket)
 					for k in range(1, rings.size()):
 						var next: Array[Array] = []
 						for piece in left:
@@ -127,6 +126,8 @@ static func subtract(rings: Array, cut: PackedVector2Array) -> Array[Array]:
 					pockets.append_array(left)
 		else:
 			inners.append(rings[i])
+	# A hole that the joined cut now goes right round is part of the cut.
+	inners = inners.filter(func(p: PackedVector2Array) -> bool: return not Geometry2D.is_point_in_polygon(p[0], cut))
 	for piece in Geometry2D.clip_polygons(rings[0], cut):
 		if Geometry2D.is_polygon_clockwise(piece): # Godot returns holes clockwise
 			inners.append(piece)

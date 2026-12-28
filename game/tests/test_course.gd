@@ -118,6 +118,17 @@ func test_desert_between_mapped_rough() -> void:
 		var is_desert := func(p: Vector2) -> bool: return b._shapes[Surface.DEEP_ROUGH].any(func(rings: Array) -> bool: return Shapes.contains(rings, p))
 		for spot: Array in [[Vector2(0, 150), mapped], [Vector2(0, -200), mapped], [Vector2(0, 0), false], [Vector2(0, 270), false]]:
 			check(is_desert.call(spot[0]) == spot[1], "desert at %s, rough mapped: %s" % [spot[0], mapped])
+	# Two holes, and only the first has its rough mapped: the other keeps its grass.
+	var second := _way(4, { golf = "hole", ref = "2" }, [Vector2(-200, -400), Vector2(150, -400)])
+	var both := _map([hole, rough, second])
+	var builder := CourseBuilder.new()
+	builder._map = both
+	builder._drafts = HolePlan.build(both)[0].holes
+	builder._rect = Rect2(-600, -600, 1200, 1200)
+	builder._collect_shapes()
+	builder._add_desert()
+	var bare := func(p: Vector2) -> bool: return builder._shapes[Surface.DEEP_ROUGH].any(func(rings: Array) -> bool: return Shapes.contains(rings, p))
+	check(bare.call(Vector2(0, -200)) and not bare.call(Vector2(0, -370)), "grass stays round the hole without mapped rough")
 
 
 func test_cutting_keeps_ground_shut_in_by_a_hole() -> void:
@@ -128,6 +139,16 @@ func test_cutting_keeps_ground_shut_in_by_a_hole() -> void:
 	var left := Shapes.subtract(shape, cut)
 	for spot: Array in [[Vector2(55, 60), true], [Vector2(47, 47), false], [Vector2(35, 50), false], [Vector2(65, 50), false], [Vector2(10, 10), true]]:
 		check(left.any(func(rings: Array) -> bool: return Shapes.contains(rings, spot[0])) == spot[1], "%s is left: %s" % spot)
+	# The same with the holes in the other order: the small one must not end up as a hole in a hole.
+	left = Shapes.subtract([shape[0], shape[2], shape[1]], cut)
+	for rings in left:
+		for i in range(1, rings.size()):
+			for k in range(1, rings.size()):
+				check(i == k or not Geometry2D.is_point_in_polygon(rings[i][0], rings[k]), "holes stay side by side")
+	# A pocket that reaches past the edge of the shape is cut off there.
+	left = Shapes.subtract([shape[0], square.call(Vector2(5, 20), Vector2(15, 80))], PackedVector2Array([Vector2(10, 25), Vector2(-20, 25), Vector2(-20, 75), Vector2(10, 75), Vector2(10, 65), Vector2(-10, 65), Vector2(-10, 35), Vector2(10, 35)]))
+	check(left.all(func(rings: Array) -> bool: return not Shapes.contains(rings, Vector2(-5, 50))), "nothing outside the shape")
+	check(left.any(func(rings: Array) -> bool: return Shapes.contains(rings, Vector2(2, 50))), "the strip inside it is kept")
 
 
 func test_greens_and_tees_are_gentle() -> void:
