@@ -11,6 +11,13 @@ func test_course_round_trip() -> void:
 	var bad := c.to_dict()
 	bad.cols = 9999
 	check(CourseData.from_dict(bad) == null, "damaged course is refused")
+	bad = c.to_dict()
+	bad.surfaces = c.surfaces.duplicate()
+	bad.surfaces[5] = 200
+	check(CourseData.from_dict(bad) == null, "unknown surface is refused")
+	bad = c.to_dict()
+	bad.cell = NAN
+	check(CourseData.from_dict(bad) == null, "not-a-number is refused")
 
 
 func test_dto_ignores_wrong_types() -> void:
