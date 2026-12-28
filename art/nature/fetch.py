@@ -9,9 +9,9 @@ import sys
 import urllib.request
 
 SRC = os.environ.get("GYROGOLF_ART_SRC", os.path.join(os.path.dirname(__file__), "..", ".src"))
-MODELS = ["fir_tree_01", "pine_tree_01", "tree_small_02", "island_tree_01", "shrub_01", "searsia_lucida"]
-TEXTURES = ["sand_01", "leaves_forest_ground", "forrest_ground_03", "pine_bark", "jolcham_oak_bark_01",
-            "bark_brown_02", "bark_platanus", "tree_bark_03", "palm_tree_bark", "clean_asphalt"]
+MODELS = ["fir_tree_01", "pine_tree_01", "tree_small_02", "island_tree_01"]
+TEXTURES = ["sand_01", "forest_leaves_03", "forrest_ground_01", "gravel_concrete", "bark_brown_02", "pine_bark",
+            "palm_tree_bark"]
 HEADERS = {"User-Agent": "game-asset-fetch/1.0"}
 
 

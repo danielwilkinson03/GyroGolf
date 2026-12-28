@@ -46,15 +46,17 @@ func load_course(p_course: CourseData) -> void:
 	_ground = GroundData.new(course)
 	var made := {}
 	_share = 0.0
-	var task := WorkerThreadPool.add_task(func() -> void:
+	# A thread of its own, because it waits for jobs in the worker pool and a pool worker that waits can block them.
+	var loader := Thread.new()
+	loader.start(func() -> void:
 		var planting := WorkerThreadPool.add_task(func() -> void: made.far = _trees.plan(course))
 		_ground.build(func(f: float) -> void: _share = f * 0.8)
 		WorkerThreadPool.wait_for_task_completion(planting)
 		made.shade = _ground.shade_image(_light.to_sun))
-	while not WorkerThreadPool.is_task_completed(task):
+	while loader.is_alive():
 		progress.emit(0.15 + 0.8 * _share)
 		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	loader.wait_to_finish()
 	_ground.publish()
 	_ground.publish_shade(made.shade)
 	_terrain.course = course

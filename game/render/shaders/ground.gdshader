@@ -169,12 +169,12 @@ void fragment() {
 
 	if (za.a > -0.6) {
 		Layer s = untiled(SAND, p, 1.9, pick);
-		s.color *= course_sand / vec3(0.62, 0.52, 0.37) * 0.72;
+		s.color *= course_sand / vec3(0.62, 0.52, 0.37) * 0.58;
 		// Raked lines, slightly wavy, fading out before they shimmer.
 		vec2 rake = normalize(vec2(0.8, 0.6));
 		float line = (dot(p, rake) + 0.5 * texture(course_noise, p * 0.006).g + 0.012 * wobble) * TAU / 0.085;
 		float near = clamp(1.0 - dist / 16.0, 0.0, 1.0) * smoothstep(0.3, 0.8, za.a);
-		s.normal.xy = s.normal.xy * 0.4 + vec2(rake.x, -rake.y) * cos(line) * 0.11 * near;
+		s.normal.xy = s.normal.xy * 0.4 + vec2(rake.x, -rake.y) * cos(line) * 0.15 * near;
 		s.color *= 1.0 + 0.035 * sin(line) * near;
 		// The face under the lip is in its own shade and darker with damp soil.
 		float lip = smoothstep(0.55, 0.0, za.a);

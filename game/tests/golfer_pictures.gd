@@ -147,8 +147,7 @@ func _build_studio() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(200.0, 200.0)
 	var grass := StandardMaterial3D.new()
-	grass.albedo_texture = load("res://assets/textures/fairway_albedo.jpg")
-	grass.uv1_scale = Vector3(120.0, 120.0, 1.0)
+	grass.albedo_color = Color(0.28, 0.42, 0.16)
 	plane.material = grass
 	ground.mesh = plane
 	add_child(ground)

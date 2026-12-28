@@ -11,7 +11,7 @@ const VIEWS := {
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	var course := CourseLibrary.read_file(args[3]) if args.size() > 3 and args[3] else DemoCourse.build()
+	var course := CourseLibrary.new().call(&"read_file", args[3]) if args.size() > 3 and args[3] else DemoCourse.build()
 	var first := int(args[4]) if args.size() > 4 else 1
 	var view := CourseView.new()
 	add_child(view)
