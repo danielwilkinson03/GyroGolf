@@ -56,11 +56,11 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 
 ## Main decisions
 - **Casting is Android's own screen casting.** The app opens the system picker, and the TV shows the phone's screen in landscape. It works with any TV that has Google Cast and needs no TV app or fees. The TV picture lags slightly, so timing cues (vibration, sound, meter) happen on the phone.
-- **The swing is measured on the phone that swings.** Motion samples carry the sensor's own time stamps, are collected on their own thread, and are handed over in batches. A slow frame delays a sample but never changes or drops it.
+- **The swing is measured on the phone that swings.** Motion samples carry the sensor's own time stamps, are collected on their own thread, and are handed over in batches. A slow frame delays a sample but never changes or drops it. `MotionQueue.kt` is that hand-over.
 - **Multiplayer is several phones on one Wi-Fi or hotspot, or passing one phone around.** The host's phone runs `Game` and is the one that casts. Up to 4 players.
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.
 - **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
-- **Outside services** (HTTPS only): `overpass-api.de` and its mirrors and `nominatim.openstreetmap.org` for courses, `s3.amazonaws.com/elevation-tiles-prod` for heights, `api.open-meteo.com` for weather.
+- **Outside services** (HTTPS only): `overpass-api.de` and its mirrors and `nominatim.openstreetmap.org` for courses, `s3.amazonaws.com/elevation-tiles-prod` for heights, `api.open-meteo.com` for weather. Google Play services supplies the QR scanner and may send Google its own usage statistics.
 
 ## Changing a contract
 Adding a field with a default to a type in `contracts/`, or a new event, is fine in any PR: also add it to the tables here. Never rename, remove or change the meaning of an existing one, and don't change another piece's function signatures, without agreeing it with the rebuild foundation thread first.

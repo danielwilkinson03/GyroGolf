@@ -9,6 +9,7 @@ var _seen := {}
 
 func _ready() -> void:
 	_app = get_parent()
+	Platform.join_link.connect(_on_link)
 	print("AUTOPLAY menu")
 	await get_tree().create_timer(8.0).timeout
 	_app.ui.command.emit(&"start_round", { config = { course_id = "demo", weather = &"calm" }, players = [] })
@@ -38,3 +39,19 @@ func _mark(stage: String) -> void:
 	if not _seen.has(stage):
 		_seen[stage] = true
 		print("AUTOPLAY " + stage)
+
+
+## tools/emulator_check.sh asks for the phone checks with join links, which tests those too.
+func _on_link(text: String) -> void:
+	match text.get_slice("check=", 1):
+		"motion":
+			Platform.start_motion()
+			for i in 6:
+				# Stutters far worse than the game's own.
+				OS.delay_msec(500)
+				await get_tree().create_timer(0.1).timeout
+			Platform.stop_motion()
+		"cast":
+			_app.ui.command.emit(&"cast", {})
+		"logs":
+			_app.ui.command.emit(&"share_logs", {})
