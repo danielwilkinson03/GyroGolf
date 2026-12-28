@@ -59,7 +59,8 @@ var _spin := Vector3.ZERO            ## rad/s
 var _t := 0.0
 var _sampled := -1.0
 var _last_tree := -1
-var _pole_hit := false
+var _pole_hit := false               ## in the air, once per shot
+var _rammed := false                 ## rolled hard into the pole and is bouncing away
 var _landed := false
 var _r := ShotResult.new()
 
@@ -262,10 +263,10 @@ func _pass_cup(from: Vector3) -> bool:
 	var a := Vector2(from.x, from.z)
 	var b := Vector2(_p.x, _p.z)
 	if b.distance_squared_to(hole) > 0.25:
-		_pole_hit = false
+		_rammed = false
 		return false
 	var miss := Geometry2D.get_closest_point_to_segment(hole, a, b).distance_to(hole)
-	if miss >= CUP_RADIUS:
+	if _rammed or miss >= CUP_RADIUS:
 		return false
 	var speed := _v.length()
 	# A ball in the middle of the cup drops at up to 1.63 m/s, one on the edge only when dying
@@ -276,8 +277,8 @@ func _pass_cup(from: Vector3) -> bool:
 	if miss < POLE_REACH:
 		if speed < 3.0:
 			return true
-		if not _pole_hit:
-			_pole_hit = true
+		if not _rammed:
+			_rammed = true
 			_hit("flag")
 			_v *= -0.25
 		return false

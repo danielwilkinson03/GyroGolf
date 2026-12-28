@@ -157,7 +157,9 @@ static func _aim_true(course: CourseData, ball: Vector3, lie: int, pin: Vector3,
 	var straight := Heading.between(ball, pin)
 	var distance := Heading.dist(ball, pin)
 	var putt := Clubs.is_putter(setup.club_id)
-	for i in 4:
+	var best_aim := setup.aim_deg
+	var best_miss := INF
+	for i in 5:
 		var turned := cos(deg_to_rad(setup.aim_deg - straight))
 		var power := _power_to(course, ball, lie, setup, distance * turned + (PUTT_PAST if putt else 0.0), weather, player)
 		var shot := _play(course, ball, lie, setup, power, weather, player)
@@ -169,12 +171,16 @@ static func _aim_true(course: CourseData, ball: Vector3, lie: int, pin: Vector3,
 					at = p
 					break
 		if Heading.dist(ball, at) < 0.1:
-			return
-		var miss := rad_to_deg(angle_difference(deg_to_rad(straight), deg_to_rad(Heading.between(ball, at))))
-		setup.aim_deg = straight + clampf(setup.aim_deg - miss - straight, -45.0, 45.0)
-		if absf(miss) < 0.1:
 			break
-	setup.aim_deg = fposmod(setup.aim_deg, 360.0)
+		var miss := rad_to_deg(angle_difference(deg_to_rad(straight), deg_to_rad(Heading.between(ball, at))))
+		# On bumpy ground a small turn can kick the ball elsewhere, so keep the best try, not the last.
+		if absf(miss) < best_miss:
+			best_miss = absf(miss)
+			best_aim = setup.aim_deg
+		if best_miss < 0.1:
+			break
+		setup.aim_deg = straight + clampf(setup.aim_deg - miss - straight, -45.0, 45.0)
+	setup.aim_deg = fposmod(best_aim, 360.0)
 
 
 static func _smooth_way(course: CourseData, from: Vector3, to: Vector3) -> bool:
