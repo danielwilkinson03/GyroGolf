@@ -1,6 +1,7 @@
 """Turn modelled parts into game assets: one atlas per item, three detail levels, one .glb."""
 import math
 import os
+import shutil
 from pathlib import Path
 
 import bpy  # must come first: it provides bmesh
@@ -20,6 +21,12 @@ def _only(*obs):
     for o in bpy.context.view_layer.objects:
         o.select_set(o in obs)
     bpy.context.view_layer.objects.active = obs[-1]
+
+
+def alone(*obs):
+    """Leave only these in the scene's light, so other detail levels in the same place cast no shade."""
+    for o in bpy.context.scene.objects:
+        o.hide_render = o not in obs
 
 
 def unwrap(ob, box=(0.0, 0.0, 1.0, 1.0), margin=0.006, angle=55.0):
@@ -86,6 +93,7 @@ def bake(ob, name, size=1024, source=None, reach=0.0015, ao_distance=0.0):
     scene.render.bake.margin = 12
     scene.render.bake.margin_type = "EXTEND"
     src = source or ob
+    alone(ob, src)
     _only(ob) if src is ob else _only(src, ob)
     scene.render.bake.use_selected_to_active = src is not ob
     scene.render.bake.cage_extrusion = reach
@@ -231,9 +239,13 @@ def export(name, lods, extra=()):
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
         bm.to_mesh(me)
         bm.free()
-    # Godot saves each picture as <item>_<picture>.jpg, so don't say the item twice.
+    # Godot saves each picture as <item>_<file name>.jpg, so don't say the item twice.
     for image in bpy.data.images:
-        image.name = image.name.removeprefix(f"{name}_")
+        old = Path(image.filepath)
+        if old.parent == WORK and old.name.startswith(f"{name}_"):
+            new = WORK / name / old.name.removeprefix(f"{name}_")
+            new.parent.mkdir(exist_ok=True)
+            image.filepath = str(shutil.copy(old, new))
     _only(*lods, *extra)
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{name}.glb"

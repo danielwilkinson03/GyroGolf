@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from nodes import Surface, edges, grey, mix, noise, placed, smooth, texture, tint
+from nodes import Surface, edges, grain, grey, mix, noise, placed, smooth, tint
 
 DIRT = (0.115, 0.085, 0.05)
 
@@ -40,19 +40,11 @@ def rubber(color=(0.05, 0.05, 0.052)):
 
 
 def oak(color=(1.0, 0.92, 0.85), size=0.6, along="x", rough=0.5):
-    """Oiled hardwood. The photographed grain runs across the picture, hence the swap."""
-    grain = texture("oak_veneer_01", "Diffuse", size, {"x": "y", "y": "x", "z": "z"}[along])
-    g = grey(grain)
+    """Oiled hardwood, greying a little where it wears."""
+    photo = grain("oak_veneer_01", "Diffuse", size, along)
     streak = noise(0.02, 5, {"x": (12, 1, 1), "y": (1, 12, 1), "z": (1, 1, 12)}[along])
-    aged = mix(tint(grain, color), (0.30, 0.28, 0.25), smooth(0.55, 1.0, streak) * 0.5)
-    return Surface(aged, rough + 0.2 * streak, 0.0, 0.0006 * g + 0.0002 * streak)
-
-
-def timber(color=(1.0, 1.0, 1.0), size=1.0, along="x"):
-    """Grey, cracked outdoor timber."""
-    side = {"x": "y", "y": "x", "z": "z"}[along]
-    photo = texture("rough_wood", "Diffuse", size, side)
-    return Surface(tint(photo, color), texture("rough_wood", "Rough", size, side), 0.0, 0.004 * grey(texture("rough_wood", "Displacement", size, side)))
+    aged = mix(tint(photo, color), (0.30, 0.28, 0.25), smooth(0.55, 1.0, streak) * 0.25)
+    return Surface(aged, rough + 0.2 * streak, 0.0, 0.0006 * grey(photo) + 0.0002 * streak)
 
 
 def lettering(text, name, width=512, height=512, size=300):

@@ -32,9 +32,9 @@ def siding_material(name, color, boards=8, size=1024):
     v = (np.arange(size) / size * boards) % 1.0
     # Each board leans out towards its lower edge, which throws a thin shadow line.
     height = np.repeat(v[:, None], size, 1) * 0.012
-    grain = rng.normal(size=(size, size // 32)).repeat(32, 1)
-    grain = (grain + np.roll(grain, 7, 1) + np.roll(grain, 15, 1)) / 3
-    height = height + grain * 0.00012
+    # Soft streaks along the boards that join up at the edges of the picture.
+    grain = np.fft.irfft(np.fft.rfft(rng.normal(size=(size, size)), axis=1) * np.exp(-np.arange(size // 2 + 1) / 6.0), size, axis=1)
+    grain /= grain.std()
     metres = boards * 0.16 / size
     dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / (2 * metres)
     dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / (2 * metres)
@@ -43,7 +43,7 @@ def siding_material(name, color, boards=8, size=1024):
     line = np.clip(1 - np.minimum(v, 1 - v) * 30, 0, 1)[:, None]
     tone = 1 + rng.normal(size=boards)[(np.arange(size) * boards // size)][:, None] * 0.02 + grain * 0.012
     albedo = np.asarray(color)[None, None] * (tone * (1 - 0.45 * line))[..., None]
-    orm = np.stack([np.repeat(1 - 0.5 * line, size, 1), 0.55 + 0.05 * grain, np.zeros((size, size))], -1)
+    orm = np.stack([np.repeat(1 - 0.5 * line, size, 1), 0.55 + 0.03 * grain, np.zeros((size, size))], -1)
     return bake.atlas_material(name, albedo, n * 0.5 + 0.5, orm)
 
 
@@ -97,6 +97,7 @@ def shaded(parts, name, longest=1.2, distance=1.5, floor=0.42):
     scene.render.bake.target = "VERTEX_COLORS"
     scene.render.bake.use_selected_to_active = False
     bake._only(ob)
+    bake.alone(ob)
     bpy.ops.object.bake(type="AO")
     ao = np.empty(len(me.loops) * 4, np.float32)
     colours.data.foreach_get("color", ao)

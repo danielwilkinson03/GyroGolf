@@ -111,8 +111,8 @@ def finish_club(name, head, head_tris, step_head, axis_y, lie, length, hosel_top
     # Only the head is baked from a finer mesh, so bake the two groups apart and merge the pictures.
     handle = join([*parts, grip], "handle")
     size = 1024
-    m_head = bake.bake(low, name + "_h", size, source=head, reach=0.0008, ao_distance=0.05)
-    m_handle = bake.bake(handle, name + "_s", size, ao_distance=0.03)
+    bake.bake(low, name + "_h", size, source=head, reach=0.0008, ao_distance=0.05)
+    bake.bake(handle, name + "_s", size, ao_distance=0.03)
     pictures = []
     for label in ("albedo", "normal", "orm"):
         a, b = (np.asarray(bake.Image.open(bake.WORK / f"{name}{k}_{label}.jpg"), np.float32) / 255 for k in ("_h", "_s"))
@@ -304,7 +304,8 @@ PUTTER = dict(lie=71.0, length=0.86, axis_y=-14.0)
 
 def putter_shape(p):
     x, y, z = p
-    hx = x - 6.0
+    hx = x - 28.0
+    # The middle of the face is 3 cm from the shaft, as the golfer's putting stroke expects.
     # Half-moon seen from above, with two windows either side of the sighting line.
     back = np.hypot(hx * 0.98, (y + 16) * 0.90) - 50.0
     plan = solid.rounded(back, y - 0.0, 3.0)
@@ -321,7 +322,7 @@ def putter_shape(p):
 
 def putter_surface():
     x, y, z = position()
-    hx = x - 0.006
+    hx = x - 0.028
     body = Surface(mix((0.055, 0.057, 0.062), (0.075, 0.077, 0.082), noise(0.0015, 3)), 0.42 + 0.1 * noise(0.01, 4), 0.7)
     body = body.under(steel(0.25, 0.55), smooth(0.020, 0.0205, z) * smooth(-0.0125, -0.0122, y) * smooth(0.055, 0.0545, absf(hx)))
     line = smooth(0.0011, 0.0009, absf(hx)) + smooth(0.0007, 0.0005, absf(absf(hx) - 0.0065))
@@ -336,7 +337,7 @@ def putter_surface():
 
 def putter():
     reset()
-    head = head_mesh(putter_shape, (-52, -76, -3), (64, 5, 50), 0.5, putter_surface)
+    head = head_mesh(putter_shape, (-30, -76, -3), (86, 5, 50), 0.5, putter_surface)
     finish_club("club_putter", head, 4500, 0.0062, PUTTER["axis_y"] / 1000, PUTTER["lie"], PUTTER["length"], 0.046, 0.0046, steel_shaft_surface, steps=0, grip_scale=1.18)
 
 

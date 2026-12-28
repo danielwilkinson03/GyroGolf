@@ -72,7 +72,7 @@ func test_clubs_hang_from_the_hand() -> void:
 		var box := _lods(item)[0].get_aabb()
 		check_near(box.position.y, 0.0, 0.001, id + " starts at the butt")
 		check_near(box.end.y, CLUBS[id], 0.09, id + " length")
-		check(box.position.x < -0.03 and box.end.x < 0.03, "%s toe points to -x" % id)
+		check(-box.position.x > box.end.x + 0.005, "%s toe points to -x" % id)
 		# The face is in front of the shaft and the body of the head is behind it.
 		check(box.position.z < 0.0 and box.end.z > -box.position.z, "%s face looks to -z" % id)
 		item.free()

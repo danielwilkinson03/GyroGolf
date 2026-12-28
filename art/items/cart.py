@@ -7,8 +7,8 @@ from mathutils import Matrix
 
 import bake
 import solid
-from nodes import Surface, absf, atan2, frac, material, maxf, minf, mix, noise, placed, position, smooth, sqrt
-from shapes import arc, box, finish, lathe, loft, reset, slab, tube
+from nodes import Surface, absf, atan2, frac, material, maxf, minf, mix, noise, position, smooth, sqrt
+from shapes import arc, box, finish, lathe, reset, slab, tube
 from stuff import DIRT, painted, plastic, rubber, steel
 
 CREAM = (0.72, 0.70, 0.63)

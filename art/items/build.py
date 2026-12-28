@@ -45,12 +45,22 @@ def main():
         settings = Path(f"{glb}.import")
         if not settings.exists():
             settings.write_text(SETTINGS)
-        data = glb.read_bytes()
-        about = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
-        for image in about.get("images", ()):
-            settings = OUT / f"{glb.stem}_{image['name']}.jpg.import"
-            if not settings.exists():
-                settings.write_text(PICTURE_SETTINGS.format(normal=1 if image["name"].endswith("normal") else 2))
+        unpack(glb)
+
+
+def unpack(glb):
+    """Save the pictures inside a model beside it, named as Godot expects, with our settings."""
+    data = glb.read_bytes()
+    start = 20 + int.from_bytes(data[12:16], "little")
+    about = json.loads(data[20:start])
+    for image in about.get("images", ()):
+        view = about["bufferViews"][image["bufferView"]]
+        first = start + 8 + view.get("byteOffset", 0)
+        picture = glb.with_name(f"{glb.stem}_{image['name']}.jpg")
+        picture.write_bytes(data[first:first + view["byteLength"]])
+        settings = Path(f"{picture}.import")
+        if not settings.exists():
+            settings.write_text(PICTURE_SETTINGS.format(normal=1 if image["name"].endswith("normal") else 2))
 
 
 if __name__ == "__main__":

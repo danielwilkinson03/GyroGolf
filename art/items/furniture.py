@@ -2,12 +2,12 @@
 import math
 
 import numpy as np
-import bpy  # noqa: F401  provides mathutils
+import bpy  # noqa: F401  must come first: it provides mathutils
 from mathutils import Matrix
 
 import bake
 from nodes import Surface, material, mix, noise, position, smooth
-from shapes import arc, box, lathe, loft, part, reset, slab, tube
+from shapes import arc, box, lathe, loft, reset, slab, tube
 from stuff import cast_iron, grounded, oak, painted, plastic, rubber, steel
 
 GREEN = (0.018, 0.075, 0.035)

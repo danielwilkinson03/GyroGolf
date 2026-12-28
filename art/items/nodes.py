@@ -130,18 +130,17 @@ def mix(a, b, mask):
     return V(n.outputs[2])
 
 
-def texture(asset, kind, size, along="x"):
-    """A Poly Haven texture (CC0) wrapped around the part, repeating every `size` metres."""
-    n = _node("ShaderNodeTexImage", projection="BOX", projection_blend=0.1)
+def grain(asset, kind, size, along):
+    """A Poly Haven wood photograph (CC0, grain running up the picture) wrapped around a board
+    whose grain runs along the x, y or z it was modelled on."""
+    n = _node("ShaderNodeTexImage")
     n.image = bpy.data.images.load(str(poly_haven(asset, kind)), check_existing=True)
     n.image.colorspace_settings.name = "sRGB" if kind == "Diffuse" else "Non-Color"
-    x, y, z = position()
+    axes = dict(zip("xyz", position()))
+    length = axes.pop(along)
+    a, b = axes.values()
     r = part_random() * 7.0
-    if along == "y":
-        x, y = y, x
-    elif along == "z":
-        x, z = z, x
-    _set(n.inputs["Vector"], vector(x / size + r, y / size + r * 1.7, z / size + r * 0.6))
+    _set(n.inputs["Vector"], vector((a + b) / size + r, length / size + r * 1.7, 0.0))
     return V(n.outputs["Color"])
 
 
