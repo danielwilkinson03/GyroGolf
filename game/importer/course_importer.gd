@@ -32,6 +32,7 @@ func search(text: String) -> Dictionary:
 	add_child(fetcher)
 	var found: Array[Dictionary] = []
 	var answered := false
+	var all_words := Array(text.split(" ", false))
 	var words := _own_words(text)
 	var queries := _queries(text, words)
 	for i in queries.size():
@@ -43,6 +44,7 @@ func search(text: String) -> Dictionary:
 			var hit := _hit(r) if r is Dictionary else {}
 			if not hit.is_empty() and not found.any(func(f: Dictionary) -> bool: return f.ref == hit.ref):
 				hit.order = found.size() - 100 * words.filter(func(w: String) -> bool: return hit.name.containsn(w.trim_suffix(","))).size()
+				hit.order -= 5 * all_words.filter(func(w: String) -> bool: return hit.name.containsn(w)).size()
 				found.append(hit)
 		# Several words that all fit name one course. A single word may also be a town, so look round it.
 		if found.size() and (i >= 1 or words.size() > 1 and found.any(func(f: Dictionary) -> bool: return f.order <= -100 * words.size() + 30)):

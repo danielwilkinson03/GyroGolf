@@ -9,6 +9,7 @@ Godot is downloaded on first use; nothing else to install.
 - See it working: `tools/screenshots.sh [out-dir]` opens the real app, plays a shot and saves pictures. Look at them.
 - See the cameras: `tools/shots.sh [out-dir] [flyover drive approach bunker putt]` saves pictures and a clip. Look at them after changing `stage/` or models.
 - See every screen and menu: `tools/ui_pictures.sh [out-dir] [name]` saves each one at phone and TV sizes and reports anything cut off, overlapping or too small to tap.
+- Try a real course import (needs internet): `"$GODOT" --headless --path game -s res://tests/import_tool.gd -- <out-dir> "course name"` after `source tools/env.sh`. It saves the course and a picture from above, and an automated golfer plays every hole. Look at the picture after changing `importer/`.
 - Run any scene the same way: `xvfb-run -a "$GODOT" --path game res://path/to/scene.tscn` after `source tools/env.sh`.
 - Build: `tools/build.sh arm64` makes `build/gyrogolf-arm64.apk` (the first run downloads about 2 GB).
 - `.github/workflows/app.yml` tests, builds and plays a hole on an emulator, then publishes the download as release `pr-<number>` for a pull request or `latest` for the default branch. Its pictures are in the `emulator` artifact and on the release.

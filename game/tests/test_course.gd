@@ -7,7 +7,7 @@ const LON := -90.0
 const BOX := [39.99, -90.01, 40.01, -89.99]
 
 
-## Slow, so holes are shared out over the processor cores.
+## Slow, so holes are shared out over the processor cores. Without high priority Godot uses only one of four.
 func _play_all(c: CourseData) -> Array:
 	var stuck := []
 	stuck.resize(c.holes.size())
@@ -18,7 +18,7 @@ func _play_all(c: CourseData) -> Array:
 			if r.error != "":
 				one.append("hole %d tee %d: %s" % [c.holes[i].number, tee, r.error])
 		stuck[i] = one
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, stuck.size()))
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, stuck.size(), -1, true))
 	return stuck.reduce(func(all: Array, one: Array) -> Array: return all + one, [])
 
 

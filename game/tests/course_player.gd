@@ -1,6 +1,7 @@
 class_name CoursePlayer
 ## A careful automated golfer for checking that a course can be played: from each lie it tries
-## several clubs and directions with the game's own ball physics and keeps the best result.
+## several clubs and directions with the game's own ball physics and keeps the best result. It tries
+## wider directions only while the straighter ones give nothing good.
 
 const _TURNS: Array[float] = [0.0, 8.0, -8.0, 18.0, -18.0, 32.0, -32.0, 50.0, -50.0]
 const MOST_STROKES := 12
@@ -51,6 +52,7 @@ static func _best_shot(c: CourseData, h: HoleData, ball: Vector3) -> Vector3:
 	var player := PlayerInfo.new()
 	var best := Vector3.INF
 	var best_score := INF
+	var on_green := false
 	for turn in _TURNS:
 		for target: Vector2 in [ahead, h.pin]:
 			for club: StringName in [&"DR", &"5I", &"8I", &"SW"]:
@@ -72,6 +74,9 @@ static func _best_shot(c: CourseData, h: HoleData, ball: Vector3) -> Vector3:
 					if score < best_score:
 						best_score = score
 						best = shot.end
+						on_green = shot.end_surface == Surface.GREEN and shot.end.distance_to(Vector3(h.pin.x, shot.end.y, h.pin.y)) < 60.0
+		if on_green or best_score < maxf(to_go * 0.5, to_go - 110.0):
+			break
 	return best
 
 

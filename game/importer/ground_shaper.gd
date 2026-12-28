@@ -4,8 +4,8 @@ class_name GroundShaper
 
 ## Slopes as height per metre. A ball can't rest on a green steeper than about 0.08.
 const _GREEN_TILT_MIN := 0.010
-const _GREEN_TILT_MAX := 0.019
-const _GREEN_STEEPEST := 0.042
+const _GREEN_TILT_MAX := 0.017
+const _GREEN_STEEPEST := 0.038
 const _TEE_TILT_MAX := 0.008
 const _BANK := 0.15
 
