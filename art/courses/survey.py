@@ -5,16 +5,20 @@ are dark, so greens, tees, fairways, bunkers and paths show up as in a black-and
 """
 import io
 import json
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import laspy
 import numpy as np
+from PIL import Image
 from pyproj import Transformer
 from scipy import ndimage as nd
 
 HOST = "https://usgs-lidar-public.s3.amazonaws.com/"
+PHOTOS = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?"
+PHOTO_TILE = 900  # bigger requests time out
 CELL = 0.7  # web map metres; about 0.54 real metres in Kansas
 NOISE = (7, 18)
 GROUND = (2, 9)
@@ -29,16 +33,46 @@ def _get(url):
                 raise
 
 
-class Survey:
-    """Grids for `box` (south, west, north, east): brightness, ground height, top height."""
+class Sheet:
+    """Squares of CELL over `box` (south, west, north, east), and the aerial photo on them."""
 
-    def __init__(self, name, box, cache):
+    def __init__(self, box, cache):
         south, west, north, east = box
         to_map = Transformer.from_crs(4326, 3857, always_xy=True)
         self._to_geo = Transformer.from_crs(3857, 4326, always_xy=True)
         self.x0, self.y0 = to_map.transform(west, south)
         self.x1, self.y1 = to_map.transform(east, north)
         self.metres = CELL * np.cos(np.radians((south + north) / 2))
+        self._photo_file = Path(cache) / f"photo_{south}_{west}_{north}_{east}_{CELL}.png"
+
+    def lat_lon(self, p):
+        lon, lat = self._to_geo.transform(self.x0 + (p[0] + 0.5) * CELL, self.y1 - (p[1] + 0.5) * CELL)
+        return {"lat": round(lat, 7), "lon": round(lon, 7)}
+
+    def photo(self):
+        """The newest U.S. Department of Agriculture aerial photo (NAIP, public domain), on the same grid."""
+        if not self._photo_file.exists():
+            width, height = int((self.x1 - self.x0) / CELL), int((self.y1 - self.y0) / CELL)
+            self._photo_file.parent.mkdir(parents=True, exist_ok=True)
+            image = Image.new("RGB", (width, height))
+            for left in range(0, width, PHOTO_TILE):
+                for top in range(0, height, PHOTO_TILE):
+                    w, h = min(PHOTO_TILE, width - left), min(PHOTO_TILE, height - top)
+                    x, y = self.x0 + left * CELL, self.y1 - top * CELL
+                    ask = {"bbox": f"{x},{y - h * CELL},{x + w * CELL},{y}", "bboxSR": 3857, "imageSR": 3857}
+                    ask |= {"size": f"{w},{h}", "format": "png", "bandIds": "0,1,2", "f": "image"}
+                    tile = Image.open(io.BytesIO(_get(PHOTOS + urllib.parse.urlencode(ask))))
+                    image.paste(tile.convert("RGB"), (left, top))
+            image.save(self._photo_file)
+        return Image.open(self._photo_file)
+
+
+class Survey(Sheet):
+    """Adds the laser survey: brightness, ground height, top height."""
+
+    def __init__(self, name, box, cache):
+        super().__init__(box, cache)
+        south, west, north, east = box
         saved = Path(cache) / f"{name}_{south}_{west}_{north}_{east}_{CELL}.npz"
         if not saved.exists():
             saved.parent.mkdir(parents=True, exist_ok=True)
@@ -53,10 +87,6 @@ class Survey:
         """Averages over a blur, ignoring cells without a reading."""
         known = (self._bright_n > 0).astype(float)
         return nd.gaussian_filter(self._bright * known, blur) / np.maximum(nd.gaussian_filter(known, blur), 1e-3)
-
-    def lat_lon(self, p):
-        lon, lat = self._to_geo.transform(self.x0 + (p[0] + 0.5) * CELL, self.y1 - (p[1] + 0.5) * CELL)
-        return {"lat": round(lat, 7), "lon": round(lon, 7)}
 
     def _download(self, url):
         bounds = json.loads(_get(url + "ept.json"))["bounds"]

@@ -52,7 +52,10 @@ carries its own credit line, which the app must show.
   they are offered under the same licence, not the licence of the code.
 - **Holes of three bundled courses** (Stagg Hill, Wildcat Creek, Indian Hill; `art/courses/`): traced
   from U.S. Geological Survey 3DEP lidar, public domain
-  (https://registry.opendata.aws/usgs-lidar/). Hole lengths and pars checked against scorecards.
+  (https://registry.opendata.aws/usgs-lidar/), and from U.S. Department of Agriculture NAIP aerial
+  photos served by the U.S. Geological Survey, public domain (https://imagery.nationalmap.gov/).
+  Some fairways and tall grass at Wabaunsee Pines come from the same photos. Hole lengths and pars
+  checked against scorecards.
 - **Heights**: Terrain Tiles on AWS (https://registry.opendata.aws/terrain-tiles/), made from public
   surveys such as USGS 3DEP and the UK Environment Agency's lidar. Credits by source:
   https://github.com/tilezen/joerd/blob/master/docs/attribution.md

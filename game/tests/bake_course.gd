@@ -1,20 +1,25 @@
 extends SceneTree
-## Builds the courses that OpenStreetMap only has an outline of. Their holes were traced from public
-## laser surveys by art/courses/trace.py; everything around them still comes from OpenStreetMap.
+## Builds the courses that OpenStreetMap has only an outline of, or has wrong in places. A layout's
+## `elements` were traced from public laser surveys and aerial photos by art/courses/trace.py; its
+## `retag` corrects the tags of ways in OpenStreetMap, by id. Everything else comes from OpenStreetMap.
 ##   godot --headless --path game -s res://tests/bake_course.gd -- <out-dir> <layout.json> "name" "place" s,w,n,e
 
 const ImportTool := preload("res://tests/import_tool.gd")
-const CREDIT := "Golf holes traced from U.S. Geological Survey 3DEP lidar (public domain)."
+const CREDIT := "Golf holes traced from U.S. Geological Survey 3DEP lidar and U.S. Department of Agriculture aerial photos (public domain)."
 
 
 class TracedImporter extends CourseImporter:
 	var traced: Array
+	var retag: Dictionary
 
 	func _ask_map(fetcher: Fetcher, query: String) -> Dictionary:
 		var answer := await super(fetcher, query)
 		if answer.code == 200:
 			var map: Dictionary = JSON.parse_string(answer.body.get_string_from_utf8())
 			map.elements = map.elements.filter(func(e: Dictionary) -> bool: return not _is_traced_too(e)) + traced
+			for e: Dictionary in map.elements:
+				if e.type == "way" and retag.has(str(int(e.id))):
+					e.tags = retag[str(int(e.id))]
 			answer.body = JSON.stringify(map).to_utf8_buffer()
 		return answer
 
@@ -39,7 +44,8 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
 	var importer := TracedImporter.new()
-	importer.traced = layout.elements
+	importer.traced = layout.get("elements", [])
+	importer.retag = layout.get("retag", {})
 	root.add_child(importer)
 	var box := Array(args[4].split(",")).map(func(s: String) -> float: return s.to_float())
 	var result := await importer.import_course({ ref = layout.ref, name = args[2], place = args[3], box = box })
@@ -48,7 +54,8 @@ func _run() -> void:
 		quit(1)
 		return
 	for c: CourseData in result.courses:
-		c.attribution += " " + CREDIT
+		if importer.traced.size():
+			c.attribution += " " + CREDIT
 		CourseLibrary.write_file(c, args[0].path_join(c.id + ".course"))
 		ImportTool.describe(c)
 		var played := CoursePlayer.play_course(c)
