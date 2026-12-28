@@ -30,7 +30,7 @@ func _init() -> void:
 func apply(w: WeatherState, look: StringName, to_sun: Vector3, sun: Color) -> void:
 	_to_sun = to_sun
 	var has_sun := look not in [&"overcast", &"storm", &"dusk", &"night"]
-	_strength = (0.55 + 0.45 * clampf(w.humidity / 100.0, 0.0, 1.0) + 1.5 * w.fog) * float(has_sun)
+	_strength = (0.55 + 0.45 * clampf(w.humidity / 100.0, 0.0, 1.0) + 1.5 * w.fog) * float(has_sun) * lerpf(0.9, 0.22, smoothstep(0.2, 0.75, to_sun.y))
 	visible = allowed and _strength > 0.0
 	_material.set_shader_parameter(&"to_sun", to_sun)
 	_material.set_shader_parameter(&"tint", Vector3(sun.r, sun.g, sun.b))
@@ -83,9 +83,9 @@ func _process(_delta: float) -> void:
 		var turn := random * TAU
 		var spread := course.trees[o + 3] * 0.6
 		var ground := course.height_at(course.trees[o], course.trees[o + 1])
-		var top := Vector3(course.trees[o] + cos(turn) * spread, ground + course.trees[o + 2] * (0.55 + 0.25 * random), course.trees[o + 1] + sin(turn) * spread)
+		var top := Vector3(course.trees[o] + cos(turn) * spread, ground + course.trees[o + 2] * (0.45 + 0.3 * random), course.trees[o + 1] + sin(turn) * spread)
 		var length := minf((top.y - ground) / maxf(_to_sun.y, 0.15), 45.0)
-		buffer.append_array(Scatter.row(top, 0.0, 1.0, Color(length, course.trees[o + 3] * (0.55 + 0.5 * random), random, _strength)))
+		buffer.append_array(Scatter.row(top, 0.0, 1.0, Color(length, course.trees[o + 3] * (0.7 + 0.7 * random), random, _strength)))
 	@warning_ignore("integer_division")
 	var count := buffer.size() / Trees.FLOATS
 	buffer.resize(MOST * Trees.FLOATS)

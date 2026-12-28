@@ -184,9 +184,9 @@ func _process(_delta: float) -> void:
 	var ahead := Vector3(dir.x, 0, dir.z).normalized()
 	var right := Vector3(-ahead.z, 0, ahead.x)
 	var side := 1.0 if _rng.randf() < 0.5 else -1.0
-	var base := pos + ahead * _rng.randf_range(95.0, 130.0) + right * side * _rng.randf_range(20.0, 45.0)
+	var base := pos + ahead * _rng.randf_range(75.0, 100.0) + right * side * _rng.randf_range(12.0, 30.0)
 	base.y = course.height_at(base.x, base.z)
-	_fill(_birds, base + Vector3.UP * _rng.randf_range(17.0, 26.0), FLOCK, Vector3(8, 3.5, 8), 1.3, 5.2, 48.0, 12.0)
+	_fill(_birds, base + Vector3.UP * _rng.randf_range(14.0, 20.0), FLOCK, Vector3(8, 3.5, 8), 1.3, 5.2, 34.0, 11.0)
 	_fill(_gulls, base + right * -side * 40.0 + Vector3.UP * 20.0, 7 if _sea else 0, Vector3(25, 8, 25), 1.0, 1.7, 40.0, 8.0)
 	_fill(_hawks, base - right * side * 70.0 + ahead * 40.0 + Vector3.UP * 48.0, 2, Vector3(20, 8, 20), 1.3, 0.0, 32.0, 8.5)
 	var line := pos + ahead * 330.0 + Vector3.UP * 85.0

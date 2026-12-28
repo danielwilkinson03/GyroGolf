@@ -69,7 +69,7 @@ def flowers():
         blade(b, foot, a, h, lean, 0.008, (0.03, 0.05, 0.012), (0.07, 0.11, 0.03), steps=2, sway=0.8)
         blade(b, foot, a + 2.0, h * 0.55, 0.10, 0.018, (0.03, 0.05, 0.012), (0.08, 0.12, 0.03), steps=2, sway=0.4)
         top = foot + Vector((math.cos(a) * lean, math.sin(a) * lean, h * 0.97))
-        size = r.uniform(0.018, 0.030)
+        size = r.uniform(0.032, 0.052)
         tilt = Vector((r.uniform(-0.5, 0.5), r.uniform(-0.5, 0.5), 1)).normalized()
         e1 = tilt.orthogonal().normalized()
         e2 = tilt.cross(e1)

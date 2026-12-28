@@ -4,11 +4,11 @@ extends Node3D
 ## the ball can lie among: it never stands on mown turf or near a line of play.
 
 const CELL := 48.0
-const MOST := 7000            ## plants on one course
+const MOST := 9000            ## plants on one course
 ## Plant -> metres at which it is no longer drawn.
-const REACH := { reeds_a = 130.0, reeds_b = 130.0, flowers = 55.0, grass_tuft = 75.0, agave = 95.0, stones = 110.0 }
+const REACH := { reeds_a = 130.0, reeds_b = 130.0, flowers = 70.0, grass_tuft = 75.0, agave = 95.0, stones = 110.0 }
 const PETALS: Array[Color] = [
-	Color(0.62, 0.60, 0.55), Color(0.62, 0.42, 0.03), Color(0.30, 0.12, 0.42), Color(0.55, 0.10, 0.07), Color(0.60, 0.25, 0.36),
+	Color(0.85, 0.83, 0.78), Color(0.90, 0.60, 0.03), Color(0.42, 0.18, 0.62), Color(0.75, 0.12, 0.07), Color(0.82, 0.33, 0.48),
 ]
 
 var _nodes: Array[MultiMeshInstance3D] = []
@@ -59,7 +59,7 @@ static func _in_the_rough(course: CourseData, rng: RandomNumberGenerator, out: D
 	noise.frequency = 0.022
 	var desert := course.climate == "desert"
 	var size := course.size_m()
-	var tries := mini(int(size.x * size.y / 4.0), 260000)
+	var tries := mini(int(size.x * size.y / 2.5), 400000)
 	var count := 0
 	for i in tries:
 		var at := course.origin + Vector2(rng.randf(), rng.randf()) * size
