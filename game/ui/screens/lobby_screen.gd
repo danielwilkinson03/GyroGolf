@@ -7,9 +7,8 @@ const ALPHABET := "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 const CODE_LENGTH := 6
 
 var _content := MarginContainer.new()
-var _people := Kit.column([], 12)
 var _code := ""
-var _code_label := Kit.label("", "Figure")
+var _code_label: Label
 var _join_button: Button
 var _busy := false
 var _joining_now := ""
@@ -116,20 +115,20 @@ func _wait(text: String, command: StringName, args: Dictionary) -> void:
 
 func _show_lobby() -> void:
 	Kit.clear(_content)
-	_people = Kit.column([Kit.label("Players", "Heading")], 12)
+	var people := Kit.column([Kit.label("Players", "Heading")], 12)
 	for d: Dictionary in ui.lobby:
 		var p: PlayerInfo = PlayerInfo.new().from_dict(d)
 		var about := "This phone" if p.id == ui.my_id else "" if d.get("online", true) else "Reconnecting"
 		var buttons: Array = []
 		if ui.hosting and p.id != ui.my_id:
 			buttons.append(Kit.button("", func() -> void: send(&"remove_player", { id = p.id }), "Quiet", "close"))
-		_people.add_child(PlayerRow.new(p, about, buttons))
+		people.add_child(PlayerRow.new(p, about, buttons))
 	if ui.hosting:
 		var next := Kit.button("Choose course and start", func() -> void: ui.show_page(SetupScreen.new()), "Primary")
-		_content.add_child(Kit.row([Kit.grow(_invitation(), 1.2), Kit.grow(Kit.column([Kit.scroll(_people), next]))], 72))
+		_content.add_child(Kit.row([Kit.grow(_invitation(), 1.2), Kit.grow(Kit.column([Kit.scroll(people), next]))], 72))
 	else:
 		var waiting := Kit.column([Kit.label("You're in", "Title"), Kit.label("The round starts here when the host tees off. Keep the app open.", "Body", true)])
-		_content.add_child(Kit.row([Kit.grow(waiting), Kit.grow(Kit.scroll(_people))], 72))
+		_content.add_child(Kit.row([Kit.grow(waiting), Kit.grow(Kit.scroll(people))], 72))
 
 
 func _invitation() -> Control:

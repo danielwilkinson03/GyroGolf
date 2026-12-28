@@ -27,12 +27,8 @@ const NARROW_BOLD := preload("fonts/condensed_bold.ttf")
 const FORMATS := { &"stroke": "Stroke play", &"match": "Match play", &"skins": "Skins", &"stableford": "Stableford" }
 const WEATHERS := { &"live": "Live", &"calm": "Calm", &"windy": "Windy", &"wet": "Wet" }
 
-static var _theme: Theme
-
 
 static func theme() -> Theme:
-	if _theme:
-		return _theme
 	var t := Theme.new()
 	t.default_font = TEXT
 	t.default_font_size = 38
@@ -94,7 +90,6 @@ static func theme() -> Theme:
 	for flow in ["h_separation", "v_separation"]:
 		t.set_constant(flow, "HFlowContainer", 16)
 		t.set_constant(flow, "GridContainer", 16)
-	_theme = t
 	return t
 
 
@@ -259,7 +254,7 @@ static func choice_buttons(items: Array) -> HFlowContainer:
 ## A named setting: words on the left, control on the right.
 static func setting(name: String, control: Control) -> HBoxContainer:
 	var l := label(name, "Strong")
-	l.custom_minimum_size.x = 300
+	l.custom_minimum_size.x = 250
 	l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	l.custom_minimum_size.y = TAP
 	control.size_flags_vertical = Control.SIZE_SHRINK_BEGIN

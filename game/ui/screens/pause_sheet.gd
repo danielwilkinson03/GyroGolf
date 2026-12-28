@@ -18,6 +18,8 @@ func build() -> void:
 	left.add_child(_item("Settings", func() -> void: ui.open(SettingsSheet.new())))
 	left.add_child(_item("Leave round", _leave))
 	var people := Kit.column([Kit.label(ui.course_name, "Heading")], 12)
+	if ui.course and ui.course.attribution != "":
+		people.add_child(Kit.label(ui.course.attribution, "Small", true))
 	for id: String in ui.players:
 		var p: PlayerInfo = ui.players[id]
 		var buttons: Array = []

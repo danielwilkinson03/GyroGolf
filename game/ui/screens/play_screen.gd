@@ -136,6 +136,7 @@ func _build_middle() -> void:
 	for l: Label in [_who, _who_detail]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ready_button = Kit.button("I'm ready", func() -> void: _set_mode(Mode.AIM), "Primary")
+	_ready_button.visible = false         # so the box starts at its smaller size
 	_wait_box = Kit.panel(Kit.column([_who, _who_detail, _ready_button], 12), "Sheet")
 	_pin_to(_wait_box, PRESET_CENTER_BOTTOM)
 	_banner_text.add_theme_color_override("font_color", Kit.INK)
@@ -195,7 +196,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"turn":
 			_on_turn(TurnInfo.new().from_dict(data))
 		&"swing_state":
-			_on_swing_state(data.player_id, StringName(data.state))
+			_on_swing_state(data.player_id, StringName(data.state), data.get("text", ""))
 		&"practice", &"shot":
 			# The practice ball is a ghost; the turn stays where it is.
 			if name == &"shot":
@@ -207,7 +208,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			_banner_text.text = data.message
 			_banner.visible = data.message != ""
 			_skip.visible = false
-			_readout.show_result(data.penalty)
+			_readout.show_result()
 		&"lobby":
 			if turn and mode == Mode.WAIT:
 				_show_waiting()
@@ -239,7 +240,7 @@ func _show_waiting(doing := "") -> void:
 	_who_detail.text = doing if doing != "" else "is lining up the shot"
 
 
-func _on_swing_state(player_id: String, state: StringName) -> void:
+func _on_swing_state(player_id: String, state: StringName, why: String) -> void:
 	if not turn or player_id != turn.player_id or mode == Mode.FLIGHT:
 		return
 	if ui.is_local(player_id):
@@ -248,7 +249,7 @@ func _on_swing_state(player_id: String, state: StringName) -> void:
 				_set_mode(Mode.AIM)
 		else:
 			_set_mode(Mode.SWING)
-			_swing.set_state(state, turn, _practice)
+			_swing.set_state(state, turn, _practice, why)
 	else:
 		_show_waiting({ &"address": "is over the ball", &"back": "is swinging", &"down": "is swinging" }.get(state, ""))
 

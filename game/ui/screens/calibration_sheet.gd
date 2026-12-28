@@ -3,8 +3,8 @@ extends UiScreen
 ## Learns the player's own full swing, so 100% power is really theirs.
 
 var _content := MarginContainer.new()
-var _message := Kit.label("", "Heading", true)
-var _dots := Kit.row([], 20)
+var _message: Label
+var _dots: HBoxContainer
 var _running := false
 var _done := false
 
@@ -22,7 +22,7 @@ func back() -> void:
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
-	if name != &"calibration" or not _running:
+	if name != &"calibration" or not _running or _done:
 		return
 	_message.text = data.message
 	_show_dots(data.done, data.total)
@@ -61,6 +61,7 @@ func _begin() -> void:
 	var art := GripArt.new()
 	art.left_handed = ui.settings.player.left_handed
 	_message = Kit.label("Hold still over the ball, then make a full swing.", "Heading", true)
+	_dots = Kit.row([], 20)
 	_two_sides(art, [_message, Kit.label("Swing the way you would with a driver. The phone buzzes when it's ready for each one.", "Body", true), _dots, Kit.gap()])
 	_show_dots(0, Calibration.SWINGS)
 	send(&"calibrate")
@@ -87,7 +88,5 @@ func _show_dots(done: int, total: int) -> void:
 
 
 func _two_sides(art: Control, words: Array) -> void:
-	if _dots.get_parent():
-		_dots.get_parent().remove_child(_dots)
 	Kit.clear(_content)
 	_content.add_child(Kit.row([Kit.fill(art), Kit.grow(Kit.column(words), 1.3)], 64))

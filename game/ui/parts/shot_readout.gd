@@ -49,12 +49,12 @@ func show_swing(data: Dictionary, units: StringName, practice: bool) -> void:
 		_stat(_swing, "Spin", "%d rpm" % roundi(_shot.launch.spin_rpm))
 	_appear()
 	if practice:
-		show_result(0, true)
+		show_result(true)
 		fade(5.0)
 
 
 ## A practice swing shows less, because the shot controls are on screen with it.
-func show_result(penalty: int, short := false) -> void:
+func show_result(short := false) -> void:
 	if not _shot:
 		return
 	Kit.clear(_result)
@@ -65,8 +65,6 @@ func show_result(penalty: int, short := false) -> void:
 		_stat(_result, "Total", Kit.distance(_shot.total_m, _units))
 		if not short:
 			_stat(_result, "Height", Kit.short_distance(_shot.apex_m, _units))
-	if penalty > 0:
-		_stat(_result, "Penalty", "+%d" % penalty)
 	_result.visible = true
 
 

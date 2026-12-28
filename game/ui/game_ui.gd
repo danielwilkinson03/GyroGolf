@@ -111,6 +111,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			course_name = data.course_name
 			config = RoundConfig.new().from_dict(data.config)
 			weather = WeatherState.new().from_dict(data.weather)
+			if config.weather == &"live" and not weather.live:
+				notice("Live weather can't be reached, so this is saved or typical weather.")
 			card = {}
 			_read_players(data.players)
 		&"hole":
@@ -249,7 +251,10 @@ func _read_players(list: Array) -> void:
 func _place() -> void:
 	var window := get_window()
 	var tv := settings.tv_layout == &"on" or (settings.tv_layout == &"auto" and casting)
-	window.content_scale_factor = TV_SCALE if tv else 1.0
+	var factor := TV_SCALE if tv else 1.0
+	# Setting it announces a new size, which leads back here.
+	if not is_equal_approx(window.content_scale_factor, factor):
+		window.content_scale_factor = factor
 	var edges := _edges(window)
 	for screen: UiScreen in [_page] + _sheets:
 		if screen:

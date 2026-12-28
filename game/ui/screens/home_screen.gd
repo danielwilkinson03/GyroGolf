@@ -6,6 +6,11 @@ extends UiScreen
 func build() -> void:
 	add_child(Backdrop.new())
 	move_child(get_child(-1), 0)
+	_fill()
+
+
+func _fill() -> void:
+	Kit.clear(body)
 	var logo := Kit.label("GyroGolf", "Title")
 	logo.add_theme_color_override("font_color", Kit.INK)
 	var logo_plate := Pennant.with(logo)
@@ -39,7 +44,7 @@ func back() -> void:
 
 func handle_event(name: StringName, _data: Dictionary) -> void:
 	if name == &"cast" or (name == &"calibration" and _data.finished):
-		ui.show_page(HomeScreen.new())
+		_fill()
 
 
 func _item(text: String, action: Callable) -> Button:

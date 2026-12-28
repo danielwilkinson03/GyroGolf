@@ -38,11 +38,13 @@ func _init() -> void:
 	_cancel.grow_horizontal = GROW_DIRECTION_BOTH
 
 
-func set_state(state: StringName, turn: TurnInfo, practice: bool) -> void:
+func set_state(state: StringName, turn: TurnInfo, practice: bool, why := "") -> void:
 	var words: Array = WORDS.get(state, WORDS[&"arming"])
 	if words[0] != "":
 		_title.text = words[0]
 		_hint.text = words[1]
+	if why != "":
+		_hint.text = why
 	if state == &"address":
 		_hint.text = "Practice swing: the ball stays where it is." if practice else "The flag on the meter is the swing this shot needs."
 	_light.color = Kit.GOOD if state in [&"address", &"back", &"down"] else Kit.UNDER if state == &"missed" else Kit.FLAG

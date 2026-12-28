@@ -85,7 +85,7 @@ func scenes() -> Dictionary:
 			swing(&"address")
 			ui.handle_event(&"swing_state", { player_id = "a", state = &"back" })
 			ui.set_meter({ phase = &"back", value = 0.83 }),
-		"missed": func() -> void: swing(&"missed"),
+		"missed": func() -> void: swing(&"missed", "That was too soft to count. Swing through the ball."),
 		"practice": func() -> void:
 			start_hole()
 			turn()
@@ -216,11 +216,11 @@ func turn(player := 0, back := 0.0, lie := Surface.TEE) -> TurnInfo:
 	return t
 
 
-func swing(state: StringName) -> void:
+func swing(state: StringName, text := "") -> void:
 	start_hole()
 	turn()
 	press("Swing")
-	ui.handle_event(&"swing_state", { player_id = "a", state = state })
+	ui.handle_event(&"swing_state", { player_id = "a", state = state, text = text })
 
 
 func shot() -> Dictionary:
