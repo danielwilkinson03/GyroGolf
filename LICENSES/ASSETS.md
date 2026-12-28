@@ -13,6 +13,12 @@ All textures in `game/assets/textures/` are derived from **ambientCG** materials
 | `leaves_broad.png` (leaf clusters composed by a script in the old game) | LeafSet024 |
 | `leaves_conifer.png` | LeafSet019 |
 
+The golfer (`game/assets/golfer/`) starts from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
+trousers), licensed **CC0 1.0 Universal**: http://www.makehumancommunity.org. `art/golfer/sources.py` downloads fixed
+versions of the two packages that carry it, `anny` 0.6.2 on PyPI (only its CC0 `data/mpfb2` folder) and `ara3d-data`
+1.4.0 on npm (only its MakeHuman files, none of its motion capture). The cap, belt, glove and every animation were made
+for this game by the scripts in `art/golfer/`.
+
 The typefaces in `game/ui/fonts/` are **Barlow** and **Barlow Condensed**, © 2017 The Barlow Project
 Authors, SIL Open Font License 1.1 (`game/ui/fonts/OFL.txt`): https://github.com/jpt/barlow
 
