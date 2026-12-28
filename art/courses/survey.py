@@ -39,7 +39,7 @@ class Survey:
         self.x0, self.y0 = to_map.transform(west, south)
         self.x1, self.y1 = to_map.transform(east, north)
         self.metres = CELL * np.cos(np.radians((south + north) / 2))
-        saved = Path(cache) / f"{name}_{south}_{west}.npz"
+        saved = Path(cache) / f"{name}_{south}_{west}_{north}_{east}_{CELL}.npz"
         if not saved.exists():
             saved.parent.mkdir(parents=True, exist_ok=True)
             np.savez_compressed(saved, **self._download(HOST + name + "/"))

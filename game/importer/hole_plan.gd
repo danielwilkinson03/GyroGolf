@@ -255,18 +255,20 @@ static func _give_back_tees(drafts: Array[Draft], left: PackedVector2Array) -> v
 			for d in drafts:
 				var off := left[i] - d.start()
 				var ahead := d.ahead()
-				if off.dot(ahead) > 0.0 or off.length() > 180.0 or absf(off.cross(ahead)) > maxf(40.0, -off.dot(ahead) * 0.5):
+				if off.dot(ahead) > 0.0 or off.length() > 180.0 or absf(off.cross(ahead)) > maxf(35.0, -off.dot(ahead) * 0.4) or left[i].distance_to(d.pin) < 45.0:
 					continue
-				var step := left[i].distance_to(d.start())
+				var step := off.length()
 				for q in d.tees:
 					step = minf(step, left[i].distance_to(q))
+				if d.tees.is_empty():
+					step *= 0.8 # its only tee may be a little farther off than one of a row
 				if step < best:
 					best = step
 					owner = d
 					at = i
 		if not owner:
 			return
-		if best >= 6.0:
+		if owner.tees.is_empty() or best >= 6.0:
 			owner.tees.append(left[at])
 		left.remove_at(at)
 
@@ -302,7 +304,13 @@ static func _finish(d: Draft) -> void:
 			d.tees.append(Shapes.point_along(d.line, 22.0))
 	var sorted := Array(d.tees)
 	sorted.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_to(d.pin) > b.distance_to(d.pin))
-	d.tees = PackedVector2Array(sorted.slice(0, 6))
+	while sorted.size() > 6: # keep the longest and the shortest, and drop the one closest to its neighbour
+		var drop := 1
+		for i in range(1, sorted.size() - 1):
+			if sorted[i].distance_to(sorted[i - 1]) < sorted[drop].distance_to(sorted[drop - 1]):
+				drop = i
+		sorted.remove_at(drop)
+	d.tees = PackedVector2Array(sorted)
 	var line := PackedVector2Array([d.tees[0]])
 	var direct := d.tees[0].distance_to(d.pin)
 	for i in range(1, d.line.size() - 1):

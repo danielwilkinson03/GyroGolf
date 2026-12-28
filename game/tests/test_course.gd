@@ -292,6 +292,18 @@ func test_back_tees_go_to_their_own_hole() -> void:
 	var tees: Array = loops[0].holes.map(func(d: HolePlan.Draft) -> int: return roundi(d.tees[0].y))
 	check(tees == [210, 240, 100], "back tees: %s" % [tees])
 
+	# The only tee is 70 m behind where the line starts.
+	loops = HolePlan.build(_map([_way(2, { golf = "hole", ref = "1", par = "4" }, [Vector2(0, 100), Vector2(0, -200)]), pad.call(10, 0, 170)]))
+	check(not loops[0].holes[0].made_tees and roundi(loops[0].holes[0].tees[0].y) == 170, "a tee well behind the line is used")
+
+	# Eight tees in a row: the longest and the shortest both stay.
+	var row := [_way(2, { golf = "hole", ref = "1", par = "5" }, [Vector2(0, 100), Vector2(0, -350)])]
+	for i in 8:
+		row.append(pad.call(10 + i, 0, 100 + i * 15))
+	loops = HolePlan.build(_map(row))
+	var kept: PackedVector2Array = loops[0].holes[0].tees
+	check(kept.size() == 6 and roundi(kept[0].y) == 205 and roundi(kept[-1].y) == 100, "kept tees: %s" % [kept])
+
 
 func test_every_hole_of_the_bundled_courses_can_be_played() -> void:
 	var l := _library()
