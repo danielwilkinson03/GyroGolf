@@ -77,9 +77,9 @@ log_has() { # text what-failed
   for _ in $(seq 40); do adb logcat -d -s godot | grep -qE "$1" && return; sleep 1; done
   fail "$2"
 }
-covered_by() { # name window: Android's own screen must open over the app
+covered_by() { # name window: Android's own screen must open over the app. It slides in slowly here.
   for _ in $(seq 20); do
-    adb shell dumpsys window | grep mCurrentFocus | grep -qiE "$2" && { sleep 2; adb exec-out screencap -p >"$OUT/$1.png"; return; }
+    adb shell dumpsys window | grep mCurrentFocus | grep -qiE "$2" && { sleep 8; adb exec-out screencap -p >"$OUT/$1.png"; return; }
     sleep 1
   done
   fail "$1 did not open"

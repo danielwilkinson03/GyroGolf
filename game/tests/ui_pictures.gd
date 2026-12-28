@@ -17,6 +17,9 @@ func _run() -> void:
 	add_child(gallery)
 	stage.set_course(gallery.course)
 	await view.load_course(gallery.course)
+	# The course is only a backdrop here, and slow to draw without a graphics chip.
+	view.set_quality(&"low")
+	get_viewport().scaling_3d_scale = 0.3
 	var bad := 0
 	for name: String in gallery.scenes():
 		if args.size() > 2 and not name.contains(args[2]):
@@ -28,7 +31,7 @@ func _run() -> void:
 			stage.handle_event(&"turn", gallery.ui.page().turn.to_dict())
 		await get_tree().create_timer(0.2).timeout
 		RenderingServer.render_loop_enabled = true
-		for i in 3:
+		for i in 2:
 			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [args[0], name], 0.9)
 		for p in gallery.problems():
