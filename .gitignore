@@ -3,6 +3,9 @@ game/android/
 game/addons/gyrogolf/bin/
 build/
 .gradle/
+.env
+certs/
+*.pem
 *.jks
 *.p12
 *.keystore

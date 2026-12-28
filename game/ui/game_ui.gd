@@ -7,6 +7,7 @@ signal command(name: StringName, args: Dictionary)
 
 var _root := VBoxContainer.new()
 var _turn: TurnInfo
+var _on_menu := false
 
 
 func _ready() -> void:
@@ -26,6 +27,13 @@ func set_meter(_progress: Dictionary) -> void:
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
+	if name == &"back":
+		if _on_menu:
+			get_tree().quit()
+		else:
+			command.emit(&"leave_round", {})
+		return
+	_on_menu = name == &"menu" or (_on_menu and name in [&"cast", &"device", &"notice"])
 	match name:
 		&"menu":
 			_page("GyroGolf")

@@ -18,7 +18,7 @@ func start(p_course: CourseData, p_players: Array[PlayerInfo], p_config: RoundCo
 	course = p_course
 	players = p_players
 	config = p_config
-	hole_numbers = config.holes
+	hole_numbers = config.holes.duplicate()
 	if hole_numbers.is_empty():
 		for h in course.holes:
 			hole_numbers.append(h.number)
@@ -84,6 +84,16 @@ func apply_shot(player_id: String, shot: ShotResult) -> Dictionary:
 	return { strokes = b.strokes, penalty = penalty, message = message, lie = b.lie, pos = b.pos, done = b.done }
 
 
+## Unplayable ball: a penalty stroke and a drop. Like apply_shot; empty if not allowed.
+func take_drop(_player_id: String) -> Dictionary:
+	return {}
+
+
+## Give up on the hole. Like apply_shot; empty if not allowed.
+func pick_up(_player_id: String) -> Dictionary:
+	return {}
+
+
 func hole_complete() -> bool:
 	return current_player() == ""
 
@@ -121,7 +131,7 @@ func remove_player(player_id: String) -> void:
 	balls.erase(player_id)
 
 
-## Save and resume. The course is not included.
+## Save and resume. The course is not included. from_dict gives null for a save it can't use.
 func to_dict() -> Dictionary:
 	return { config = config.to_dict(), players = players.map(func(p: PlayerInfo) -> Dictionary: return p.to_dict()), hole_numbers = hole_numbers, hole_index = hole_index, balls = balls, scores = scores }
 
