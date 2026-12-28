@@ -107,6 +107,10 @@ func set_quality(level: StringName) -> void:
 		if is_inside_tree():
 			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 			get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED
+		_light.sun.shadow_enabled = false
+		if _grass:
+			_grass.hide()
+			_grass.set_process(false)
 	if _grass:
 		_grass.density = [0.25, 0.5, 1.0][step]
 	if _trees:
