@@ -18,6 +18,10 @@ class Draft:
 	func start() -> Vector2:
 		return line[0]
 
+	## Which way the hole sets off.
+	func ahead() -> Vector2:
+		return (Shapes.point_along(line, 40.0) - start()).normalized()
+
 
 const _MAX_LOOPS := 6
 
@@ -220,6 +224,7 @@ static func _give_tees(drafts: Array[Draft], tees: Array[Dictionary], spots: Pac
 					found.append(Shapes.deepest_point(t.rings))
 		else:
 			found.append(Shapes.deepest_point(t.rings))
+	var left := PackedVector2Array()
 	for p in found:
 		var best := 1.0
 		var owner: Draft = null
@@ -234,6 +239,36 @@ static func _give_tees(drafts: Array[Draft], tees: Array[Dictionary], spots: Pac
 				close = close or q.distance_to(p) < 6.0
 			if not close:
 				owner.tees.append(p)
+		else:
+			left.append(p)
+	_give_back_tees(drafts, left)
+
+
+## Some lines are drawn from a forward tee, with a row of tees running back behind it. Steps back
+## from tee to tee, so that a lone tee of the hole before isn't taken for one of them.
+static func _give_back_tees(drafts: Array[Draft], left: PackedVector2Array) -> void:
+	while true:
+		var best := 65.0
+		var owner: Draft = null
+		var at := -1
+		for i in left.size():
+			for d in drafts:
+				var off := left[i] - d.start()
+				var ahead := d.ahead()
+				if off.dot(ahead) > 0.0 or off.length() > 180.0 or absf(off.cross(ahead)) > maxf(40.0, -off.dot(ahead) * 0.5):
+					continue
+				var step := left[i].distance_to(d.start())
+				for q in d.tees:
+					step = minf(step, left[i].distance_to(q))
+				if step < best:
+					best = step
+					owner = d
+					at = i
+		if not owner:
+			return
+		if best >= 6.0:
+			owner.tees.append(left[at])
+		left.remove_at(at)
 
 
 ## 0 = right on the start of the hole, 1 = too far off to be its tee.
@@ -241,12 +276,12 @@ static func _tee_fit(d: Draft, p: Vector2) -> float:
 	var length := Shapes.line_length(d.line)
 	if p.distance_to(d.pin) < length * 0.5 or p.distance_to(d.pin) < 45.0:
 		return INF
-	var ahead := (Shapes.point_along(d.line, 40.0) - d.start()).normalized()
+	var ahead := d.ahead()
 	var off := p - d.start()
 	var forward := off.dot(ahead)
 	var side := absf(off.cross(ahead))
 	if forward < 0.0:
-		return maxf(-forward / 80.0, side / 40.0)
+		return maxf(-forward / 50.0, side / 40.0)
 	return maxf(forward / maxf(length * 0.42, 40.0), Shapes.line_distance(d.line, p) / 40.0)
 
 

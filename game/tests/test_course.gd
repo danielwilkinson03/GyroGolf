@@ -278,6 +278,21 @@ func test_search_order() -> void:
 	check(hits[0].at == 2, "the name and the town together find the course: %s" % [hits])
 
 
+func test_back_tees_go_to_their_own_hole() -> void:
+	var pad := func(id: int, x: float, y: float) -> Dictionary:
+		return _box_way(id, { golf = "tee" }, Vector2(x, y), Vector2(4, 4))
+	# The line is drawn from the forward tee; two more tees run back behind it. Off to the side the
+	# front tee of a short hole lies 78 m behind another hole's start.
+	var loops := HolePlan.build(_map([
+		_way(2, { golf = "hole", ref = "1", par = "4" }, [Vector2(-150, 100), Vector2(-150, -200)]),
+		pad.call(10, -150, 100), pad.call(11, -150, 156), pad.call(12, -150, 210),
+		_way(3, { golf = "hole", ref = "2", par = "3" }, [Vector2(150, 240), Vector2(150, 96)]),
+		_way(4, { golf = "hole", ref = "3", par = "4" }, [Vector2(150, 100), Vector2(150, -200)]),
+		pad.call(13, 150, 240), pad.call(14, 150, 178), pad.call(15, 150, 100)]))
+	var tees: Array = loops[0].holes.map(func(d: HolePlan.Draft) -> int: return roundi(d.tees[0].y))
+	check(tees == [210, 240, 100], "back tees: %s" % [tees])
+
+
 func test_every_hole_of_the_bundled_courses_can_be_played() -> void:
 	var l := _library()
 	var courses := l.list()

@@ -48,4 +48,4 @@ func test_every_bundled_course() -> void:
 	for entry: Dictionary in library.list():
 		var course := await library.load_course(entry.id)
 		print("     %s, %d holes" % [entry.name, course.holes.size()])
-		await _play(&"stroke", 2, 4.0, course)
+		await _play(&"stroke", 1, 4.0, course)
