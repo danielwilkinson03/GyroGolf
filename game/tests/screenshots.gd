@@ -14,8 +14,8 @@ func _run() -> void:
 	await _shoot(out + "/1-menu.png")
 	var seen := {}
 	app.ui.command.emit(&"start_round", { config = { course_id = "demo", weather = &"calm" }, players = [] })
-	while not app.game:
-		await get_tree().process_frame
+	if not await _wait(func() -> bool: return app.game != null, 120.0):
+		return _fail("the course never loaded")
 	app.game.event.connect(func(name: StringName, data: Dictionary) -> void: seen[name] = data)
 	if not await _wait(func() -> bool: return seen.has(&"turn") and seen[&"turn"].preview.size() > 0, 120.0):
 		return _fail("never reached a playable shot")
@@ -24,11 +24,11 @@ func _run() -> void:
 	s.power = 1.0
 	s.omega = 22.0
 	app.ui.command.emit(&"swing", { swing = s.to_dict(), practice = false })
-	await get_tree().create_timer(1.5).timeout
+	await _pass(1.5)
 	await _shoot(out + "/3-flight.png")
 	if not await _wait(func() -> bool: return seen.has(&"outcome"), 120.0):
 		return _fail("the shot never finished")
-	await get_tree().create_timer(2.5).timeout
+	await _pass(2.5)
 	await _shoot(out + "/4-second-shot.png")
 	print("SCREENSHOTS OK")
 	get_tree().quit(0)
@@ -42,6 +42,12 @@ func _wait(condition: Callable, seconds: float) -> bool:
 		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
 	return condition.call()
+
+
+func _pass(seconds: float) -> void:
+	var over := [false]
+	get_tree().create_timer(seconds).timeout.connect(func() -> void: over[0] = true)
+	await _wait(func() -> bool: return over[0], seconds * 20.0)
 
 
 func _shoot(path: String) -> void:

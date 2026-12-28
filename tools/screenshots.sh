@@ -8,6 +8,6 @@ mkdir -p "$OUT"
 [ -f /opt/lavapipe/lvp_icd.json ] && export VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json
 "$GODOT" --headless --path "$ROOT/game" --import >/dev/null 2>&1
 SIZE=${SIZE:-1280x720}
-timeout 240 xvfb-run -a -s "-screen 0 ${SIZE}x24" "$GODOT" --path "$ROOT/game" --audio-driver Dummy --resolution "$SIZE" \
+timeout 480 xvfb-run -a -s "-screen 0 ${SIZE}x24" "$GODOT" --path "$ROOT/game" --audio-driver Dummy --resolution "$SIZE" \
   res://tests/screenshots.tscn -- "$OUT"
 ls -la "$OUT"
