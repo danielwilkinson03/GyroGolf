@@ -15,10 +15,9 @@ func build() -> void:
 	_ask_hand()
 
 
-func back() -> void:
+func closed() -> void:
 	if _running and not _done:
 		send(&"cancel_calibration")
-	super()
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:

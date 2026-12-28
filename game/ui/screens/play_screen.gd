@@ -14,7 +14,9 @@ var turn: TurnInfo
 
 var _count := 1
 var _index := 0
-var _units: StringName
+var _units: StringName:
+	get:
+		return ui.settings.units
 var _last_local := ""                  ## who on this phone played last, to know when to pass it on
 var _drag := 0.0
 var _practice := false
@@ -188,7 +190,6 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			hole = HoleData.new().from_dict(data.hole)
 			_index = data.index
 			_count = data.count
-			_units = ui.settings.units
 			turn = null
 			_map.set_hole(ui.course, hole, ui.players)
 			_intro.show_hole(ui, hole, _index, _count)
@@ -205,9 +206,11 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 				_set_mode(Mode.AIM if ui.is_local(data.player_id) else Mode.WAIT)
 			_readout.show_swing(data, _units, name == &"practice")
 		&"outcome":
+			# A drop or pick-up comes without a shot. The controls wait for the next turn.
+			_set_mode(Mode.FLIGHT)
+			_skip.visible = false
 			_banner_text.text = data.message
 			_banner.visible = data.message != ""
-			_skip.visible = false
 			_readout.show_result()
 		&"lobby":
 			if turn and mode == Mode.WAIT:
@@ -233,6 +236,12 @@ func _on_turn(t: TurnInfo) -> void:
 	else:
 		_set_mode(Mode.AIM)
 	_last_local = t.player_id
+
+
+## After a settings change.
+func refresh() -> void:
+	if turn:
+		_update_hud()
 
 
 func _show_waiting(doing := "") -> void:

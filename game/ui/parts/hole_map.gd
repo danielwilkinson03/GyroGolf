@@ -9,16 +9,18 @@ const PADDING := 26.0
 const FLAG_ROOM := 34.0                ## more at the top, for the flag
 const GREEN_VIEW_M := 45.0             ## closer to the pin than this, show the green
 
-var _course: CourseData
 var _hole: HoleData
 var _turn: TurnInfo
 var _players := {}
 var _mat := ShaderMaterial.new()
 var _ground := ColorRect.new()
+var _trees := Control.new()              ## apart from the marks, which change with every aim
 var _marks := Control.new()
 var _centre := Vector2.ZERO
 var _forward := Vector2(0, -1)
 var _scale := 1.0
+var _shown := []                       ## the view the trees were last drawn for
+var _near_trees := PackedVector3Array() ## x, z, crown radius
 var _pick := Vector2.INF
 
 
@@ -26,10 +28,12 @@ func _init() -> void:
 	_mat.shader = preload("hole_map.gdshader")
 	_mat.set_shader_parameter("colors", PackedColorArray(COLORS))
 	_ground.material = _mat
-	for c: Control in [_ground, _marks]:
+	for c: Control in [_ground, _trees, _marks]:
 		c.set_anchors_preset(PRESET_FULL_RECT)
 		c.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(c)
+	_trees.clip_contents = true
+	_trees.draw.connect(_draw_trees)
 	_marks.clip_contents = true
 	_marks.draw.connect(_draw_marks)
 	resized.connect(_fit)
@@ -37,7 +41,6 @@ func _init() -> void:
 
 ## players: id -> PlayerInfo, for the colours of the balls.
 func set_hole(course: CourseData, hole: HoleData, players: Dictionary) -> void:
-	_course = course
 	_hole = hole
 	_players = players
 	_turn = null
@@ -47,6 +50,12 @@ func set_hole(course: CourseData, hole: HoleData, players: Dictionary) -> void:
 	for p in hole.line + hole.tees:
 		box = box.expand(p)
 	box = box.grow(maxf(box.size.length() * 0.35, 80.0))
+	_near_trees.clear()
+	for i in course.tree_count():
+		var o := i * CourseData.TREE_STRIDE
+		if box.has_point(Vector2(course.trees[o], course.trees[o + 1])):
+			_near_trees.append(Vector3(course.trees[o], course.trees[o + 1], course.trees[o + 3]))
+	_shown = []
 	var from := Vector2i(((box.position - course.origin) / course.s_cell).floor()).clamp(Vector2i.ZERO, Vector2i(course.s_cols - 1, course.s_rows - 1))
 	var to := Vector2i(((box.end - course.origin) / course.s_cell).ceil()).clamp(from + Vector2i.ONE, Vector2i(course.s_cols, course.s_rows))
 	var bytes := PackedByteArray()
@@ -94,6 +103,10 @@ func _fit() -> void:
 	_mat.set_shader_parameter("forward", _forward)
 	_mat.set_shader_parameter("px_per_m", _scale)
 	_mat.set_shader_parameter("size", size)
+	var view := [_centre, _forward, _scale, size]
+	if view != _shown:
+		_shown = view
+		_trees.queue_redraw()
 	_marks.queue_redraw()
 
 
@@ -115,15 +128,14 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
+func _draw_trees() -> void:
+	for t in _near_trees:
+		_trees.draw_circle(to_map(Vector2(t.x, t.y)), maxf(t.z * _scale, 1.5), Color("213d2a"))
+
+
 func _draw_marks() -> void:
 	if not _hole:
 		return
-	for i in _course.tree_count():
-		var o := i * CourseData.TREE_STRIDE
-		var at := to_map(Vector2(_course.trees[o], _course.trees[o + 1]))
-		var r := _course.trees[o + 3] * _scale
-		if Rect2(Vector2.ZERO, size).grow(r).has_point(at):
-			_marks.draw_circle(at, maxf(r, 1.5), Color("213d2a"))
 	if _turn:
 		var ball := _flat(_turn.ball)
 		var line := PackedVector2Array()

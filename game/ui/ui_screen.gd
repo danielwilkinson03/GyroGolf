@@ -23,6 +23,11 @@ func handle_event(_name: StringName, _data: Dictionary) -> void:
 	pass
 
 
+## Called whenever this goes away, also when an event replaces it: stop anything still running.
+func closed() -> void:
+	pass
+
+
 ## The phone's back gesture. A sheet closes; pages say what back means.
 func back() -> void:
 	if ui.is_sheet(self):

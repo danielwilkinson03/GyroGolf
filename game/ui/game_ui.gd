@@ -18,6 +18,7 @@ var course: CourseData
 
 # Playing with other phones. Without a session everyone is on this phone.
 var in_lobby := false
+var joining := false                   ## waiting for the `joined` answer
 var hosting := false
 var my_id := ""
 var lobby: Array = []
@@ -80,6 +81,9 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			can_resume = data.can_resume
 			card = {}
 			_place()
+			# Joining ends any round of our own first, and the lobby must stay to show the answer.
+			if joining:
+				return
 			show_page(LobbyScreen.new() if in_lobby else HomeScreen.new())
 		&"loading":
 			if not _page is LoadingScreen:
@@ -96,6 +100,11 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"hosted":
 			if data.ok:
 				link = data
+		&"joined":
+			joining = false
+		&"calibration":
+			if data.finished:
+				settings.profile.calibrated = true
 		&"join_request":
 			open(JoinRequestSheet.new(str(data.code), data.in_round))
 		&"cast":
@@ -132,6 +141,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 func show_page(page: UiScreen) -> void:
 	close_all()
 	if _page:
+		_page.closed()
 		_root.remove_child(_page)
 		_page.queue_free()
 	_page = page
@@ -147,6 +157,7 @@ func open(sheet: UiScreen) -> void:
 func close(sheet: UiScreen) -> void:
 	if sheet in _sheets:
 		_sheets.erase(sheet)
+		sheet.closed()
 		_root.remove_child(sheet)
 		sheet.queue_free()
 		_show_top()
@@ -180,8 +191,13 @@ func top() -> UiScreen:
 
 
 func save_settings() -> void:
-	command.emit(&"settings", settings.to_dict())
+	var d := settings.to_dict()
+	# The measured swing belongs to App. Our copy may be older than the last calibration.
+	d.erase("profile")
+	command.emit(&"settings", d)
 	_place()
+	if _page is PlayScreen:
+		_page.refresh()
 
 
 ## A short message over whatever is showing.
@@ -222,6 +238,7 @@ func leave_round() -> void:
 
 
 func leave_lobby() -> void:
+	joining = false
 	in_lobby = false
 	hosting = false
 	my_id = ""

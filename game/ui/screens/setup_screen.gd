@@ -29,10 +29,10 @@ func build() -> void:
 			_course = c
 	if _course.is_empty() and not ui.courses.is_empty():
 		_course = ui.courses[0]
+	_config.course_id = _course.get("id", "")
 	# Hole choices from another course may not fit this one.
 	if _config.course_id != ui.settings.last_round.course_id:
 		_config.holes = PackedInt32Array()
-	_config.course_id = _course.get("id", "")
 	var start := Kit.button("Tee off", _start, "Primary")
 	start.custom_minimum_size.x = 340
 	start.disabled = _course.is_empty()

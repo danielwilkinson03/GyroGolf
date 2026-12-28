@@ -23,6 +23,12 @@ func back() -> void:
 		super()
 
 
+func closed() -> void:
+	if _recording:
+		_recording = false
+		send(&"stop_recording", { label = _label() })
+
+
 func _show() -> void:
 	Kit.clear(_content)
 	if _recording:
@@ -44,8 +50,11 @@ func _start() -> void:
 	_show()
 
 
-## The label is the file name format the swing tests read: kind and how many swings must register.
 func _stop() -> void:
-	_recording = false
-	send(&"stop_recording", { label = "%s-%d" % [_kind, 0 if _kind == "waggle" else _count] })
+	closed()
 	_show()
+
+
+## The file name format the swing tests read: kind and how many swings must register.
+func _label() -> String:
+	return "%s-%d" % [_kind, 0 if _kind == "waggle" else _count]

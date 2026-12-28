@@ -38,6 +38,7 @@ func back() -> void:
 		ui.open(ConfirmSheet.new("Leave this round?", "You can join again with the same code.", "Leave round", _leave))
 	else:
 		if _busy:
+			ui.leave_lobby()
 			send(&"leave_lobby")
 		ui.show_page(HomeScreen.new())
 
@@ -56,10 +57,9 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 				_show_lobby()
 
 
+## Also ends a finished round this lobby came from.
 func _leave() -> void:
-	send(&"leave_lobby")
-	ui.leave_lobby()
-	ui.show_page(HomeScreen.new())
+	ui.leave_round()
 
 
 func _show_choice() -> void:
@@ -101,6 +101,7 @@ func _type(ch: String) -> void:
 
 
 func _join(code: String) -> void:
+	ui.joining = true
 	_wait("Joining…", &"join", { code = code })
 
 

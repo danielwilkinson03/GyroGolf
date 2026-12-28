@@ -30,9 +30,12 @@ func build() -> void:
 
 
 func back() -> void:
+	ui.show_page(LobbyScreen.new() if ui.in_lobby else HomeScreen.new())
+
+
+func closed() -> void:
 	if _importing:
 		send(&"cancel_import")
-	ui.show_page(LobbyScreen.new() if ui.in_lobby else HomeScreen.new())
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:

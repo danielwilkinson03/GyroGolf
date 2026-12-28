@@ -17,7 +17,7 @@ func build() -> void:
 	var card := ui.card
 	var action: Array = []
 	if _kind == &"round_over":
-		action = [Kit.button("Finish", ui.leave_round, "Primary")]
+		action = [Kit.button("Finish", _finish, "Primary")]
 	elif _kind == &"scorecard" and ui.leads():
 		action = [Kit.button("See the result" if card.finished else "Next hole", func() -> void: send(&"next"), "Primary")]
 	elif _kind == &"scorecard":
@@ -34,9 +34,18 @@ func back() -> void:
 	if _kind == &"look":
 		super()
 	elif _kind == &"round_over":
-		ui.leave_round()
+		_finish()
 	else:
 		ui.open(PauseSheet.new())
+
+
+## A host goes back to the lobby: leaving would close the result on everyone else's phone, and
+## from there the same group can play again.
+func _finish() -> void:
+	if ui.hosting:
+		ui.show_page(LobbyScreen.new())
+	else:
+		ui.leave_round()
 
 
 func _title(card: Dictionary) -> String:

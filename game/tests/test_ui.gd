@@ -178,6 +178,89 @@ func test_lost_connection_leaves_the_lobby() -> void:
 	check(g.ui.page() is HomeScreen, "back home")
 
 
+## App ends any round of its own before joining, which sends `menu` before the answer.
+func test_failed_join_says_why() -> void:
+	(await _gallery()).queue_free()
+	await tree.process_frame
+	var app: App = load("res://app/app.tscn").instantiate()
+	add_child(app)
+	app.ui.show_page(LobbyScreen.new())
+	for c in "7K3M9X":
+		_press(app, "Key" + c)
+	check(_press(app, "Join"), "Join is ready after six letters")
+	await wait_until(func() -> bool: return not app.ui.joining, 20.0)
+	check(app.ui.page() is LobbyScreen and _press(app, "Key7"), "still on the lobby, ready to try again")
+
+
+func test_settings_keep_the_calibration() -> void:
+	var g := await _gallery()
+	g.show_scene("home_first_time")
+	g.ui.handle_event(&"calibration", { done = 3, total = 3, message = "", finished = true })
+	check(not _has_button(g, "Set up your swing (1 minute)"), "no longer asks for it")
+	g.ui.save_settings()
+	check(not g.sent.back()[1].has("profile"), "saving settings can't undo it")
+
+
+func test_leaving_a_screen_stops_what_it_started() -> void:
+	var g := await _gallery()
+	g.show_scene("calibrate_swings")
+	g.ui.handle_event(&"scorecard", g.card(3, 1, 2, &"stroke"))
+	check(g.sent.back()[0] == &"cancel_calibration", "calibration")
+	g.show_scene("course_import")
+	g.press("Play here")
+	check(g.sent.back()[0] == &"cancel_import", "import")
+	g.show_scene("record")
+	g.press("Start recording")
+	g.menu()
+	check(g.sent.back()[0] == &"stop_recording", "recording")
+
+
+func test_holes_fit_the_course() -> void:
+	var g := await _gallery()
+	g.show_scene("home")
+	g.ui.settings.last_round.course_id = "removed"
+	g.ui.settings.last_round.holes = PackedInt32Array(range(10, 19))
+	g.ui.show_page(SetupScreen.new())
+	g.press("Tee off")
+	check(g.sent.back()[1].config.course_id == "demo" and g.sent.back()[1].config.holes.is_empty(), "all holes of the course that is left")
+
+
+func test_controls_wait_after_a_drop() -> void:
+	var g := await _gallery()
+	g.show_scene("approach")
+	var play: PlayScreen = g.ui.page()
+	g.ui.handle_event(&"outcome", _sample(g, "outcome"))
+	check(not play._swing_button.is_visible_in_tree(), "hidden while the result shows")
+	g.turn(0, 100.0, Surface.ROUGH)
+	check(play._swing_button.is_visible_in_tree(), "back for the next shot")
+	g.ui.settings.units = &"metres"
+	g.ui.save_settings()
+	check(play._distance.text == "100 m", "units change at once: " + play._distance.text)
+	g.press("Shape")
+	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
+	check(g.ui.top() == play, "shaping closes when a swing starts")
+
+
+func test_cancel_needs_two_taps() -> void:
+	var g := await _gallery()
+	g.show_scene("stance")
+	g.sent.clear()
+	g.press("Tap twice to cancel")
+	check(g.sent.is_empty(), "one is not enough")
+	g.press("Tap twice to cancel")
+	check(g.sent == [[&"disarm", {}]], "two are")
+
+
+func test_host_keeps_the_group_after_a_round() -> void:
+	var g := await _gallery()
+	g.lobby(true, "a")
+	g.start_hole(3)
+	g.ui.handle_event(&"round_over", g.card(3, 3, 3, &"stroke"))
+	g.sent.clear()
+	g.press("Finish")
+	check(g.ui.page() is LobbyScreen and g.sent.is_empty(), "back to the lobby, nobody is cut off")
+
+
 func test_calibration_from_home_ends_on_its_own_screen() -> void:
 	var g := await _gallery()
 	g.show_scene("calibrate_done")

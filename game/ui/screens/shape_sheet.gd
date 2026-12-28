@@ -41,5 +41,6 @@ func _reset() -> void:
 
 
 func handle_event(name: StringName, _data: Dictionary) -> void:
-	if name in [&"shot", &"hole"]:
+	# The controls beside this stay live, so a swing can start while it is open.
+	if name in [&"swing_state", &"shot", &"hole"]:
 		ui.close(self)

@@ -1,11 +1,11 @@
 class_name SwingPanel
 extends Control
 ## Shown while the phone is in the player's hands as a club: what to do now, and the live meter.
-## The grip covers the screen, so nothing reacts to a short touch.
+## The grip covers the screen, so only a double tap counts: a resting hand is one long press.
 
 signal cancelled
 
-const HOLD_SECONDS := 0.8
+const DOUBLE_TAP_MS := 700
 const WORDS := {
 	&"arming": ["Take your stance", "Hold the phone like a club, top edge toward the ball, and keep still."],
 	&"address": ["Swing when ready", ""],
@@ -18,8 +18,8 @@ var _title := Kit.label("", "Title")
 var _hint := Kit.label("", "Body")
 var _meter := SwingMeter.new()
 var _light := ColorRect.new()
-var _cancel := Kit.button("Hold to cancel", func() -> void: pass, "Hud")
-var _held := 0.0
+var _cancel := Kit.button("Tap twice to cancel", _on_cancel, "Hud")
+var _tapped_ms := -DOUBLE_TAP_MS
 
 
 func _init() -> void:
@@ -58,8 +58,8 @@ func set_meter(progress: Dictionary) -> void:
 		_meter.value = progress.value
 
 
-func _process(delta: float) -> void:
-	_held = _held + delta if _cancel.button_pressed and is_visible_in_tree() else 0.0
-	if _held >= HOLD_SECONDS:
-		_held = 0.0
+func _on_cancel() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _tapped_ms < DOUBLE_TAP_MS:
 		cancelled.emit()
+	_tapped_ms = now
