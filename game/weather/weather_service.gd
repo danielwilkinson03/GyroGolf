@@ -1,22 +1,133 @@
 class_name WeatherService
 extends Node
-## Current conditions at a course. STUB: presets only. Owned by the weather piece.
+## Current conditions at a course, from Open-Meteo (free for non-commercial use, no key, CC BY 4.0).
+
+## How long to wait for the forecast, leaving room to answer within 3 seconds.
+const TIMEOUT_S := 2.5
+## Open-Meteo updates every 15 minutes, so asking again sooner gives nothing new.
+const FRESH_S := 600.0
+## Older saved weather says little about now; a pleasant day is the better guess.
+const KEEP_S := 24.0 * 3600.0
+const MAX_BYTES := 200_000
+
+## Tests point these elsewhere.
+var server := "https://api.open-meteo.com"
+var port := -1
+var saved_path := "user://weather.dat"
 
 
 ## Awaitable. Never fails and never takes more than about 3 seconds: without internet it returns the
 ## last known or default conditions. mode: live, calm, windy, wet.
-func fetch(_lat: float, _lon: float, mode: StringName) -> WeatherState:
-	await get_tree().process_frame
+## `live` is only true for conditions measured in the last few minutes.
+func fetch(lat: float, lon: float, mode: StringName) -> WeatherState:
+	if mode != &"live":
+		await get_tree().process_frame
+		return preset(mode)
+	var now := Time.get_unix_time_from_system()
+	# About 1 km: exact enough for weather, and it keeps the exact spot out of the request.
+	var place := "%.2f,%.2f" % [lat, lon]
+	var all_saved := _load(now)
+	var saved: Dictionary = all_saved.get(place, {})
+	if saved.is_empty() or now - saved.time > FRESH_S:
+		var report := await _download(lat, lon)
+		var w := OpenMeteo.read(report)
+		if w:
+			saved = { time = now, utc_offset = OpenMeteo.utc_offset(report), weather = w.to_dict() }
+			all_saved[place] = saved
+			_save(all_saved)
+	else:
+		await get_tree().process_frame
+	if saved.is_empty():
+		return WeatherState.new()
+	var state: WeatherState = WeatherState.new().from_dict(saved.weather)
+	state.live = now - saved.time <= FRESH_S
+	state.local_hour = fposmod((now + saved.utc_offset) / 3600.0, 24.0)
+	var sun := SunPosition.at(now, lat, lon)
+	state.sun_elevation_deg = sun.x
+	state.sun_azimuth_deg = sun.y
+	return state
+
+
+## Made-up weather for players who choose it, always on a bright afternoon.
+static func preset(mode: StringName) -> WeatherState:
 	var w := WeatherState.new()
 	match mode:
 		&"calm":
 			w.wind_ms = 0.0
 			w.gust_ms = 0.0
+			w.cloud = 0.1
 		&"windy":
 			w.wind_ms = 11.0
 			w.gust_ms = 16.0
+			w.cloud = 0.5
 		&"wet":
+			w.temp_c = 13.0
+			w.humidity = 95.0
 			w.rain_mm_h = 3.0
 			w.cloud = 1.0
+			w.fog = 0.15
 			w.firmness = 0.15
 	return w
+
+
+## The service's answer, or an empty Dictionary if anything goes wrong.
+func _download(lat: float, lon: float) -> Dictionary:
+	# Not an HTTPRequest: without its thread it advances once per frame, so slow frames while a course
+	# loads eat up the time, and with its thread a silent server freezes the game.
+	var out: Array[Dictionary] = []
+	var task := WorkerThreadPool.add_task(func() -> void: out.append(_ask(server, port, "/v1/forecast" + OpenMeteo.query(lat, lon))))
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	return out[0]
+
+
+## Runs on a worker thread. Always back within TIMEOUT_S.
+static func _ask(host: String, host_port: int, path: String) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + int(TIMEOUT_S * 1000.0)
+	var http := HTTPClient.new()
+	var asked := false
+	var body := PackedByteArray()
+	http.connect_to_host(host, host_port)
+	while Time.get_ticks_msec() < deadline and body.size() <= MAX_BYTES:
+		http.poll()
+		match http.get_status():
+			HTTPClient.STATUS_CONNECTED when not asked:
+				asked = true
+				http.request(HTTPClient.METHOD_GET, path, [])
+			HTTPClient.STATUS_BODY:
+				body.append_array(http.read_response_body_chunk())
+			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_REQUESTING:
+				pass
+			_:
+				# Finished or failed.
+				var json := JSON.new()
+				if http.get_response_code() == 200 and json.parse(body.get_string_from_utf8()) == OK and json.data is Dictionary:
+					return json.data
+				print("Weather: no usable answer (state %d, status %d)" % [http.get_status(), http.get_response_code()])
+				return {}
+		OS.delay_msec(5)
+	print("Weather: gave up waiting")
+	return {}
+
+
+## Saved weather by place, without old or damaged entries.
+func _load(now: float) -> Dictionary:
+	var out := {}
+	var file := FileAccess.open(saved_path, FileAccess.READ)
+	var data: Variant = file.get_var() if file else null
+	if data is Dictionary:
+		for place: Variant in data:
+			var e: Variant = data[place]
+			if not (e is Dictionary and e.get("time") is float and e.get("utc_offset") is float and e.get("weather") is Dictionary):
+				continue
+			# A time in the future means the phone's clock was wrong when it was saved.
+			if e.time <= now and now - e.time < KEEP_S:
+				out[place] = e
+	return out
+
+
+func _save(all_saved: Dictionary) -> void:
+	var file := FileAccess.open(saved_path, FileAccess.WRITE)
+	if file:
+		file.store_var(all_saved)

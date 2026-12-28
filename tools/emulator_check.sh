@@ -12,6 +12,8 @@ fail() {
   adb logcat -d >"$OUT/logcat.txt"
   adb logcat -d -b crash | tail -60
   grep -E " godot |AndroidRuntime" "$OUT/logcat.txt" | tail -60
+  # The log is the only thing every checker can reach, so the last screen goes in it too.
+  echo "failed.jpg as base64:"; adb exec-out screencap -j | base64 -w 0; echo
   exit 1
 }
 wait_for() { # stage seconds
@@ -24,16 +26,22 @@ wait_for() { # stage seconds
 }
 picture() { # name. The app must be what is on the screen, with no pop-up over it.
   local focus
-  focus=$(adb shell dumpsys window | grep -m1 mCurrentFocus)
+  for _ in $(seq 45); do # the emulator is slow to bring a window to the front
+    focus=$(adb shell dumpsys window | grep mCurrentFocus)
+    case $focus in *"$APP"*) break ;; esac
+    sleep 1
+  done
   adb exec-out screencap -p >"$OUT/$1.png"
   case $focus in *"$APP"*) ;; *) fail "something else covers the app at '$1': $focus" ;; esac
 }
 
 adb wait-for-device
+# Godot ignores start-up arguments sent to the launcher entry. The activity behind it takes them, and only root may open it.
+adb root; sleep 3; adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
-adb shell am start -W -n "$APP/com.godot.game.GodotAppLauncher" --esa command_line_params "--,--autoplay" || fail "could not open"
+adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--,--autoplay" || fail "could not open"
 wait_for menu 180
 sleep 3; picture 1-menu
 wait_for tee 300

@@ -33,7 +33,7 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 | `round` | course_id, course_name, config (RoundConfig), weather (WeatherState), players [PlayerInfo] |
 | `hole` | hole (HoleData), index, count. The stage flies over it, then says `flyover_finished` |
 | `turn` | a TurnInfo. Sent twice after each change: at once, then again with `preview` filled in |
-| `swing_state` | player_id, state: idle, arming, address, back, down, missed |
+| `swing_state` | player_id, state: idle, arming, address, back, down, missed. text: a short tip after missed |
 | `practice` | like `shot`, for a ghost ball; nothing is recorded |
 | `shot` | player_id, club_id, aim_deg, swing (SwingResult), shot (ShotResult). The stage plays it, then says `shot_finished` |
 | `outcome` | player_id, strokes, penalty, message, lie, pos, done. Shown 1.8 s |
@@ -42,7 +42,7 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 `App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `device` (thermal, battery, charging, power_saver).
 
 ### Commands to `Game`
-From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state}, `swing` {swing, practice}, `drop` (unplayable), `pick_up`.
+From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state, text}, `swing` {swing, practice}, `drop` (unplayable), `pick_up`.
 From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 
 ### Commands `GameUi` sends to `App`
@@ -61,6 +61,21 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.
 - **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
 - **Outside services** (HTTPS only): `overpass-api.de` and its mirrors and `nominatim.openstreetmap.org` for courses, `s3.amazonaws.com/elevation-tiles-prod` for heights, `api.open-meteo.com` for weather.
+
+## The golfer model
+`stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).
+- `assets/golfer/golfer.glb` clips: `idle`, `celebrate`, `react_bad`, and `address_` and `swing_` for each of `driver`, `iron`, `chip`, `putt`.
+- Every swing clip: 0.0 s address, 1.0 top, 1.25 impact, 2.2 finish, held to 3.0.
+- Bone `club`: origin at the butt of the grip, +Y down the shaft, face toward -Z at address. Club models in `assets/items/club_*.glb` use the same origin and axes.
+
+## Several phones in one round
+The guide to the messages is at the top of `game/net/session.gd`. What the other pieces need to know:
+- **The code** is the second half of the host's Wi-Fi address, the port and a secret, so guests find the host without searching the network. The QR link also carries full addresses. Only private addresses are ever contacted.
+- **A phone gets no events until its course is loaded** (`Session.course_ready`). Then the host sends `round`, `hole`, `turn` and the newest event, and live events follow. Late, returning and slow phones all take this path, so a guest can get `turn` while its flyover is still playing, or a `shot` straight after it.
+- **Dropping out**: a place is kept for 3 minutes in a round and 20 seconds in the lobby, then `player_left` fires. The round waits meanwhile, unless the host removes the player.
+- **Same phone, same player id**, from a secret key saved on that phone. That is how someone gets their ball back, and why a saved round can be hosted again.
+- **Nothing from another phone is trusted.** `NetGuard` checks every command, event, player and course. A new `Game` event must be listed in `NetGuard.EVENTS`, and a new player command in `NetGuard.command`, or other phones ignore it. A test fails if an event is missing.
+- **Playing between homes** would need a relay on the internet to replace `NetLink.connect_to` and the code; the messages and everything else stay the same.
 
 ## Changing a contract
 Adding a field with a default to a type in `contracts/`, or a new event, is fine in any PR: also add it to the tables here. Never rename, remove or change the meaning of an existing one, and don't change another piece's function signatures, without agreeing it with the rebuild foundation thread first.
