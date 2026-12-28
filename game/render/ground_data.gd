@@ -151,8 +151,34 @@ func _build_zones(progress: Callable) -> void:
 			layers[1][i * 4 + 3] = 190
 		elif course.surfaces[i] == Surface.TEE:         # tees share a channel with fairways, but lie on top of paths
 			layers[1][i * 4 + 1] = 0
+	if course.climate == "desert":
+		_fill_desert_outside(layers[1])
 	for k in 2:
 		_zones.append(Image.create_from_data(course.s_cols, course.s_rows, false, Image.FORMAT_RGBA8, layers[k]))
+
+
+## Nobody waters the land round a desert course either. It has no outline, only cells in the surface grid.
+## The picture's edge goes on for ever, so this also covers the hills beyond the map.
+func _fill_desert_outside(bytes: PackedByteArray) -> void:
+	var deep: int = CHANNELS[Surface.DEEP_ROUGH].y
+	var w := course.s_cols
+	var reach := ceili(REACH / course.s_cell)
+	for i in course.surfaces.size():
+		if course.surfaces[i] != Surface.OUT:
+			continue
+		bytes[i * 4 + deep] = 255
+		var x := i % w
+		@warning_ignore("integer_division")
+		var y := i / w
+		# Desert on both sides of the course boundary: no line between them.
+		for n: Vector2i in [Vector2i(x - 1, y), Vector2i(x + 1, y), Vector2i(x, y - 1), Vector2i(x, y + 1)]:
+			if n.x < 0 or n.y < 0 or n.x >= w or n.y >= course.s_rows or course.surfaces[n.y * w + n.x] != Surface.DEEP_ROUGH:
+				continue
+			for r in range(maxi(0, y - reach), mini(course.s_rows, y + reach + 1)):
+				for c in range(maxi(0, x - reach), mini(w, x + reach + 1)):
+					if course.surfaces[r * w + c] == Surface.DEEP_ROUGH:
+						bytes[(r * w + c) * 4 + deep] = 255
+			break
 
 
 ## Everything well inside the outline gets the largest distance.

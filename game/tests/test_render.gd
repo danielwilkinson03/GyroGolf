@@ -116,6 +116,23 @@ func _with(areas: Array[Dictionary]) -> GroundData:
 	return ground
 
 
+func test_desert_goes_on_past_the_course_boundary() -> void:
+	var c := _with([{ surface = Surface.DEEP_ROUGH, rings = [PackedVector2Array([Vector2(30, 0), Vector2(60, 0), Vector2(60, 100), Vector2(30, 100)])] }]).course
+	for i in c.surfaces.size():
+		c.surfaces[i] = Surface.ROUGH if i % 100 < 30 else Surface.DEEP_ROUGH if i % 100 < 60 else Surface.OUT
+	for climate: String in ["desert", "temperate"]:
+		c.climate = climate
+		var ground := GroundData.new(c)
+		ground._build_zones(func(_f: float) -> void: pass)
+		var deep := func(x: int) -> float: return ground._zones[1].get_pixel(x, 50).b
+		check(deep.call(10) < 0.05 and absf(deep.call(30) - 0.5) < 0.1, "grass and its edge stay")
+		if climate == "desert":
+			for x in range(40, 100):
+				check(deep.call(x) > 0.95, "desert at %d" % x)
+		else:
+			check(deep.call(80) < 0.05, "grass beyond other courses")
+
+
 func test_overlapping_ponds_have_no_line_between_them() -> void:
 	var ground := _with([
 		{ surface = Surface.WATER, rings = [PackedVector2Array([Vector2(10, 10), Vector2(60, 10), Vector2(60, 60), Vector2(10, 60)])] },

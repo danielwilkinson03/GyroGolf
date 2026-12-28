@@ -132,7 +132,10 @@ void fragment() {
 		float bare = course_grid.w * max(deep, smoothstep(-2.5, 1.5, zb.a)) * smoothstep(0.75, 0.45, clump);
 		if (bare > 0.01) {
 			Layer e = untiled(SAND, p, slope, 3.1, pick);
-			e.color *= course_sand * vec3(0.95, 0.82, 0.72) / vec3(0.62, 0.52, 0.37) * 0.6;
+			e.color *= course_sand * vec3(0.95, 0.82, 0.72) / vec3(0.62, 0.52, 0.37) * 0.42;
+			// Low scrub in patches, so it reads as desert and not as a beach.
+			float scrub = smoothstep(-0.12, 0.22, drift_here.x * 0.6 + drift_here.y + (clump - 0.5) * 0.3);
+			e.color = mix(e.color, vec3(0.13, 0.115, 0.055), scrub * 0.5);
 			lay(g, e, (bare - 0.5) * 3.0, 0.8, 0.5);
 		}
 		float woods = smoothstep(-2.5, 1.5, zb.a + wobble * 5.0) * (1.0 - course_grid.w);

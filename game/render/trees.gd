@@ -172,7 +172,8 @@ static func _scenery(c: CourseData, rng: RandomNumberGenerator) -> PackedFloat32
 		return out                                 # an open links stays open
 	var box := Rect2(c.origin, c.size_m())
 	var wide := box.grow(650.0)
-	for i in 9000 if c.climate != "links" else 500:
+	var desert := c.climate == "desert"             # a few low trees and bushes
+	for i in 2500 if desert else 500 if c.climate == "links" else 9000:
 		var p := wide.position + Vector2(rng.randf(), rng.randf()) * wide.size
 		if box.grow(8.0).has_point(p) or noise.get_noise_2d(p.x, p.y) < 0.02 or _edge_surface(c, p.x, p.y) == Surface.WATER:
 			continue
@@ -180,7 +181,7 @@ static func _scenery(c: CourseData, rng: RandomNumberGenerator) -> PackedFloat32
 		var kind := int(c.trees[pick * CourseData.TREE_STRIDE + 4])
 		if kind == 3:
 			kind = 0
-		var h := rng.randf_range(7.0, 22.0)
+		var h := rng.randf_range(2.5, 7.0) if desert else rng.randf_range(7.0, 22.0)
 		out.append_array([p.x, p.y, h, h * [0.3, 0.19, 0.25, 0.5, 0.2][kind] * rng.randf_range(0.75, 1.4), kind])
 	return out
 
