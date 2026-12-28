@@ -32,7 +32,7 @@ func scenes() -> Dictionary:
 			ui.handle_event(&"search_results", { ok = true, error = "", results = [{ ref = 1, name = "Seaside Municipal", place = "Example Bay", lat = 0.0, lon = 0.0 }] })
 			press("Add")
 			ui.handle_event(&"import_progress", { fraction = 0.4, text = "Shaping the greens" }),
-		"course_remove": func() -> void: ui.open(ConfirmSheet.new("Remove Pine Valley Muni?", "You can add it again later with a search.", "Remove course", func() -> void: pass)),
+		"course_remove": func() -> void: ui.open(ConfirmSheet.new("Remove Pinewood Muni?", "You can add it again later with a search.", "Remove course", func() -> void: pass)),
 		"setup": func() -> void: ui.show_page(SetupScreen.new("big")),
 		"player": func() -> void: ui.open(PlayerSheet.new(ui.settings.player, func() -> void: pass)),
 		"lobby_choice": func() -> void: ui.show_page(LobbyScreen.new()),
@@ -157,7 +157,7 @@ func menu(calibrated := true, can_resume := true) -> void:
 	s.tv_layout = &"on" if tv else &"off"
 	ui.handle_event(&"menu", { settings = s.to_dict(), can_resume = can_resume, courses = [
 		{ id = "demo", name = "GyroGolf Links", place = "Practice course", holes = 3, par = 12, builtin = true },
-		{ id = "big", name = "Pine Valley Muni", place = "Example Town", holes = 18, par = 72, builtin = false },
+		{ id = "big", name = "Pinewood Muni", place = "Example Town", holes = 18, par = 72, builtin = false },
 		{ id = "nine", name = "Lakeside Nine", place = "Example Lake", holes = 9, par = 35, builtin = false }] })
 
 
@@ -180,7 +180,9 @@ func lobby(hosting: bool, you: String) -> void:
 
 func start_hole(count := 1) -> void:
 	ui.set_course(course)
-	ui.handle_event(&"round", { course_id = "demo", course_name = "GyroGolf Links", config = RoundConfig.new().to_dict(), weather = WeatherState.new().to_dict(), players = people(count) })
+	var weather := WeatherState.new()
+	weather.live = true
+	ui.handle_event(&"round", { course_id = "demo", course_name = "GyroGolf Links", config = RoundConfig.new().to_dict(), weather = weather.to_dict(), players = people(count) })
 	ui.handle_event(&"hole", { hole = course.holes[0].to_dict(), index = 0, count = 3 })
 
 
