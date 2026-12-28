@@ -36,7 +36,7 @@ The older TV app, phone controller app and browser version still ship until the 
 - Gyroscope samples go from the native sensor thread straight to the core. Never route them through Godot's frame loop.
 - Keep swing, physics and rules code in `shared/`. Godot only draws what the core sends.
 - When a core message changes, update `docs/CORE_PROTOCOL.md` in the same commit.
-- Changes to the swing measurement that make old calibrations wrong must bump `CAL_VERSION`, so players are asked to recalibrate.
+- Changes to the swing measurement that make old calibrations wrong must bump `CAL_VERSION` in `public/core/core.js`, so players are asked to recalibrate.
 - Keep the publish job in `.github/workflows/android.yml` dependent on the smoke test. Build 11 shipped unplayable without it.
 - Never change the package name `app.gyrogolf` or the signing key: updates would stop installing over the top.
 - Keep the Godot version the same in `.github/workflows/android.yml` and `android/godotcore/build.gradle.kts`.
