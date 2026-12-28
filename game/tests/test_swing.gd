@@ -221,8 +221,10 @@ func test_calibration() -> void:
 	var c := Calibration.new()
 	var p := _profile()
 	p.full_omega = 5.0
-	var state := { done = 0, finished = null }
-	c.updated.connect(func(done: int, _message: String) -> void: state.done = done)
+	var state := { done = 0, finished = null, heard = [] }
+	c.updated.connect(func(done: int, _message: String, s: StringName) -> void:
+		state.done = done
+		state.heard.append(s))
 	c.finished.connect(func(profile: SwingProfile) -> void: state.finished = profile)
 	c.start(p)
 	var at := 1.0e8
@@ -237,6 +239,7 @@ func test_calibration() -> void:
 		c.feed(m.samples())
 		at += 20000.0
 	check(state.done == 2, "progress was reported: %d" % state.done)
+	check(state.heard.slice(0, 3) == [&"arming", &"address", &"arming"], "each step has its state: %s" % [state.heard])
 	await wait_until(func() -> bool: return state.finished != null, 1.0)
 	check(state.finished == p and p.calibrated, "finished")
 	check_near(p.full_omega, 21.0, 1.0, "full swing speed")

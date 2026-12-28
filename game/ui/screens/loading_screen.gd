@@ -12,7 +12,7 @@ func build() -> void:
 	_bar.step = 0.001
 	_bar.custom_minimum_size = Vector2(760, 14)
 	_bar.show_percentage = false
-	var col := Kit.column([Kit.gap(), _text, _bar])
+	var col := Kit.column([Kit.gap(), _text, _bar, Kit.button("Cancel", back, "Quiet")], 28)
 	col.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	body.add_child(col)
 
@@ -23,6 +23,5 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		_bar.value = data.fraction
 
 
-## Loading can't be called off halfway.
 func back() -> void:
-	pass
+	ui.leave_round()

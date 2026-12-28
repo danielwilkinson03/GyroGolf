@@ -36,8 +36,12 @@ func _ready() -> void:
 			item.position.y = 0.0213
 		if bits[0] == "cup":
 			item.position.y = 0.14
+		var ranges: Array[Vector2] = []
+		for i in 3:
+			var lod := item.find_child("lod%d" % i) as MeshInstance3D
+			ranges.append(Vector2(lod.visibility_range_begin, lod.visibility_range_end))
 		for view in views:
-			_aim(item, bits[0], view)
+			_aim(item, bits[0], view, ranges)
 			for i in 3:
 				await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(out.path_join("%s-%s.png" % [bits[0], view]))
@@ -47,14 +51,14 @@ func _ready() -> void:
 
 ## Clubs hang from the hand in their file; lean them as at address, sole on the ground.
 func _stand_club(item: Node3D, id: String) -> void:
-	var lie: float = { "club_driver": 58.0, "club_wood": 58.0, "club_hybrid": 60.0, "club_iron": 62.0, "club_wedge": 64.0, "club_putter": 71.0 }[id]
-	var length: float = { "club_driver": 1.14, "club_wood": 1.09, "club_hybrid": 1.02, "club_iron": 0.94, "club_wedge": 0.90, "club_putter": 0.86 }[id]
+	var lie: float = { "club_driver": 58.0, "club_wood": 58.0, "club_hybrid": 62.0, "club_iron": 62.0, "club_wedge": 64.0, "club_putter": 71.0 }[id]
+	var length: float = { "club_driver": 1.14, "club_wood": 1.14, "club_hybrid": 0.94, "club_iron": 0.94, "club_wedge": 0.90, "club_putter": 0.86 }[id]
 	var down := Vector3(cos(deg_to_rad(lie)), -sin(deg_to_rad(lie)), 0)
 	item.basis = Basis(down.cross(Vector3.BACK), down, Vector3.BACK)
 	item.position = -down * length
 
 
-func _aim(item: Node3D, id: String, view: String) -> void:
+func _aim(item: Node3D, id: String, view: String, ranges: Array[Vector2]) -> void:
 	var box := AABB()
 	for mesh: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
 		var b := mesh.global_transform * mesh.get_aabb()
@@ -71,10 +75,11 @@ func _aim(item: Node3D, id: String, view: String) -> void:
 		reach *= 8.0
 	for i in 3:
 		var lod := item.find_child("lod%d" % i) as MeshInstance3D
-		if view.begins_with("lod"):
-			lod.visibility_range_begin = 0.0
-			lod.visibility_range_end = 0.0
-			lod.visible = view == lod.name
+		# Ignoring distance only for these views; the others show what the game would.
+		var forced := view.begins_with("lod")
+		lod.visible = not forced or view == lod.name
+		lod.visibility_range_begin = 0.0 if forced else ranges[i].x
+		lod.visibility_range_end = 0.0 if forced else ranges[i].y
 	_camera.position = middle + direction.normalized() * reach / sin(deg_to_rad(_camera.fov * 0.5)) * 1.02
 	_camera.position.y = maxf(_camera.position.y, 0.01)
 	_camera.look_at(middle, Vector3.UP if absf(direction.normalized().y) < 0.95 else Vector3.FORWARD)

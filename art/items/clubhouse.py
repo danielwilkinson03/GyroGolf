@@ -23,11 +23,17 @@ class House:
     def quad(self, points, mat, size):
         self.add(part(points, [tuple(range(len(points)))], self.m[mat]), size)
 
-    def walls(self, x0, x1, y0, y1, top, ridge, axis):
-        """Boarded walls above a stone base, with gable ends facing along `axis`."""
-        self.block(x0 - 0.12, x1 + 0.12, y0 - 0.12, y1 + 0.12, -0.6, BASE, "stone", 2.2)
-        if self.detail < 2:
-            self.block(x0 - 0.17, x1 + 0.17, y0 - 0.17, y1 + 0.17, BASE, BASE + 0.07, "trim")
+    def walls(self, x0, x1, y0, y1, top, ridge, axis, doorway=0.0):
+        """Boarded walls above a stone base, with gable ends facing along `axis`. `doorway` is half
+        the width of a gap in the middle of the front base."""
+        pieces = [(x0, x1, 0.0)]
+        if doorway:
+            m = (x0 + x1) / 2
+            pieces = [(x0, m - doorway - 0.17, 0.0), (m + doorway + 0.17, x1, 0.0), (m - doorway - 0.3, m + doorway + 0.3, 0.2)]
+        for a, b, back in pieces:
+            self.block(a - 0.12, b + 0.12, y0 - 0.12, y1 + 0.12 - back, -0.6, BASE, "stone", 2.2)
+            if self.detail < 2:
+                self.block(a - 0.17, b + 0.17, y0 - 0.17, y1 + 0.17 - back, BASE, BASE + 0.07, "trim")
         s = 1.28
         self.quad([(x1, y1, BASE), (x0, y1, BASE), (x0, y1, top), (x1, y1, top)], "siding", s)
         self.quad([(x0, y0, BASE), (x1, y0, BASE), (x1, y0, top), (x0, y0, top)], "siding", s)
@@ -114,7 +120,7 @@ def parts(detail, m):
     # Main hall, taller middle bay facing the course, lower wing.
     h.walls(-11, 11, -5, 5, 4.3, 8.2, "x")
     h.gable(-11, 11, -5, 5, 4.3, 8.2, "x")
-    h.walls(-4.2, 4.2, 4.0, 8.0, 4.7, 8.35, "y")
+    h.walls(-4.2, 4.2, 4.0, 8.0, 4.7, 8.35, "y", doorway=1.27)
     h.gable(-4.2, 4.2, 4.0, 8.0, 4.7, 8.35, "y", start=0.0)
     h.walls(11, 17.5, -4, 3.4, 3.8, 6.6, "x")
     h.gable(11.6, 17.5, -4, 3.4, 3.8, 6.6, "x")

@@ -8,16 +8,19 @@ Godot is downloaded on first use; nothing else to install.
 - Test: `tools/test.sh`, or `tools/test.sh swing` for the test files whose name contains "swing". Run before every commit.
 - See it working: `tools/screenshots.sh [out-dir]` opens the real app, plays a shot and saves pictures. Look at them.
 - See the cameras: `tools/shots.sh [out-dir] [flyover drive approach bunker putt]` saves pictures and a clip. Look at them after changing `stage/` or models.
+- See the golfer: `tools/golfer_pictures.sh [out-dir] [clip]` saves pictures of the poses, looks and lighter models, or a film of every animation. Look at them after changing `art/golfer/`.
 - See every screen and menu: `tools/ui_pictures.sh [out-dir] [name]` saves each one at phone and TV sizes and reports anything cut off, overlapping or too small to tap.
 - Run any scene the same way: `xvfb-run -a "$GODOT" --path game res://path/to/scene.tscn` after `source tools/env.sh`.
 - Build: `tools/build.sh arm64` makes `build/gyrogolf-arm64.apk` (the first run downloads about 2 GB).
 - `.github/workflows/app.yml` tests, builds and plays a hole on an emulator, then publishes the download as release `pr-<number>` for a pull request or `latest` for the default branch. Its pictures are in the `emulator` artifact and on the release.
-- Rebuild the sounds: `pip install numpy scipy && python3 game/audio/source/make_sounds.py`. Needs ffmpeg. Change the script, not the sound files.
+- Rebuild the golfer (Python 3.13): `pip install bpy==5.3.1 numpy scipy pillow`, then in `art/golfer/` run `python build.py`, `python motion.py` and `python animate.py`. About 2 minutes. Change the scripts, not the model.
+- Native plugin alone, with its tests: `tools/build-plugin.sh` (`tools/build.sh` runs it too)
+- Rebuild the sounds from their recordings: `pip install numpy scipy pyarrow requests && python3 game/audio/source/make_sounds.py`. Needs ffmpeg. Change the script, not the sound files. Use only CC0 recordings: the repo is public, so licences that ban sharing the files don't fit.
 - Install to the phone: the owner downloads the APK straight to the phone. Never require a computer or `adb` to install, play or send logs.
 
 ## Layout
 - `game/`: the Godot project. One folder per piece, see `docs/ARCHITECTURE.md`.
-- `android/`: the native plugin (sensors, casting, sharing), added by the phone piece
+- `android/`: the native plugin (sensors, casting, sharing). Only `game/platform/platform.gd` talks to it; `game/addons/gyrogolf/` puts it in the app
 - `art/`: Blender scripts that make the models, added by the graphics piece. Clubs, ball and course items: `art/items/README.md`
 - `tools/`: scripts to test, picture and build
 - `test/fixtures/swings/`: real gyroscope recordings from a Pixel 9 Pro. The README there explains the format.
