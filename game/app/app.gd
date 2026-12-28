@@ -109,10 +109,7 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 		&"calibrate":
 			_calibrate()
 		&"cancel_calibration":
-			if calibration:
-				calibration.cancel()
-				calibration = null
-			Platform.stop_motion()
+			_cancel_calibration()
 		&"settings":
 			settings.from_dict(args)
 			_apply_settings()
@@ -189,7 +186,7 @@ func _start_round(config: RoundConfig, player_dicts: Array) -> void:
 func _resume_round() -> void:
 	var saved := _load(ROUND_PATH)
 	if saved.is_empty():
-		return _show_menu()
+		return _refuse_save()
 	_leave_host()
 	if session.hosting and not saved.get("players", []).any(func(p: Dictionary) -> bool: return p.get("id") == session.my_id):
 		_tell(&"notice", { text = "That round was played on one phone. Leave the lobby to resume it." })
@@ -199,9 +196,13 @@ func _resume_round() -> void:
 		return
 	_new_game()
 	if not game.resume(_course, saved, ready.weather):
-		DirAccess.remove_absolute(ROUND_PATH)
-		_end_round()
-		_tell(&"notice", { text = "The saved round could not be opened." })
+		_refuse_save()
+
+
+func _refuse_save() -> void:
+	DirAccess.remove_absolute(ROUND_PATH)
+	_end_round()
+	_tell(&"notice", { text = "The saved round could not be opened." })
 
 
 func _load_for_round(config: RoundConfig) -> Dictionary:
@@ -256,6 +257,9 @@ func _show(name: StringName, data: Dictionary) -> void:
 			view.show_hole(HoleData.new().from_dict(data.hole))
 		&"turn":
 			_turn_player = data.player_id
+		&"shot", &"outcome":
+			# The turn is over however it ended, so passing the phone on can't count as a swing.
+			_disarm()
 		&"round_over":
 			if game:
 				DirAccess.remove_absolute(ROUND_PATH)
@@ -279,6 +283,7 @@ func _in_round() -> bool:
 func _end_round() -> void:
 	_load_serial += 1
 	_disarm()
+	_cancel_calibration()
 	stage.stop()
 	if game:
 		game.queue_free()
@@ -306,6 +311,13 @@ func _disarm() -> void:
 
 func _swing_state(state: StringName, text := "") -> void:
 	_to_game(&"swing_state", { state = state, text = text })
+
+
+func _cancel_calibration() -> void:
+	if calibration:
+		calibration.cancel()
+		calibration = null
+	Platform.stop_motion()
 
 
 func _calibrate() -> void:
