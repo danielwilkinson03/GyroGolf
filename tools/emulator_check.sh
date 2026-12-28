@@ -26,18 +26,21 @@ wait_for() { # stage seconds
 }
 picture() { # name. The app must be what is on the screen, with no pop-up over it.
   local focus
-  focus=$(adb shell dumpsys window | grep -m1 mCurrentFocus)
+  for _ in $(seq 45); do # the emulator is slow to bring a window to the front
+    focus=$(adb shell dumpsys window | grep mCurrentFocus)
+    case $focus in *"$APP"*) break ;; esac
+    sleep 1
+  done
   adb exec-out screencap -p >"$OUT/$1.png"
   case $focus in *"$APP"*) ;; *) fail "something else covers the app at '$1': $focus" ;; esac
 }
 
 adb wait-for-device
-# Needed to open an activity other apps can't, and to read the app's own files.
+# Godot ignores start-up arguments sent to the launcher entry. The activity behind it takes them, and only root may open it.
 adb root; sleep 3; adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
-# Godot ignores start-up arguments sent to the launcher entry, so this opens the activity behind it.
 adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--,--autoplay" || fail "could not open"
 wait_for menu 180
 sleep 3; picture 1-menu
@@ -56,7 +59,7 @@ log_has() { # text what-failed
 }
 covered_by() { # name window: Android's own screen must open over the app
   for _ in $(seq 20); do
-    adb shell dumpsys window | grep -m1 mCurrentFocus | grep -qiE "$2" && { sleep 2; adb exec-out screencap -p >"$OUT/$1.png"; return; }
+    adb shell dumpsys window | grep mCurrentFocus | grep -qiE "$2" && { sleep 2; adb exec-out screencap -p >"$OUT/$1.png"; return; }
     sleep 1
   done
   fail "$1 did not open"

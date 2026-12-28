@@ -1,6 +1,6 @@
 # Real swing recordings
 
-Raw gyroscope data from real phones, replayed through `SwingDetector` by `test/swing.test.js`.
+Raw gyroscope data from real phones, replayed through `SwingDetector` by `game/tests/test_swing_recordings.gd`.
 
 **File name:** `<kind>-<count>-<device>[-anything].json`
 
