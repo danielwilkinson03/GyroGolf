@@ -95,7 +95,7 @@ func set_quality(level: StringName) -> void:
 	_quality = level
 	var step := maxi([&"low", &"medium", &"high"].find(level), 0)
 	if _grass:
-		_grass.density = [0.0, 0.5, 1.0][step]
+		_grass.density = [0.25, 0.5, 1.0][step]
 	if _trees:
 		_trees.set_reach([0.55, 0.75, 1.0][step])
 	_light.sun.directional_shadow_max_distance = [50.0, 70.0, 85.0][step]

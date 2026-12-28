@@ -80,3 +80,19 @@ func test_loads_a_course_twice() -> void:
 	view.show_hole(course.holes[0])
 	check(view.find_children("*", "Terrain", true, false).size() == 1, "the old ground is gone")
 	view.queue_free()
+
+
+func test_hole_items_stand_where_the_ball_is_played() -> void:
+	var view := CourseView.new()
+	add_child(view)
+	await view.load_course(course)
+	for hole in course.holes:
+		view.show_hole(hole)
+		var pin := course.pin_position(hole)
+		check(view._items._flag.position.distance_to(pin) < 0.001, "flag in the hole on %d" % hole.number)
+		await tree.process_frame
+		for item: Node3D in view._items.get_children():
+			var p := item.position
+			check_near(p.y, course.height_at(p.x, p.z), 0.01, "%s on the ground" % item.name)
+			check(course.surface_at(p.x, p.z) != Surface.WATER, "%s is not in the water" % item.name)
+	view.queue_free()

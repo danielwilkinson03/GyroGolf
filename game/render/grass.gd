@@ -13,6 +13,7 @@ const RINGS: Array[Dictionary] = [
 const HIGHEST := 14.0         ## metres above the ground where blades are too small to see
 
 var course: CourseData
+## Below 0.3 only the middle ring is drawn, below 0.6 not the outer one.
 var density := 1.0: set = _set_density
 var _rings: Array[MultiMeshInstance3D] = []
 var _lists: Array[Array] = []
@@ -73,7 +74,7 @@ func _process(_delta: float) -> void:
 	if not camera or not course:
 		return
 	var pos := camera.global_position
-	visible = density > 0.0 and pos.y - course.height_at(pos.x, pos.z) < HIGHEST
+	visible = pos.y - course.height_at(pos.x, pos.z) < HIGHEST
 	if not visible:
 		return
 	global_position = Vector3(roundf(pos.x), roundf(pos.y), roundf(pos.z))

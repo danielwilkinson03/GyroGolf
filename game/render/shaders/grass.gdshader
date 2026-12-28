@@ -13,6 +13,7 @@ varying vec3 tint;
 varying float along;
 varying vec3 root_world;
 varying float sun_open;
+varying float glow;
 
 void vertex() {
 	vec2 cell = MODEL_MATRIX[3].xz;
@@ -47,7 +48,7 @@ void vertex() {
 	float ring = (1.0 - smoothstep(reach * 0.72, reach, far + rnd * reach * 0.12)) * smoothstep(inner * 0.8 - 0.01, inner, far + rnd * inner * 0.1);
 	height *= (1.0 - none) * ring * (0.7 + 0.6 * rnd);
 	height *= 1.0 - 0.6 * course_look.z;
-	height *= step(0.02, height + 0.02 * step(far, 15.0));       // mown blades are invisible farther out
+	height *= step(0.02, height + 0.02 * step(far, 5.0));        // mown blades are smaller than a pixel farther out
 	float bend = min(height, 0.3);
 	float gust = textureLod(course_noise, root * 0.03 - course_wind.xy * TIME * 0.11, 0.0).g - 0.35;
 	vec2 sway = course_wind.xy * (gust * 1.2 + 0.15 * sin(TIME * 3.0 + rnd * 40.0)) * course_wind.z;
@@ -64,6 +65,7 @@ void vertex() {
 	vec3 straw = vec3(0.21, 0.175, 0.08);
 	base = mix(base, straw * (0.6 + 0.6 * rnd), clamp(deep * smoothstep(0.25, 0.8, clump + rnd * 0.4) * 0.8 + step(0.975, rnd) * 0.6 * smoothstep(0.03, 0.06, height), 0.0, 1.0));
 	float tall = smoothstep(0.015, 0.05, height);          // mown tips are smaller than a pixel: keep them even or they sparkle
+	glow = along * mix(0.15, 1.0, tall);
 	tint = base * mix(1.0, (0.75 + 0.5 * rnd) * (0.72 + 0.56 * tuft), 0.25 + 0.75 * tall) * mix(mix(0.8, 0.4, tall), mix(1.05, 1.55, tall), along);
 	tint = mix(tint, vec3(0.50, 0.54, 0.60), course_look.z * 0.6);
 	tint *= 1.0 - 0.2 * course_look.y;
@@ -85,5 +87,5 @@ void light() {
 	float sun = ATTENUATION * cloud_shadow(root_world.xz);
 	// Light also comes through a blade, warmer and strongest when you look towards the sun.
 	float through = pow(clamp(dot(-VIEW, LIGHT), 0.0, 1.0), 4.0) * 0.9 + 0.12;
-	DIFFUSE_LIGHT += LIGHT_COLOR * sun * (clamp(ndl * 0.8 + 0.2, 0.0, 1.0) + vec3(1.0, 1.15, 0.5) * through * along) / PI;
+	DIFFUSE_LIGHT += LIGHT_COLOR * sun * (clamp(ndl * 0.8 + 0.2, 0.0, 1.0) + vec3(1.0, 1.15, 0.5) * through * glow) / PI;
 }

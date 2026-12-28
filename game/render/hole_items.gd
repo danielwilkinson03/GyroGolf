@@ -8,8 +8,11 @@ const TEE_COLORS: Array[Color] = [
 ]
 const POSTS := { "yardage_post_100": 91.44, "yardage_post": 137.16, "yardage_post_200": 182.88 }
 
+const POLE_WIDTH := 0.019
+
 var course: CourseData
 var _flag: Node3D
+var _poles: Array[Node] = []
 
 
 func show_hole(hole: HoleData, weather: WeatherState) -> void:
@@ -19,6 +22,7 @@ func show_hole(hole: HoleData, weather: WeatherState) -> void:
 	# The ground shader leaves this circle open, so the liner and a dropping ball can be seen.
 	RenderingServer.global_shader_parameter_set(&"course_cup", Vector3(pin.x, pin.z, 0.053))
 	_flag = _item("flagstick", pin, Vector2.UP)
+	_poles = _flag.find_children("lod*", "MeshInstance3D")
 	var cloth := _flag.find_child("flag") as MeshInstance3D
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://render/shaders/flag.gdshader")
@@ -32,6 +36,18 @@ func show_hole(hole: HoleData, weather: WeatherState) -> void:
 	_tee_furniture(hole.tees[0], out)
 	_posts(hole)
 	_rakes(hole)
+
+
+## A pole is thinner than a pixel from most of the fairway, so it widens with distance to stay in sight.
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not _flag or not camera:
+		return
+	# Real pixels: the visible rect is in the units of the menus.
+	var pixel := camera.global_position.distance_to(_flag.position) * 2.0 * tan(deg_to_rad(camera.fov) * 0.5) / (get_viewport().get_texture().get_height() * get_viewport().scaling_3d_scale)
+	var wide := clampf(pixel * 1.3 / POLE_WIDTH, 1.0, 8.0)
+	for part: MeshInstance3D in _poles:
+		part.scale = Vector3(wide, 1.0, wide)
 
 
 ## The cloth hangs along +x and points where the wind blows.
@@ -114,8 +130,9 @@ func _rakes(hole: HoleData) -> void:
 		for i in ring.size():
 			var out := (ring[i] - middle).normalized()
 			var at := ring[i] + out * 1.2
-			if _is_free(at):
-				_item("bunker_rake", course.ground(at.x, at.y), out.orthogonal())
+			var along := out.orthogonal()
+			if _is_free(at) and _is_free(at + along) and _is_free(at - along):
+				_item("bunker_rake", course.ground(at.x, at.y), along)
 				break
 
 
