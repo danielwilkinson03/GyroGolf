@@ -18,7 +18,7 @@ var _fading: Tween
 func _init() -> void:
 	for g: GridContainer in [_swing, _result]:
 		g.columns = 3
-		g.add_theme_constant_override("h_separation", 36)
+		g.add_theme_constant_override("h_separation", 20)
 		g.add_theme_constant_override("v_separation", 6)
 	_advice.custom_minimum_size.x = 540
 	var plate := Kit.panel(Kit.column([_title, _advice, _swing, _result], 12))
@@ -107,4 +107,6 @@ func _side(deg: float, plus: String, minus: String) -> String:
 
 func _stat(grid: GridContainer, name: String, value: String) -> void:
 	var figure := Kit.label(value, "Cell")
-	grid.add_child(Kit.column([Kit.label(name, "Small"), figure], -8))
+	var cell := Kit.column([Kit.label(name, "Small"), figure], -8)
+	cell.custom_minimum_size.x = 160
+	grid.add_child(cell)

@@ -4,7 +4,7 @@ extends UiScreen
 
 const CASTING := 4
 const PAGES := [
-	["Hold it like a club", ["Grip the lower half with both hands, screen facing away from your palms, top edge pointing down at the ball.", "Give yourself room, and hold on tight."]],
+	["Hold it like a club", ["Both hands around the lower half, top edge pointing down at the ball, screen facing the target.", "Give yourself room, and hold on tight."]],
 	["Aim", ["Drag left or right across the course to turn.", "The caddie picks a club. Use the arrows beside it to change.", "Tap the small map to see the whole hole and aim at a spot."]],
 	["Swing", ["Tap Swing, set the phone toward the ball and keep still until it buzzes.", "Then swing through. How fast you swing decides how far it goes, and the angle of the phone decides which way.", "Practice swing shows you the shot without counting it."]],
 	["Putt", ["Tap Swing and make a short, smooth stroke.", "The yellow flag on the meter is the stroke that reaches the hole."]],

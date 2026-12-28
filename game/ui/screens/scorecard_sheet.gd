@@ -13,7 +13,7 @@ func _init(kind: StringName) -> void:
 
 
 func build() -> void:
-	backing(Color(Kit.INK, 0.9))
+	backing(Color(Kit.INK, 0.95))
 	var card := ui.card
 	var action: Array = []
 	if _kind == &"round_over":
@@ -71,12 +71,13 @@ func _table(card: Dictionary) -> Control:
 		_name_cell(grid, row.name, row.color)
 		_line(grid, card.holes, spans, func(h: Dictionary) -> Control:
 			var strokes: int = row.scores.get(h.number, 0)
-			return ScoreCell.new(str(strokes) if strokes else "", Kit.CHALK, strokes - h.par if strokes else 0),
+			var up: bool = h.number in row.get("picked_up", [])
+			return ScoreCell.new("–" if up else str(strokes) if strokes else "", Kit.CHALK, strokes - h.par if strokes and not up else 0, 44.0, h.get("winner", "") == row.id),
 			func(part: Array) -> String: return str(_sum(part, func(h: Dictionary) -> int: return row.scores.get(h.number, 0))))
 		grid.add_child(ScoreCell.new(str(row.total), Kit.CHALK, 0, 84.0))
 		grid.add_child(ScoreCell.new(Kit.to_par(row.to_par), Kit.par_color(row.to_par), 0, 84.0))
 		if points:
-			grid.add_child(ScoreCell.new(str(row.points), Kit.FLAG, 0, 104.0))
+			grid.add_child(ScoreCell.new(str(row.points), Kit.FLAG, 0, 124.0))
 	return grid
 
 
@@ -96,7 +97,7 @@ func _line(grid: GridContainer, _holes: Array, spans: Array, cell: Callable, sub
 
 func _heads(grid: GridContainer, texts: Array) -> void:
 	for i in texts.size():
-		grid.add_child(ScoreCell.new(texts[i], Kit.MIST, 0, 104.0 if i == 2 else 84.0))
+		grid.add_child(ScoreCell.new(texts[i], Kit.MIST, 0, 124.0 if i == 2 else 84.0))
 
 
 func _name_cell(grid: GridContainer, text: String, color: Color) -> void:

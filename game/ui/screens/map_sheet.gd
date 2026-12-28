@@ -13,7 +13,7 @@ func _init(play: PlayScreen) -> void:
 
 
 func build() -> void:
-	backing(Color(Kit.INK, 0.9))
+	backing(Color(Kit.INK, 0.95))
 	_map.set_hole(ui.course, _play.hole, ui.players)
 	_map.picked.connect(_aim_at)
 	_note.text = "Tap a spot to aim at it" if _play.mode == PlayScreen.Mode.AIM else ""

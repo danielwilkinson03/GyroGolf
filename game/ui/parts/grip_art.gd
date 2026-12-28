@@ -1,6 +1,7 @@
 class_name GripArt
 extends Control
-## Drawing of how to hold the phone: like a grip, its top edge pointing down at the ball.
+## Drawing of how to hold the phone, seen from the target: like a grip, its top edge pointing down
+## at the ball.
 
 var left_handed := false:
 	set(value):
@@ -14,7 +15,7 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	var side := -1.0 if left_handed else 1.0
+	var side := 1.0 if left_handed else -1.0
 	var k := minf(size.x / 520.0, size.y / 560.0)
 	draw_set_transform(size * 0.5, 0.0, Vector2(k * side, k))
 	draw_line(Vector2(-240, 236), Vector2(240, 236), Kit.GOOD, 6.0, true)

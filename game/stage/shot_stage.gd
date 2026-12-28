@@ -30,6 +30,8 @@ func set_course(p_course: CourseData) -> void:
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
+	if name in [&"round", &"hole", &"turn"]:
+		stop()
 	match name:
 		&"hole":
 			flyover_finished.emit.call_deferred()
@@ -40,6 +42,11 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"shot":
 			_shot = ShotResult.new().from_dict(data.shot)
 			_t = 0.0
+
+
+## Drops a shot in progress without reporting it, when the round ends or moves on.
+func stop() -> void:
+	_shot = null
 
 
 ## Tap during a flyover or a flight.

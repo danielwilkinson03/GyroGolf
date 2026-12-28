@@ -3,11 +3,16 @@ extends UiScreen
 
 
 func build() -> void:
-	backing(Color(Kit.INK, 0.86))
+	backing(Color(Kit.INK, 0.95))
 	var left := Kit.column([], 0)
 	left.add_child(_item("Keep playing", back))
 	if not ui.card.is_empty():
 		left.add_child(_item("Scorecard", func() -> void: ui.open(ScorecardSheet.new(&"look"))))
+	var play := ui.page() as PlayScreen
+	if play and play.mode == PlayScreen.Mode.AIM:
+		if not play.turn.putting and play.turn.stroke > 1:
+			left.add_child(_item("Unplayable ball, drop for a stroke", _ask.bind("Take a drop?", "One penalty stroke. You play from a fair spot nearby.", "Drop the ball", &"drop")))
+		left.add_child(_item("Pick up", _ask.bind("Pick up your ball?", "Your hole ends here and scores as a pick-up.", "Pick up", &"pick_up")))
 	left.add_child(_item("On your TV" if ui.casting else "Cast to TV", func() -> void: send(&"cast")))
 	left.add_child(_item("How to play", func() -> void: ui.open(HelpSheet.new(0))))
 	left.add_child(_item("Settings", func() -> void: ui.open(SettingsSheet.new())))
@@ -28,6 +33,12 @@ func _item(text: String, action: Callable) -> Button:
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	return b
+
+
+func _ask(title: String, text: String, yes: String, command: StringName) -> void:
+	ui.open(ConfirmSheet.new(title, text, yes, func() -> void:
+		send(command)
+		ui.close(self)))
 
 
 func _leave() -> void:

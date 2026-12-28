@@ -13,7 +13,7 @@ func _init(turn: TurnInfo, pick: Callable) -> void:
 
 
 func build() -> void:
-	backing(Color(Kit.INK, 0.86))
+	backing(Color(Kit.INK, 0.95))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	for id in Clubs.ORDER:

@@ -241,7 +241,7 @@ func shot() -> Dictionary:
 func card(holes: int, played: int, count: int, format: StringName) -> Dictionary:
 	var list := []
 	for i in holes:
-		list.append({ number = i + 1, par = [4, 5, 3, 4][i % 4] })
+		list.append({ number = i + 1, par = [4, 5, 3, 4][i % 4], winner = "" if format == &"stroke" or i >= played else ["a", "b", ""][i % 3] })
 	var rows := []
 	for p: Dictionary in people(count):
 		var scores := {}
@@ -252,7 +252,7 @@ func card(holes: int, played: int, count: int, format: StringName) -> Dictionary
 			scores[i + 1] = strokes
 			total += strokes
 			par += list[i].par
-		rows.append({ id = p.id, name = p.name, color = p.color, scores = scores, total = total, to_par = total - par, points = 21 - rows.size() })
+		rows.append({ id = p.id, name = p.name, color = p.color, scores = scores, total = total, to_par = total - par, points = 21 - rows.size(), picked_up = [5] if rows.is_empty() and played > 5 else [], position = rows.size() + 1 })
 	return { format = format, holes = list, rows = rows, leader = "a", summary = "", finished = played == holes }
 
 
@@ -272,6 +272,8 @@ func problems() -> Array[String]:
 	var full := ui.get_viewport().get_visible_rect().grow(0.5)
 	var seen: Array[Control] = []
 	for c: Control in ui.top().find_children("*", "Control", true, false):
+		if c is ScoreCell and not c.text_fits():
+			out.append("%s: a score is cut off" % c.name)
 		if not c.is_visible_in_tree() or not (c is Button or c is Label or c is LineEdit or c is HSlider or c is HoleMap or c is WindDial):
 			continue
 		if c is Label and c.text == "":

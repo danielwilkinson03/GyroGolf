@@ -36,7 +36,7 @@ func _ask_hand() -> void:
 	art.left_handed = ui.settings.player.left_handed
 	_two_sides(art, [
 		Kit.label("Hold your phone like a golf club", "Heading", true),
-		Kit.label("Both hands around the lower half, top edge pointing down at the ball.", "Body", true),
+		Kit.label("Both hands around the lower half, top edge pointing down at the ball, screen facing the target.", "Body", true),
 		Kit.choice({ false: "Right-handed", true: "Left-handed" }, art.left_handed, func(left: bool) -> void:
 			ui.settings.player.left_handed = left
 			art.left_handed = left

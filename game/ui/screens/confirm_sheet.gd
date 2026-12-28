@@ -6,6 +6,7 @@ var _title: String
 var _text: String
 var _yes: String
 var _action: Callable
+var _kind := "Danger"
 
 
 func _init(title: String, text: String, yes: String, action: Callable) -> void:
@@ -21,7 +22,7 @@ func build() -> void:
 	backing(Color(Kit.INK, 0.75))
 	var yes := Kit.button(_yes, func() -> void:
 		ui.close(self)
-		_action.call(), "Danger")
+		_action.call(), _kind)
 	var words := Kit.label(_text, "Body", true)
 	words.custom_minimum_size.x = 860
 	var box := Kit.panel(Kit.column([Kit.label(_title, "Heading"), words, Kit.row([Kit.gap(), Kit.button("Cancel", back), yes])]), "Sheet")

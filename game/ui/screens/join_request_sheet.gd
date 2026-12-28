@@ -11,6 +11,7 @@ func _init(code: String, in_round: bool) -> void:
 		"This leaves the round you are playing now." if in_round else "Someone nearby shared a round with you. Both phones must be on the same Wi-Fi.",
 		"Join round", _join)
 	_code = code
+	_kind = "Danger" if in_round else "Primary"
 	_in_round = in_round
 
 

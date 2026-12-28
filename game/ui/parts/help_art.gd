@@ -11,7 +11,7 @@ func _init(page: int, left_handed: bool) -> void:
 			art = _aim()
 		2, 3:
 			var meter := SwingMeter.new()
-			meter.custom_minimum_size = Vector2(620, 150)
+			meter.custom_minimum_size = Vector2(720, 150)
 			meter.target = 1.0 if page == 2 else 0.45
 			meter.value = 0.98 if page == 2 else 0.43
 			art = meter
@@ -21,6 +21,7 @@ func _init(page: int, left_handed: bool) -> void:
 			art = GripArt.new()
 			art.left_handed = left_handed
 	art.size_flags_vertical = SIZE_SHRINK_CENTER
+	art.size_flags_horizontal = SIZE_SHRINK_CENTER
 	add_child(art)
 
 

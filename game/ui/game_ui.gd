@@ -47,14 +47,8 @@ func _ready() -> void:
 	_notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_notices.z_index = 10
 	_root.add_child(_notices)
-	get_tree().quit_on_go_back = false
 	get_viewport().size_changed.connect(_place)
 	_place()
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		go_back()
 
 
 func go_back() -> void:
@@ -77,6 +71,9 @@ func set_course(p_course: CourseData) -> void:
 
 func handle_event(name: StringName, data: Dictionary) -> void:
 	match name:
+		&"back":
+			go_back()
+			return
 		&"menu":
 			settings.from_dict(data.settings)
 			courses = data.courses

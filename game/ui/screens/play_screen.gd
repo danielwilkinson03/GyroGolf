@@ -116,7 +116,8 @@ func _build_bottom() -> void:
 	# Without motion sensors (an emulator or a computer) this is the only way to hit the ball.
 	_test_button = Kit.button("Test swing", _test_swing, "Hud")
 	_test_button.name = "Test swing (no sensor)"
-	var strike := Kit.column([_test_button, _practice_button, _swing_button], 16)
+	_pin_to(_test_button, PRESET_CENTER_TOP)
+	var strike := Kit.column([_practice_button, _swing_button], 16)
 	_pin_to(Kit.row([target, Kit.gap(), clubs, Kit.gap(), strike], 8), PRESET_BOTTOM_WIDE)
 	_controls = [clubs, _swing_button, _practice_button, _test_button]
 
@@ -157,8 +158,8 @@ func _build_middle() -> void:
 func _pin_to(c: Control, preset: LayoutPreset) -> void:
 	_hud.add_child(c)
 	c.set_anchors_and_offsets_preset(preset)
-	c.grow_horizontal = { PRESET_TOP_LEFT: GROW_DIRECTION_END, PRESET_BOTTOM_LEFT: GROW_DIRECTION_END, PRESET_CENTER_BOTTOM: GROW_DIRECTION_BOTH }.get(preset, GROW_DIRECTION_BEGIN)
-	c.grow_vertical = GROW_DIRECTION_END if preset in [PRESET_TOP_LEFT, PRESET_TOP_RIGHT] else GROW_DIRECTION_BEGIN
+	c.grow_horizontal = { PRESET_TOP_LEFT: GROW_DIRECTION_END, PRESET_BOTTOM_LEFT: GROW_DIRECTION_END, PRESET_CENTER_BOTTOM: GROW_DIRECTION_BOTH, PRESET_CENTER_TOP: GROW_DIRECTION_BOTH }.get(preset, GROW_DIRECTION_BEGIN)
+	c.grow_vertical = GROW_DIRECTION_END if preset in [PRESET_TOP_LEFT, PRESET_CENTER_TOP, PRESET_TOP_RIGHT] else GROW_DIRECTION_BEGIN
 
 
 func _set_mode(m: Mode) -> void:

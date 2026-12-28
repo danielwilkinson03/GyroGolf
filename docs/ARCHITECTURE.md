@@ -39,10 +39,10 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 | `outcome` | player_id, strokes, penalty, message, lie, pos, done. Shown 1.8 s |
 | `scorecard`, `round_over` | see `RoundRules.scorecard()` |
 
-`App` also sends these to the local `GameUi` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `device` (thermal, battery, charging, power_saver).
+`App` also sends these to the local `GameUi` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `device` (thermal, battery, charging, power_saver).
 
 ### Commands to `Game`
-From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state}, `swing` {swing, practice}.
+From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state}, `swing` {swing, practice}, `drop` (unplayable), `pick_up`.
 From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 
 ### Commands `GameUi` sends to `App`
