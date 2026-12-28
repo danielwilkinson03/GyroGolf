@@ -31,6 +31,8 @@ static func build(id: String, name: String, place: String, map: OsmMap, loop: Di
 	b._collect_shapes()
 	b._sample_heights(heights)
 	c.climate = b._climate(canopy)
+	if c.climate == "desert":
+		b._add_desert()
 	b._paint(canopy)
 	b._add_holes()
 	b._shape_ground(heights.fine)
@@ -141,6 +143,39 @@ func _add_missing_fairway(d: HolePlan.Draft, length: float) -> void:
 	line.append(Shapes.point_along(d.line, length - 14.0))
 	for rings in Shapes.widen_line(line, 32.0 if length > 225.0 else 20.0):
 		_shapes[Surface.FAIRWAY].append(rings)
+
+
+## Where someone has outlined the mown rough of a desert course, the rest of its land is desert.
+## Without those outlines there is no telling, so it stays grass.
+func _add_desert() -> void:
+	var rough := 0.0
+	for rings: Array in _shapes[Surface.ROUGH]:
+		rough += Shapes.area(rings[0])
+	var fairway := 0.0
+	for rings: Array in _shapes[Surface.FAIRWAY]:
+		fairway += Shapes.area(rings[0])
+	if rough < fairway or rough == 0.0:
+		return
+	var land: Array[Array] = []
+	for rings: Array in _map.course.pieces:
+		# A little past the outline, where play beside a hole is still in bounds.
+		land.append_array(Shapes.clip_to_rect([Shapes.grow(rings[0], 35.0)] + rings.slice(1), _rect))
+	for surface: int in [Surface.ROUGH, Surface.FAIRWAY, Surface.GREEN, Surface.TEE]:
+		for rings: Array in _shapes[surface]:
+			# Starting a few metres off the grass closes the narrow gaps that paths leave between
+			# outlines. An outline that almost closes on itself then goes right round some desert.
+			var grown := Shapes.offset(rings[0], 2.5)
+			var gaps := grown.filter(func(r: PackedVector2Array) -> bool: return Geometry2D.is_polygon_clockwise(r))
+			if surface == Surface.ROUGH:
+				for i in range(1, rings.size()):
+					gaps.append_array(Shapes.offset(rings[i], -2.5))
+			var next: Array[Array] = []
+			for piece in land:
+				next.append_array(Shapes.subtract(piece, Shapes.grow(rings[0], 2.5)))
+				for gap in gaps:
+					next.append_array(Shapes.overlap(piece, gap))
+			land = next
+	_shapes[Surface.DEEP_ROUGH].append_array(land.filter(func(rings: Array) -> bool: return Shapes.area(rings[0]) > 60.0))
 
 
 func _is_wet_or_sand(p: Vector2) -> bool:

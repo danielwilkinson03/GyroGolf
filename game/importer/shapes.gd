@@ -108,10 +108,23 @@ static func smooth(ring: PackedVector2Array, max_cut: float) -> PackedVector2Arr
 static func subtract(rings: Array, cut: PackedVector2Array) -> Array[Array]:
 	var outers: Array[Array] = []
 	var inners: Array[PackedVector2Array] = []
+	var pockets: Array[Array] = []
 	for i in range(1, rings.size()):
-		var joined := Geometry2D.merge_polygons(cut, rings[i]).filter(func(p: PackedVector2Array) -> bool: return not Geometry2D.is_polygon_clockwise(p))
+		var union := Geometry2D.merge_polygons(cut, rings[i])
+		var joined := union.filter(func(p: PackedVector2Array) -> bool: return not Geometry2D.is_polygon_clockwise(p))
 		if joined.size() == 1:
 			cut = joined[0]
+			# Ground shut in between the two is still part of the shape.
+			for pocket in union:
+				if Geometry2D.is_polygon_clockwise(pocket) and area(pocket) > 1.0:
+					pocket.reverse()
+					var left: Array[Array] = [[pocket]]
+					for k in range(1, rings.size()):
+						var next: Array[Array] = []
+						for piece in left:
+							next.append_array([piece] if k == i else subtract(piece, rings[k]))
+						left = next
+					pockets.append_array(left)
 		else:
 			inners.append(rings[i])
 	for piece in Geometry2D.clip_polygons(rings[0], cut):
@@ -119,7 +132,25 @@ static func subtract(rings: Array, cut: PackedVector2Array) -> Array[Array]:
 			inners.append(piece)
 		elif area(piece) > 1.0:
 			outers.append([piece])
-	return _with_holes(outers, inners)
+	return _with_holes(outers, inners) + pockets
+
+
+## The part of `rings` inside `other`: zero or more shapes.
+static func overlap(rings: Array, other: PackedVector2Array) -> Array[Array]:
+	var out: Array[Array] = []
+	if other.size() < 3:
+		return out
+	for piece in Geometry2D.intersect_polygons(rings[0], other):
+		if Geometry2D.is_polygon_clockwise(piece) or area(piece) <= 1.0:
+			continue
+		var pieces: Array[Array] = [[piece]]
+		for i in range(1, rings.size()):
+			var next: Array[Array] = []
+			for p in pieces:
+				next.append_array(subtract(p, rings[i]))
+			pieces = next
+		out.append_array(pieces)
+	return out
 
 
 static func clip_to_rect(rings: Array, rect: Rect2) -> Array[Array]:
@@ -153,15 +184,21 @@ static func widen_line(line: PackedVector2Array, width: float) -> Array[Array]:
 static func grow(ring: PackedVector2Array, by: float) -> PackedVector2Array:
 	var best := ring
 	var best_area := 0.0
-	# offset_polygon grows or shrinks depending on winding, so always hand it the same one.
-	var r := ring.duplicate()
-	if Geometry2D.is_polygon_clockwise(r):
-		r.reverse()
-	for poly in Geometry2D.offset_polygon(r, by, Geometry2D.JOIN_ROUND):
+	for poly in offset(ring, by):
 		if area(poly) > best_area:
 			best_area = area(poly)
 			best = poly
 	return best
+
+
+## All that comes of moving the outline outwards, or inwards if `by` is negative. None if it was too
+## narrow; holes run clockwise.
+static func offset(ring: PackedVector2Array, by: float) -> Array[PackedVector2Array]:
+	# offset_polygon grows or shrinks depending on winding, so always hand it the same one.
+	var r := ring.duplicate()
+	if Geometry2D.is_polygon_clockwise(r):
+		r.reverse()
+	return Geometry2D.offset_polygon(r, by, Geometry2D.JOIN_ROUND)
 
 
 ## A soft, slightly irregular oval, for greens the map leaves out.

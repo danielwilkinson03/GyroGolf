@@ -102,6 +102,34 @@ func test_island_green_stays_dry() -> void:
 	check(c.height_at(30, 0) < c.height_at(0, 0), "water is below the green")
 
 
+func test_desert_between_mapped_rough() -> void:
+	var hole := _way(2, { golf = "hole", ref = "1" }, [Vector2(-200, 0), Vector2(150, 0)])
+	# Mown grass round the hole, drawn as one outline that almost closes round a patch of desert.
+	var rough := _way(3, { golf = "rough" }, [Vector2(-260, -60), Vector2(260, -60), Vector2(260, 300), Vector2(-260, 300), Vector2(-260, 62),
+		Vector2(-200, 62), Vector2(-200, 240), Vector2(200, 240), Vector2(200, 60), Vector2(-260, 60), Vector2(-260, -60)])
+	for mapped: bool in [true, false]:
+		var map := _map([hole, rough] if mapped else [hole])
+		var b := CourseBuilder.new()
+		b._map = map
+		b._drafts = HolePlan.build(map)[0].holes
+		b._rect = Rect2(-600, -600, 1200, 1200)
+		b._collect_shapes()
+		b._add_desert()
+		var is_desert := func(p: Vector2) -> bool: return b._shapes[Surface.DEEP_ROUGH].any(func(rings: Array) -> bool: return Shapes.contains(rings, p))
+		for spot: Array in [[Vector2(0, 150), mapped], [Vector2(0, -200), mapped], [Vector2(0, 0), false], [Vector2(0, 270), false]]:
+			check(is_desert.call(spot[0]) == spot[1], "desert at %s, rough mapped: %s" % [spot[0], mapped])
+
+
+func test_cutting_keeps_ground_shut_in_by_a_hole() -> void:
+	var square := func(a: Vector2, b: Vector2) -> PackedVector2Array: return PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)])
+	# A C-shaped cut closed by a hole that was already there, with another hole in the middle.
+	var shape := [square.call(Vector2.ZERO, Vector2(100, 100)), square.call(Vector2(60, 20), Vector2(70, 80)), square.call(Vector2(45, 45), Vector2(50, 50))]
+	var cut := PackedVector2Array([Vector2(30, 25), Vector2(65, 25), Vector2(65, 35), Vector2(40, 35), Vector2(40, 65), Vector2(65, 65), Vector2(65, 75), Vector2(30, 75)])
+	var left := Shapes.subtract(shape, cut)
+	for spot: Array in [[Vector2(55, 60), true], [Vector2(47, 47), false], [Vector2(35, 50), false], [Vector2(65, 50), false], [Vector2(10, 10), true]]:
+		check(left.any(func(rings: Array) -> bool: return Shapes.contains(rings, spot[0])) == spot[1], "%s is left: %s" % spot)
+
+
 func test_greens_and_tees_are_gentle() -> void:
 	var c := _build(_map([
 		_way(2, { golf = "hole", ref = "1" }, [Vector2(-200, 0), Vector2(150, 0)]),
