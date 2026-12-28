@@ -62,7 +62,7 @@ func _show_options() -> void:
 		_options.add_child(Kit.setting("Holes", Kit.choice(holes, _config.holes, func(v: PackedInt32Array) -> void: _config.holes = v)))
 	_options.add_child(Kit.setting("Format", Kit.choice(Kit.FORMATS, _config.format, func(v: StringName) -> void: _config.format = v)))
 	_options.add_child(Kit.setting("Weather", Kit.choice(Kit.WEATHERS, _config.weather, func(v: StringName) -> void: _config.weather = v)))
-	_options.add_child(Kit.setting("Pick up after", Kit.choice({ 6: "6 strokes", 8: "8", 10: "10", 99: "Never" }, _config.max_strokes, func(v: int) -> void: _config.max_strokes = v)))
+	_options.add_child(Kit.setting("Pick up after", Kit.choice({ 6: "6 strokes", 8: "8", 10: "10", RoundConfig.NO_LIMIT: "Never" }, _config.max_strokes, func(v: int) -> void: _config.max_strokes = v)))
 
 
 ## Hole lists -> names. Empty = all.

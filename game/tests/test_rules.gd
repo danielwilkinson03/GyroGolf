@@ -243,6 +243,9 @@ func test_pick_up_at_the_limit() -> void:
 	out = r.pick_up("b")
 	check(out.done and out.strokes == 10 and r.hole_complete(), "giving up counts as the limit: %s" % out)
 	check(r.pick_up("b").is_empty(), "only once")
+	r = _round(&"stroke", ["a"], [1])
+	r.config.max_strokes = RoundConfig.NO_LIMIT
+	check(r.pick_up("a").strokes == r.hole().par * 2, "without a limit it is double par: %s" % r.scores)
 
 
 func test_stroke_play() -> void:

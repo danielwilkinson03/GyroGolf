@@ -100,6 +100,12 @@ func test_address_view() -> void:
 				var off := rad_to_deg((v.dir as Vector3).angle_to(ball - v.pos))
 				if Sight.in_tree(course, v.pos, 0.0) or v.pos.y < course.height_at(v.pos.x, v.pos.z) + 0.3 or off > v.fov * 0.45:
 					bad.append([hole.number, i, left, off])
+				# The swing meter covers the bottom 29% on a TV.
+				var camera := Transform3D(Basis.looking_at(v.dir), v.pos)
+				var seen := camera.affine_inverse() * ball
+				var height := 0.5 - 0.5 * seen.y / (-seen.z * tan(deg_to_rad(v.fov * 0.5)))
+				if height > 0.67:
+					bad.append([hole.number, i, left, "ball at %.2f of the height" % height])
 	check(bad.is_empty(), "bad views: %s" % [bad])
 
 
@@ -171,3 +177,32 @@ func test_events() -> void:
 	stage.stop()
 	await tree.create_timer(0.3).timeout
 	check(said.shot == 1 and stage._ball == null, "a stopped shot is dropped silently")
+
+
+func test_reactions_are_filmed_from_the_front() -> void:
+	var ball := course.tee_position(course.holes[0], 0)
+	for left: bool in [false, true]:
+		var v := ShotDirector.reaction(course, ball, 0.0, left)
+		var side := -1.0 if left else 1.0
+		# Aiming north, a right-hander faces east and turns toward the target.
+		var front := Vector3(side, 0, 0).rotated(Vector3.UP, deg_to_rad(55.0 * side))
+		var from: Vector3 = v.dir * -1.0
+		from.y = 0.0
+		check(rad_to_deg(from.angle_to(front)) < 45.0, "left-handed: %s" % left)
+
+
+func test_golfer_keeps_time_with_the_player() -> void:
+	var golfer := StageGolfer.new()
+	add_child(golfer)
+	var turn := TurnInfo.new()
+	turn.ball = course.tee_position(course.holes[0], 0)
+	golfer.address(course, PlayerInfo.new(), 1, turn, true)
+	check_near(golfer.strike(), StageGolfer.IMPACT, 0.01, "a shot with no backswing plays the whole swing")
+	golfer.swing_state(&"idle")
+	golfer.swing_state(&"back")
+	await tree.create_timer(1.3).timeout
+	check_near(golfer._player.current_animation_position, StageGolfer.TOP, 0.08, "holds at the top")
+	golfer.swing_state(&"down")
+	await tree.create_timer(0.4).timeout
+	check_near(golfer._player.current_animation_position, StageGolfer.READY, 0.08, "waits just before the ball")
+	check(golfer.strike() < 0.2, "then hits at once")

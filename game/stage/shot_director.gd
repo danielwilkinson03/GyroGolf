@@ -5,6 +5,9 @@ class_name ShotDirector
 const HOLD := 1.1              ## seconds the picture holds after the ball stops
 const FULL_FOV := 46.0
 const PUTT_FOV := 42.0
+## At address the ball sits this far below the middle, as a share of half the picture's height, so
+## that it and the golfer's feet clear the swing meter along the bottom.
+const BALL_BELOW_MIDDLE := 0.26
 
 
 ## The view before a shot: {pos, dir, fov}. Behind the ball, on the open side of the golfer.
@@ -16,9 +19,9 @@ static func address(course: CourseData, ball: Vector3, aim_deg: float, target: V
 	var backs: Array[float] = [6.2, 5.0, 4.0, 3.0, 2.2]
 	var heights: Array[float] = [2.0, 1.4, 2.8, 1.0]
 	if putting:
-		var back := clampf(2.8 + reach * 0.12, 3.0, 5.0)
-		backs = [back, back * 0.75, 2.2]
-		heights = [1.55, 1.2, 2.2]
+		var back := clampf(3.9 + reach * 0.1, 4.3, 5.4)
+		backs = [back, back * 0.75, 2.4]
+		heights = [1.3, 1.1, 2.0]
 	var best := {}
 	var best_score := -INF
 	var rank := 0.0
@@ -45,9 +48,11 @@ static func address(course: CourseData, ball: Vector3, aim_deg: float, target: V
 		if best_score > -1.0:
 			break
 	var pos: Vector3 = best.pos
-	var look := ahead * reach
-	look.y = clampf(target.y - pos.y, -reach * 0.3, reach * 0.3)
-	best.dir = CameraTrack.keep_in_frame(look.normalized(), ball - pos, fov * 0.8)
+	var to_ball := ball - pos
+	var level := clampf(atan2(target.y - pos.y, Heading.dist(pos, target)), -0.3, 0.3)
+	var down := atan2(to_ball.y, Vector2(to_ball.x, to_ball.z).length())
+	var pitch := minf(level, down + atan(BALL_BELOW_MIDDLE * tan(deg_to_rad(fov * 0.5))))
+	best.dir = CameraTrack.keep_in_frame(ahead * cos(pitch) + Vector3.UP * sin(pitch), to_ball, fov)
 	return best
 
 
@@ -260,10 +265,13 @@ static func reaction(course: CourseData, at: Vector3, aim_deg: float, left_hande
 	var golfer := at - ahead.cross(Vector3.UP) * (-0.7 if left_handed else 0.7)
 	var chest := course.ground(golfer.x, golfer.z) + Vector3.UP * 1.15
 	var facing := (at - golfer).normalized()
-	var best := chest + facing * 3.0
-	for angle: float in [25.0, -25.0, 0.0, 50.0, -50.0, 80.0, -80.0]:
+	# Both reactions turn the golfer 55 degrees toward the target.
+	var toward := -1.0 if left_handed else 1.0
+	var front := facing.rotated(Vector3.UP, deg_to_rad(55.0 * toward))
+	var best := chest + front * 3.0
+	for angle: float in [15.0, -15.0, 40.0, -40.0, 70.0, -70.0, 100.0, -100.0]:
 		for distance: float in [4.6, 3.2]:
-			var p := chest + facing.rotated(Vector3.UP, deg_to_rad(angle)) * distance
+			var p := chest + front.rotated(Vector3.UP, deg_to_rad(angle * toward)) * distance
 			p.y = maxf(chest.y + 0.25, course.height_at(p.x, p.z) + 0.5)
 			if not Sight.in_tree(course, p) and Sight.clear(course, p, chest):
 				return { pos = p, dir = (chest - p).normalized(), fov = 34.0 }

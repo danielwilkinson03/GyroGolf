@@ -1,61 +1,201 @@
 extends Node
-## Autoload `Platform`: everything that needs the phone itself. On a computer it does nothing.
-## STUB: no sensors yet. Owned by the phone piece, together with android/ (the native plugin).
+## Autoload `Platform`: everything that needs the phone itself. On a computer it only logs and records.
+## The other half is the native plugin in /android, PhonePlugin.kt.
 
 ## SwingDetector.STRIDE numbers per sample, in time order, never dropped while the game draws.
 signal motion(samples: PackedFloat64Array)
 signal cast_changed(casting: bool)
 ## {thermal: 0..6, battery: 0..100, charging: bool, power_saver: bool}
 signal device_changed(info: Dictionary)
-## A QR code or link opened the app with this join text.
+## A link opened the app, or a QR code was scanned, with this join text. Anyone can make one.
 signal join_link(text: String)
+## The QR scanner could not open.
+signal scan_failed
+
+const LOG_FOLDER := "user://logs"
+const SWING_FOLDER := "user://swings"
+const SHARED_LOG := "user://gyrogolf-log.txt"
 
 var casting := false
 var has_motion := false
 var haptics_on := true
 
+var _phone: Object
+var _log := AppLog.new(LOG_FOLDER)
+var _moving := false
+var _recording := false
+var _recorded := PackedFloat64Array()
+var _samples := 0
+var _first_ms := 0.0
+var _last_ms := 0.0
+var _longest_gap_ms := 0.0
+
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	OS.add_logger(_log)
+	if not Engine.has_singleton("GyroGolfPhone"):
+		log_line("app", _about() + ", no phone plugin")
+		return
+	use_phone(Engine.get_singleton("GyroGolfPhone"))
+	# App connects to the signals above during this first frame.
+	await get_tree().process_frame
+	_phone.refresh()
+
+
+func _exit_tree() -> void:
+	OS.remove_logger(_log)
+
+
+func _process(_delta: float) -> void:
+	if _moving:
+		_deliver()
+
+
+## The native plugin, or a stand-in for it in tests.
+func use_phone(phone: Object) -> void:
+	_phone = phone
+	has_motion = phone.hasMotion()
+	log_line("app", "%s, gyroscope: %s" % [_about(), has_motion])
+	phone.connect(&"cast_changed", func(on: bool) -> void:
+		if on == casting:
+			return
+		casting = on
+		log_line("cast", "on" if on else "off")
+		cast_changed.emit(on))
+	phone.connect(&"device_changed", func(thermal: int, battery: int, charging: bool, power_saver: bool) -> void:
+		log_line("device", "heat %d, battery %d%%, charging %s, power saver %s" % [thermal, battery, charging, power_saver])
+		device_changed.emit({ thermal = thermal, battery = battery, charging = charging, power_saver = power_saver }))
+	phone.connect(&"join_link", func(text: String) -> void:
+		log_line("join", "link received")
+		join_link.emit(text))
+	phone.connect(&"scan_failed", func(reason: String) -> void:
+		log_line("join", "scanner failed: " + reason)
+		scan_failed.emit())
+
 
 func start_motion() -> void:
-	pass
+	if _moving or not has_motion:
+		return
+	_moving = true
+	_samples = 0
+	_longest_gap_ms = 0.0
+	_phone.startMotion()
 
 
 func stop_motion() -> void:
-	pass
+	if not _moving:
+		return
+	_moving = false
+	_phone.stopMotion()
+	if _samples > 1:
+		log_line("motion", "%d samples, %.0f a second, longest gap %.1f ms" % [_samples, (_samples - 1) * 1000.0 / (_last_ms - _first_ms), _longest_gap_ms])
+	else:
+		log_line("motion", "%d samples" % _samples)
 
 
 ## kind: tick, address, strike, error.
-func haptic(_kind: StringName) -> void:
-	pass
-
-
-## Opens a QR scanner; the answer arrives as `join_link`.
-func scan_join_code() -> void:
-	pass
+func haptic(kind: StringName) -> void:
+	if _phone and haptics_on:
+		_phone.haptic(String(kind))
 
 
 ## Opens Android's "Cast screen" picker. False if there is none.
 func open_cast_picker() -> bool:
-	return false
+	var opened: bool = _phone != null and _phone.openCastPicker()
+	log_line("cast", "picker opened: %s" % opened)
+	return opened
+
+
+## Opens Google's QR scanner. The answer is `join_link`, `scan_failed`, or nothing if the player goes back.
+func scan_join_code() -> void:
+	if _phone:
+		_phone.scanCode()
+	else:
+		scan_failed.emit()
 
 
 ## Adds a line to the app's own log file. No names, places or network details.
 func log_line(tag: String, text: String) -> void:
+	# AppLog saves everything that is printed.
 	print("[%s] %s" % [tag, text])
 
 
-## Opens the share sheet with the log files, or a swing recording.
+## Opens the share sheet with everything needed to find a fault, in one text file.
 func share_logs() -> void:
-	pass
+	var text := _about() + "\n\n"
+	if _phone:
+		text += "===== How the app last ended =====\n%s\n" % _phone.crashReports()
+	if _save(SHARED_LOG, text + _log.read_all()):
+		share_file(SHARED_LOG)
 
 
-func share_file(_path: String) -> void:
-	pass
+func share_file(path: String) -> void:
+	if path == "":
+		return
+	var shared: bool = _phone != null and _phone.shareFile(ProjectSettings.globalize_path(path))
+	log_line("share", "%s, share sheet opened: %s" % [path.get_file(), shared])
 
 
-## Keeps raw samples between start and stop; stop returns the saved file's path.
+## Keeps raw samples between start and stop; stop returns the saved file's path, or "" if there were none.
 func start_recording() -> void:
-	pass
+	_recorded.clear()
+	_recording = true
 
 
-func stop_recording(_label: String) -> String:
-	return ""
+## The format of test/fixtures/swings, so a recording can become a test. label: such as "full-3".
+func stop_recording(label: String) -> String:
+	if _moving:
+		_deliver()
+	_recording = false
+	var rows := PackedStringArray()
+	for i in range(0, _recorded.size(), SwingDetector.STRIDE):
+		var row := PackedStringArray([String.num(_recorded[i] - _recorded[0], 3)])
+		for k in range(1, SwingDetector.STRIDE):
+			row.append(String.num(_recorded[i + k], 5))
+		rows.append("[%s]" % ",".join(row))
+	_recorded.clear()
+	log_line("motion", "recorded %d samples" % rows.size())
+	if rows.is_empty():
+		return ""
+	DirAccess.make_dir_recursive_absolute(SWING_FOLDER)
+	var time := Time.get_datetime_string_from_system().replace(":", "").replace("T", "-")
+	var path := "%s/%s-%s-%s.json" % [SWING_FOLDER, _slug(label), _slug(OS.get_model_name()), time]
+	return path if _save(path, "[%s]" % ",\n".join(rows)) else ""
+
+
+func _deliver() -> void:
+	var samples: PackedFloat64Array = _phone.takeMotion()
+	if samples.is_empty():
+		return
+	for i in range(0, samples.size(), SwingDetector.STRIDE):
+		if _samples == 0:
+			_first_ms = samples[i]
+		else:
+			_longest_gap_ms = maxf(_longest_gap_ms, samples[i] - _last_ms)
+		_last_ms = samples[i]
+		_samples += 1
+	if _recording:
+		_recorded.append_array(samples)
+	motion.emit(samples)
+
+
+func _about() -> String:
+	return "GyroGolf %s on %s, Android %s, %s" % [_phone.appVersion() if _phone else "dev", OS.get_model_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
+
+
+func _save(path: String, text: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if not file:
+		log_line("app", "could not save %s" % path.get_file())
+		return false
+	file.store_string(text)
+	return true
+
+
+## Safe as part of a file name.
+static func _slug(text: String) -> String:
+	var slug := ""
+	for c in text.to_lower().left(40):
+		slug += c if c in "abcdefghijklmnopqrstuvwxyz0123456789" else "-"
+	return slug

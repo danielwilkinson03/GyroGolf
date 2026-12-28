@@ -336,10 +336,12 @@ func _out_of_reach(id: String) -> bool:
 	return false
 
 
-## The card shows the limit in stroke play, otherwise the best score that was still possible.
+## The card shows the limit in stroke play (double par if there is none), otherwise the best score that was still possible.
 func _end_without_holing(id: String) -> void:
 	var b: Dictionary = balls[id]
 	var score := config.max_strokes
+	if score == RoundConfig.NO_LIMIT:
+		score = maxi(b.strokes + 1, hole().par * 2)
 	if config.format != &"stroke":
 		score = mini(b.strokes + 1, config.max_strokes)
 	b.strokes = score
