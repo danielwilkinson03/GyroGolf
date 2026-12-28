@@ -166,6 +166,19 @@ func test_out_of_bounds() -> void:
 	check("same spot" in out.message, out.message)
 
 
+func test_sideways_out_of_bounds_is_replayed() -> void:
+	var out := _shot(_round(&"stroke", ["a"]), "a", Vector3(70, 0, -28), ShotResult.OUT)
+	check(out.penalty == 1 and out.pos == Vector3.ZERO, "no two-stroke drop for no progress: %s" % out)
+
+
+func test_over_the_green_into_water_drops_on_that_bank() -> void:
+	var r := _round(&"stroke", ["a"])
+	_paint(r.course, Rect2i(-100, -460, 200, 40), Surface.WATER)
+	_shot(r, "a", Vector3(0, 0, -250))
+	var out := _shot(r, "a", Vector3(0, 0, -440), ShotResult.WATER)
+	check(out.pos.z > -421.0 and out.pos.z < -418.0, "not across the pond: %s" % out.pos)
+
+
 func test_tee_shot_replayed_from_the_tee() -> void:
 	var r := _round(&"stroke", ["a", "b"])
 	var out := _shot(r, "a", Vector3(60, 0, 20), ShotResult.OUT)
@@ -324,6 +337,17 @@ func test_messages() -> void:
 	check(r.hole_complete(), "so the hole ends at once")
 
 
+func test_giving_up_the_hole() -> void:
+	var r := _round(&"match", ["a", "b"])
+	_shot(r, "a", Vector3(0, 0, -150))
+	check(r.pick_up("b").message == "Picked up. A wins the hole", "conceded")
+	check(r.hole_complete() and r.scorecard().holes[0].winner == "a", "hole over at once")
+	check(r.scores == { a = { 1: 4 }, b = { 1: 6 } }, "sensible scores on the card: %s" % r.scores)
+	r = _round(&"stableford", ["a"], [1])
+	r.pick_up("a")
+	check(_row(r, "a").points == 0 and _row(r, "a").to_par == 2, "no points, and no false under par")
+
+
 # --- Leaving, saving ---
 
 func test_players_leaving() -> void:
@@ -336,6 +360,14 @@ func test_players_leaving() -> void:
 	var card := r.scorecard()
 	check(card.rows.size() == 2 and _row(r, "c").points == 1, "a skin won by someone who left isn't won again: %s" % [card.rows])
 	check(card.holes[0].winner == "", "and is shown as nobody's")
+	r = _round(&"skins", ["a", "b", "c"], [1])
+	for i in 3:
+		_shot(r, r.current_player(), Vector3(0, 0, -100))
+	_shot(r, "a", PIN, ShotResult.HOLED)
+	r.remove_player("a")
+	_shot(r, "b", PIN, ShotResult.HOLED)
+	r.pick_up("c")
+	check(_row(r, "b").points == 1, "leaving during a hole gives it up")
 	r = _round(&"match", ["a", "b"])
 	_play(r, { a = 4, b = 5 })
 	r.next_hole()
@@ -374,6 +406,17 @@ func test_damaged_saves_are_refused() -> void:
 		d[key] = d[key].duplicate()
 		d[key].clear()
 		check(RoundRules.from_dict(r.course, d) == null, "no " + key)
+	for damage: Callable in [
+		func(x: Dictionary) -> void: x.players = [1, 2],
+		func(x: Dictionary) -> void: x.balls.a = {},
+		func(x: Dictionary) -> void: x.balls.a.pos = "here",
+		func(x: Dictionary) -> void: x.scores.a = 3,
+		func(x: Dictionary) -> void: x.pickups.erase("a"),
+		func(x: Dictionary) -> void: x.hole_index = 2,
+	]:
+		var broken := r.to_dict()
+		damage.call(broken)
+		check(RoundRules.from_dict(r.course, broken) == null, "broken inside")
 	var d := r.to_dict()
 	d.hole_numbers = PackedInt32Array([1, 17])
 	check(RoundRules.from_dict(r.course, d) == null, "a hole that isn't on the course")

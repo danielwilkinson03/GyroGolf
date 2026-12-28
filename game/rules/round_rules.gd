@@ -16,7 +16,8 @@ extends RefCounted
 const SIDEWAYS_M := 2.3
 ## After out of bounds the ball may come this far sideways to find a clear spot (Model Local Rule E-5).
 const OUT_SIDEWAYS_M := 50.0
-## A shot that gained less than this before going out is replayed for 1 stroke, not dropped for 2.
+## A shot that got less than this closer to the hole before going out is replayed for 1 stroke, not
+## dropped for 2.
 const OUT_MIN_GAIN_M := 50.0
 ## How far straight back from the hole to look for a clear spot.
 const BACK_M := 150.0
@@ -106,7 +107,8 @@ func apply_shot(player_id: String, shot: ShotResult) -> Dictionary:
 			message = "In the water. " + _penalty_message(b, penalty)
 		ShotResult.OUT:
 			var crossed := _last_point_off(shot, Surface.OUT)
-			if crossed.is_finite() and Heading.dist(b.from, crossed) < OUT_MIN_GAIN_M:
+			var pin := course.pin_position(hole())
+			if crossed.is_finite() and Heading.dist(b.from, pin) - Heading.dist(crossed, pin) < OUT_MIN_GAIN_M:
 				crossed = Vector3.INF
 			penalty = _drop_or_replay(b, crossed, OUT_SIDEWAYS_M, 2)
 			message = "Out of bounds. " + _penalty_message(b, penalty)
@@ -138,13 +140,27 @@ func take_drop(player_id: String) -> Dictionary:
 	return _settle(player_id, penalty, "Unplayable. " + _penalty_message(b, penalty))
 
 
-## The player gives up on this hole. Returns the same as apply_shot, or {} if they had finished it.
+## The player gives up on this hole. In match play and skins, the last one still playing then wins it.
+## Returns the same as apply_shot, or {} if they had finished it.
 func pick_up(player_id: String) -> Dictionary:
 	var b: Dictionary = balls.get(player_id, {})
 	if b.is_empty() or b.done:
 		return {}
+	var par := hole().par
 	_end_without_holing(player_id)
-	return _result(b, 0, "Picked up")
+	if config.format != &"stroke":
+		# Giving up early must not look like a good score on the card.
+		b.strokes = maxi(b.strokes, mini(par + 2, config.max_strokes))
+		scores[player_id][hole().number] = b.strokes
+	var message := "Picked up"
+	var others := players.filter(func(p: PlayerInfo) -> bool: return not balls[p.id].picked_up)
+	if _is_hole_by_hole() and others.size() == 1 and not balls[others[0].id].done:
+		var winner: Dictionary = balls[others[0].id]
+		winner.done = true
+		winner.strokes = maxi(winner.strokes + 1, par)
+		scores[others[0].id][hole().number] = winner.strokes
+		message += ". %s wins the hole" % others[0].name
+	return _result(b, 0, message)
 
 
 func hole_complete() -> bool:
@@ -201,6 +217,12 @@ func scorecard() -> Dictionary:
 
 ## A player left for good. The round goes on with the others.
 func remove_player(player_id: String) -> void:
+	if not player(player_id):
+		return
+	# The others are still playing for this hole, so a score already made on it no longer counts.
+	if not hole_complete():
+		scores[player_id].erase(hole().number)
+		pickups[player_id].erase(hole().number)
 	players = players.filter(func(p: PlayerInfo) -> bool: return p.id != player_id)
 	balls.erase(player_id)
 	honours.erase(player_id)
@@ -233,12 +255,25 @@ static func from_dict(p_course: CourseData, d: Dictionary) -> RoundRules:
 	for n in r.hole_numbers:
 		if not p_course.hole(n):
 			return null
+	for id: Variant in r.scores:
+		if not (r.scores[id] is Dictionary and r.pickups.get(id) is Array):
+			return null
 	if r.hole_index < 0 or r.hole_index >= r.hole_numbers.size() or d.players.is_empty() or r.honours.size() != d.players.size():
 		return null
-	for p: Dictionary in d.players:
-		var info: PlayerInfo = PlayerInfo.new().from_dict(p)
-		if not (r.balls.has(info.id) and r.scores.has(info.id) and r.pickups.has(info.id) and r.honours.has(info.id)):
+	for p: Variant in d.players:
+		if not p is Dictionary:
 			return null
+		var info: PlayerInfo = PlayerInfo.new().from_dict(p)
+		var b: Variant = r.balls.get(info.id)
+		if not (b is Dictionary and r.scores.has(info.id) and r.honours.has(info.id)):
+			return null
+		var whole := _new_ball(Vector3.ZERO)
+		for key: String in whole:
+			if typeof(b.get(key)) != typeof(whole[key]):
+				return null
+		for n in r.hole_numbers.slice(0, r.hole_index + (1 if b.done else 0)):
+			if not r.scores[info.id].get(n) is int:
+				return null
 		r.players.append(info)
 	return r
 
@@ -246,8 +281,11 @@ static func from_dict(p_course: CourseData, d: Dictionary) -> RoundRules:
 func _tee_off() -> void:
 	balls.clear()
 	for p in players:
-		var tee := course.tee_position(hole(), p.tee_index)
-		balls[p.id] = { pos = tee, lie = Surface.TEE, strokes = 0, done = false, picked_up = false, from = tee, from_lie = Surface.TEE }
+		balls[p.id] = _new_ball(course.tee_position(hole(), p.tee_index))
+
+
+static func _new_ball(tee: Vector3) -> Dictionary:
+	return { pos = tee, lie = Surface.TEE, strokes = 0, done = false, picked_up = false, from = tee, from_lie = Surface.TEE }
 
 
 ## Best on the hole just played goes first; players who were level keep their order.
@@ -353,27 +391,28 @@ func _penalty_message(b: Dictionary, penalty: int) -> String:
 func _clear_spot(near: Vector3, from_m: float, to_m: float) -> Vector3:
 	var pin := course.pin_position(hole())
 	var limit := Heading.dist(near, pin) - 0.01
-	var r := from_m
-	while r <= to_m:
-		for i in 24:
-			var p := near + Heading.to_dir(i * 15.0) * r
-			if Heading.dist(p, pin) >= limit and _is_clear(p):
-				return course.ground(p.x, p.z)
-		r += 0.5
+	# Off the very edge if possible, where the ball would look wet or out.
+	for margin: float in [1.0, 0.0]:
+		var r := from_m
+		while r <= to_m:
+			for i in 24:
+				var p := near + Heading.to_dir(i * 15.0) * r
+				if Heading.dist(p, pin) >= limit and _is_clear(p, margin):
+					return course.ground(p.x, p.z)
+			r += 0.5
 	var back := Heading.to_dir(Heading.between(pin, near))
 	for m in range(1, int(BACK_M) + 1):
 		var p := near + back * m
-		if _is_clear(p):
+		if _is_clear(p, 1.0):
 			return course.ground(p.x, p.z)
 	return Vector3.INF
 
 
-func _is_clear(p: Vector3) -> bool:
+func _is_clear(p: Vector3, edge_margin: float) -> bool:
 	if not course.surface_at(p.x, p.z) in DROP_SURFACES:
 		return false
-	# Not on the very edge, where the ball would look wet or out.
 	for side: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		if course.surface_at(p.x + side.x, p.z + side.y) in [Surface.WATER, Surface.OUT]:
+		if course.surface_at(p.x + side.x * edge_margin, p.z + side.y * edge_margin) in [Surface.WATER, Surface.OUT]:
 			return false
 	for i in course.trees_near(p.x, p.z):
 		var o := i * CourseData.TREE_STRIDE
