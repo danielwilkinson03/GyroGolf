@@ -48,21 +48,27 @@ func _raw_link(code: String, hello: Array) -> NetLink:
 	return link
 
 
+## A hello as a real phone sends it, from a phone nobody knows.
+func _hello(secret: int) -> Array:
+	return ["hello", Session.VERSION, secret, Crypto.new().generate_random_bytes(32), {}]
+
+
 func _refusal(link: NetLink) -> String:
 	var got := []
 	await wait_until(func() -> bool:
-		got.append_array(link.poll(0.0))
+		got.append_array(link.poll(0.0).filter(func(m: Array) -> bool: return m[0] != "host"))
 		return not got.is_empty() or link.closed, 3.0)
 	return "" if got.is_empty() or got[0][0] != "refused" else got[0][1]
 
 
-func _round_events() -> Dictionary:
+## `phones`: the sessions playing.
+func _round_events(phones: Array = []) -> Dictionary:
 	var course := DemoCourse.build()
 	var h := course.holes[0]
 	var turn := TurnInfo.new()
 	turn.player_id = "someone"
 	return {
-		round = { course_id = "demo", course_name = "Demo", config = RoundConfig.new().to_dict(), weather = WeatherState.new().to_dict(), players = [] },
+		round = { course_id = "demo", course_name = "Demo", config = RoundConfig.new().to_dict(), weather = WeatherState.new().to_dict(), players = phones.map(func(s: Session) -> Dictionary: return { id = s.my_id }) },
 		hole = { hole = h.to_dict(), index = 0, count = 3 },
 		turn = turn.to_dict(),
 	}
@@ -102,7 +108,7 @@ func test_join_play_and_leave() -> void:
 	check(joined.ok and guest.connected and guest.my_id != "" and guest.my_id != host.my_id, "joined: %s" % joined)
 	check(await wait_until(func() -> bool: return not lobbies.is_empty(), 2.0), "guest sees the lobby")
 	check(lobbies[-1][0].map(func(p: Dictionary) -> String: return p.name) == ["Sam", "Sam 2"], "two different names")
-	var e := _round_events()
+	var e := _round_events([host, guest])
 	host.send_course(DemoCourse.build())
 	host.send_event(&"round", e.round)
 	host.send_event(&"hole", e.hole)
@@ -139,7 +145,7 @@ func test_wrong_code_full_game_and_late_join() -> void:
 	check(not r.ok and r.error.contains("started"), "no joining mid-round: %s" % r)
 	for i in Session.MAX_WRONG_CODES:
 		await _refusal(await _raw_link(opened.code, ["hello", Session.VERSION, target.secret ^ 1, PackedByteArray(), {}]))
-	var text := await _refusal(await _raw_link(opened.code, ["hello", Session.VERSION, target.secret, Crypto.new().generate_random_bytes(32), {}]))
+	var text := await _refusal(await _raw_link(opened.code, _hello(target.secret)))
 	check(text.contains("Too many"), "guessing codes is stopped: " + text)
 	text = await _refusal(await _raw_link(opened.code, ["hello", 999, 0, PackedByteArray(), {}]))
 	check(text.contains("Update"), "other app version is told to update: " + text)
@@ -173,7 +179,7 @@ func test_connection_lost_and_back() -> void:
 	var opened: Dictionary = await host.host(_player("Host"))
 	await guest.join(opened.code, _player("Guest"))
 	var id := guest.my_id
-	var e := _round_events()
+	var e := _round_events([host, guest])
 	host.send_course(DemoCourse.build())
 	host.send_event(&"round", e.round)
 	host.send_event(&"hole", e.hole)
@@ -210,6 +216,96 @@ func test_resumed_round_keeps_places() -> void:
 	var r: Dictionary = await guest.join(opened.code, _player("Guest"))
 	check(r.ok and guest.my_id == id, "guest finds its place in a running round: %s" % r)
 	check(await wait_until(func() -> bool: return not events.is_empty(), 5.0), "and gets the round")
+
+
+## Players are chosen before the course loads, so someone can leave in between.
+func test_leaving_while_the_course_loads() -> void:
+	var host := _phone()
+	var quitter := _phone()
+	var stranger := _phone()
+	var opened: Dictionary = await host.host(_player("Host"))
+	await quitter.join(opened.code, _player("Quitter"))
+	await stranger.join(opened.code, _player("Stranger"))
+	var out := _record(stranger.disconnected, 1)
+	var e := _round_events([host, quitter])
+	var id := quitter.my_id
+	host.send_course(DemoCourse.build())
+	quitter.leave()
+	check(await wait_until(func() -> bool: return not host._seats.has(id), 2.0), "the quitter has left")
+	var left := _record(host.player_left, 1)
+	host.send_event(&"round", e.round)
+	check(await wait_until(func() -> bool: return left == [[id]], 1.0), "and is taken out of the round at once")
+	check(await wait_until(func() -> bool: return out.size() == 1, 2.0), "a phone that isn't in the round is told")
+	check(host._seats.size() == 1, "only the host is left")
+
+
+func test_second_round_reconnects() -> void:
+	var host := _phone()
+	var guest := _phone()
+	_load_courses(guest)
+	var events := _record(guest.event_received, 2)
+	var out := _record(guest.disconnected, 1)
+	var opened: Dictionary = await host.host(_player("Host"))
+	await guest.join(opened.code, _player("Guest"))
+	var e := _round_events([host, guest])
+	host.send_course(DemoCourse.build())
+	host.send_event(&"round", e.round)
+	host.send_event(&"round_over", { holes = [], rows = [] })
+	check(await wait_until(func() -> bool: return events.size() == 2, 5.0), "first round over")
+	guest._link.close()
+	host.send_course(DemoCourse.build())
+	host.send_event(&"round", e.round)
+	check(await wait_until(func() -> bool: return events.size() == 3, 5.0), "back for the next round")
+	host.send_event(&"round_over", { holes = [], rows = [] })
+	await wait_until(func() -> bool: return events.size() == 4, 5.0)
+	host.leave()
+	check(await wait_until(func() -> bool: return not guest.connected, 2.0) and out.is_empty(), "the final scorecard stays up")
+
+
+## Without knowing the code: hold every connection open. Then as a player: flood the host with swings.
+func test_flooding() -> void:
+	var host := _phone()
+	var opened: Dictionary = await host.host(_player("Host"))
+	var idle := []
+	for i in 12:
+		idle.append(NetLink.connect_to("127.0.0.1", JoinCode.read(opened.code, ["127.0.0.1"]).port))
+	await wait_until(func() -> bool:
+		for l: NetLink in idle:
+			l.poll(0.0)
+		return host._newcomers.size() > 0, 2.0)
+	await tree.create_timer(0.2).timeout
+	check(host._newcomers.size() <= Session.MAX_NEWCOMERS_PER_ADDRESS, "one address can't take every place: %d" % host._newcomers.size())
+	for l: NetLink in idle:
+		l.close()
+	await wait_until(func() -> bool: return host._newcomers.is_empty(), 2.0)
+	var guest := _phone()
+	_load_courses(guest)
+	var events := _record(guest.event_received, 2)
+	var commands := _record(host.command_received, 3)
+	var r: Dictionary = await guest.join(opened.code, _player("Guest"))
+	check(r.ok, "a real guest gets in: %s" % r)
+	host.send_course(DemoCourse.build())
+	host.send_event(&"round", _round_events([host, guest]).round)
+	await wait_until(func() -> bool: return events.size() == 1, 5.0)
+	guest.send_command(&"drop", {})
+	for i in 200:
+		guest.send_command(&"swing", { swing = SwingResult.new().to_dict(), practice = true })
+	await tree.create_timer(1.0).timeout
+	check(commands[0][1] == &"drop" and commands.size() >= 2 and commands.size() <= 6, "swings are limited: %d" % commands.size())
+
+
+func test_phone_that_cannot_save_its_key() -> void:
+	var host := _phone()
+	var guest := _phone()
+	guest.key_path = "user://no/such/folder/phone.key"
+	var opened: Dictionary = await host.host(_player("Host"))
+	await guest.join(opened.code, _player("Guest"))
+	var id := guest.my_id
+	host.send_course(DemoCourse.build())
+	guest._link.close()
+	await wait_until(func() -> bool: return not guest.connected, 2.0)
+	check(await wait_until(func() -> bool: return guest.connected and guest.my_id == id, 5.0), "still gets its place back")
+	check(guest._proof("a") != guest._proof("b"), "each host is told something different")
 
 
 func test_hostile_guest() -> void:
@@ -255,21 +351,23 @@ func test_hostile_guest() -> void:
 func test_hostile_host_events() -> void:
 	var e := _round_events()
 	for name: String in e:
-		check(NetGuard.event_ok(name, e[name]), "a good %s is fine" % name)
+		check(not NetGuard.event(name, e[name]).is_empty(), "a good %s is fine" % name)
 		for key: String in NetGuard.EVENTS[StringName(name)]:
 			var broken: Dictionary = e[name].duplicate(true)
 			broken.erase(key)
-			check(not NetGuard.event_ok(name, broken), "%s without %s" % [name, key])
+			check(NetGuard.event(name, broken).is_empty(), "%s without %s" % [name, key])
 	e.turn.lie = 99
-	check(not NetGuard.event_ok(&"turn", e.turn), "unknown surface")
+	check(NetGuard.event(&"turn", e.turn).is_empty(), "unknown surface")
+	var bare := { hole = { tees = e.hole.hole.tees, line = e.hole.hole.line }, index = 0, count = 1 }
+	check(NetGuard.event(&"hole", bare).hole.has("number"), "missing hole details are filled in")
 	e.hole.hole.line = PackedVector2Array()
-	check(not NetGuard.event_ok(&"hole", e.hole), "hole without a line")
-	check(not NetGuard.event_ok(&"menu", {}), "the host can't open menus on a guest")
+	check(NetGuard.event(&"hole", e.hole).is_empty(), "hole without a line")
+	check(NetGuard.event(&"menu", {}).is_empty(), "the host can't open menus on a guest")
 	var deep := {}
 	for i in 50:
 		deep = { a = deep }
 	e.round.config = deep
-	check(not NetGuard.event_ok(&"round", e.round), "endless nesting")
+	check(NetGuard.event(&"round", e.round).is_empty(), "endless nesting")
 	var p := NetGuard.player({ name = "  A\u202E\nvery long name indeed, really  ", level = &"god", tee_index = 900, color = Color(9, 0, 0, 0) }, "id")
 	check(p.name.length() <= 16 and not p.name.contains("\u202E") and not p.name.contains("\n") and p.level == &"amateur" and p.tee_index == 9 and p.color == Color(1, 0, 0, 1), "player cleaned: %s" % p.to_dict())
 
@@ -304,7 +402,7 @@ func test_guard_accepts_every_game_event() -> void:
 	g.event.connect(func(name: StringName, data: Dictionary) -> void:
 		data = bytes_to_var(var_to_bytes(data))
 		seen[name] = true
-		if not NetGuard.event_ok(name, data):
+		if NetGuard.event(name, data).is_empty():
 			refused[name] = data
 		match name:
 			&"hole":

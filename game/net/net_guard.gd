@@ -8,7 +8,7 @@ const NAME_LENGTH := 16
 const MAX_TEXT := 2000
 
 ## What a guest may ask for. Everything else is the host's own business.
-const COMMANDS: Array[StringName] = [&"aim", &"club", &"shape", &"swing_state", &"swing"]
+const COMMANDS: Array[StringName] = [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up"]
 const SWING_STATES: Array[StringName] = [&"idle", &"arming", &"address", &"back", &"down", &"missed"]
 
 ## Every event Game sends, with the fields that must be there. Add new Game events here: guests ignore
@@ -26,8 +26,8 @@ const EVENTS := {
 }
 
 
-## A guest's command with only known, sensible values left, or {} to ignore it.
-static func command(name: StringName, args: Dictionary) -> Dictionary:
+## A guest's command with only known, sensible values left, or null to ignore it.
+static func command(name: StringName, args: Dictionary) -> Variant:
 	match name:
 		&"aim":
 			for key: String in ["deg", "delta"]:
@@ -47,43 +47,55 @@ static func command(name: StringName, args: Dictionary) -> Dictionary:
 				var s: SwingResult = SwingResult.new().from_dict(args.swing)
 				# Wider than any real swing, but small enough that the ball flight stays cheap to compute.
 				s.power = clampf(s.power, 0.0, 2.0)
-				s.omega = clampf(s.omega, 0.0, 60.0)
+				s.omega = clampf(s.omega, 0.0, 15.0 if s.putt else 60.0)
 				s.face_deg = clampf(s.face_deg, -90.0, 90.0)
 				s.path_deg = clampf(s.path_deg, -90.0, 90.0)
 				s.tempo = clampf(s.tempo, 0.0, 50.0)
 				s.strike = clampf(s.strike, 0.0, 1.0)
 				s.back_angle_deg = clampf(s.back_angle_deg, -720.0, 720.0)
 				return { swing = s.to_dict(), practice = args.get("practice") is bool and args.practice }
-	return {}
+		&"drop", &"pick_up":
+			return {}
+	return null
 
 
-## Whether an event from the host is one the rest of the game can safely show.
-static func event_ok(name: StringName, data: Dictionary) -> bool:
+## An event from the host with its contract types cleaned up, or {} if it can't be shown safely.
+static func event(name: StringName, data: Dictionary) -> Dictionary:
 	if not EVENTS.has(name) or not _sane(data):
-		return false
+		return {}
 	for key: String in EVENTS[name]:
 		if typeof(data.get(key)) != EVENTS[name][key]:
-			return false
+			return {}
 	if data.has("lie") and not _surface(data.lie):
-		return false
+		return {}
+	var out := data.duplicate()
+	var ok := true
 	match name:
 		&"round":
-			return data.players.all(func(p: Variant) -> bool: return p is Dictionary and p.get("id") is String)
+			ok = data.players.all(func(p: Variant) -> bool: return p is Dictionary and p.get("id") is String)
+			if ok:
+				out.players = data.players.map(func(p: Dictionary) -> Dictionary: return player(p, p.id).to_dict())
+				out.config = RoundConfig.new().from_dict(data.config).to_dict()
+				out.weather = WeatherState.new().from_dict(data.weather).to_dict()
 		&"hole":
 			var h: HoleData = HoleData.new().from_dict(data.hole)
-			return not h.tees.is_empty() and h.line.size() >= 2
+			ok = not h.tees.is_empty() and h.line.size() >= 2
+			out.hole = h.to_dict()
 		&"turn":
 			var t: TurnInfo = TurnInfo.new().from_dict(data)
-			return t.setup.club_id in Clubs.ORDER and t.balls.values().all(func(b: Variant) -> bool: return b is Vector3)
+			ok = t.setup.club_id in Clubs.ORDER and t.suggested_club in Clubs.ORDER and t.balls.values().all(func(b: Variant) -> bool: return b is Vector3)
+			out.merge(t.to_dict(), true)
 		&"shot", &"practice":
 			var s: ShotResult = ShotResult.new().from_dict(data.shot)
-			return data.club_id in Clubs.ORDER and not s.points.is_empty() and s.points.size() == s.times.size() \
+			ok = data.club_id in Clubs.ORDER and not s.points.is_empty() and s.points.size() == s.times.size() \
 				and s.hit_times.size() == s.hit_kinds.size() and _surface(s.end_surface)
+			out.shot = s.to_dict()
+			out.swing = SwingResult.new().from_dict(data.swing).to_dict()
 		&"scorecard", &"round_over":
-			return data.holes.all(func(h: Variant) -> bool: return h is Dictionary and h.get("number") is int and h.get("par") is int) \
+			ok = data.holes.all(func(h: Variant) -> bool: return h is Dictionary and h.get("number") is int and h.get("par") is int) \
 				and data.rows.all(func(r: Variant) -> bool: return r is Dictionary and r.get("id") is String and r.get("name") is String \
 					and r.get("scores") is Dictionary and r.get("total") is int and r.get("to_par") is int)
-	return true
+	return out if ok else {}
 
 
 ## A player as described by another phone, made safe to show and to play with.

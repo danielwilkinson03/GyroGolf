@@ -4,8 +4,8 @@ extends Node
 ## guests see the host's events and send commands back.
 ##
 ## Messages between phones (see NetLink):
-##   guest: hello [version, secret, key, player], want_course, ready [course hash], command [name, args], bye
-##   host:  welcome [id], refused [reason], lobby [players], course_info [hash], course [hash, size, bytes],
+##   guest: hello [version, secret, proof, player], want_course, ready [course hash], command [name, args], bye
+##   host:  host [its id], welcome [your id], refused [reason], lobby [players], course_info [hash], course [hash, size, bytes],
 ##          event [name, data], notice [text], closed [reason]
 ## A guest gets no events until its course is loaded; then the host sends what it needs to catch up.
 ## That one path serves the start of a round, a slow phone and a phone that comes back.
@@ -24,7 +24,10 @@ const MAX_PLAYERS := 4
 const ID_LENGTH := 16
 const KEY_LENGTH := 32
 const MAX_NEWCOMERS := 8
+const MAX_NEWCOMERS_PER_ADDRESS := 2
 const MAX_WRONG_CODES := 5     ## per phone and minute
+const COMMANDS_PER_SECOND := 60.0
+const SWING_COST := 30.0       ## one swing counts as this many commands: working it out takes a while
 const SILENCE_LIMIT := 10.0
 const HELLO_LIMIT := 5.0
 const JOIN_LIMIT := 10.0
@@ -32,7 +35,7 @@ const NO_GAME := "No game found with that code. Check that both phones are on th
 
 var hosting := false
 var connected := false
-## This phone's player, "" when not in a session. The same phone always gets the same id, so a saved
+## This phone's player, "" when not in a session. The same phone always gets the same id from the same host, so a saved
 ## round can be hosted again later and everyone finds their own ball.
 var my_id := ""
 
@@ -42,6 +45,8 @@ var keep_seat_in_round := 180.0
 var keep_seat_in_lobby := 20.0
 
 var _clock := 0
+var _tasks: Array[int] = []
+var _saved_key := PackedByteArray()
 var _serial := 0               ## goes up on leave(), so unfinished waits know they are stale
 var _ending: Array = []        ## [NetLink, seconds]: said goodbye, waiting for it to arrive
 
@@ -53,6 +58,7 @@ var _newcomers: Array = []     ## [NetLink, seconds]: connected but no valid hel
 var _wrong := {}               ## address -> wrong codes this minute
 var _wrong_age := 0.0
 var _removed := {}             ## ids the host sent away
+var _gone := {}                ## ids that left since the last round, maybe while the course was loading
 var _in_round := false
 var _course_serial := 0
 var _course_hash := ""
@@ -79,6 +85,7 @@ class Seat:
 	var ready := false
 	var course_sent := false
 	var away := 0.0
+	var allowance := COMMANDS_PER_SECOND ## commands it may send right now
 
 
 func _ready() -> void:
@@ -158,6 +165,7 @@ func leave() -> void:
 	_newcomers.clear()
 	_wrong.clear()
 	_removed.clear()
+	_gone.clear()
 	_forget_course()
 	_in_round = false
 	_target = {}
@@ -197,6 +205,7 @@ func send_event(name: StringName, data: Dictionary) -> void:
 			_catch_up.latest = bytes
 	if name == &"round_over":
 		_in_round = false
+		_gone.clear()
 	for seat: Seat in _seats.values():
 		if seat.link and seat.ready:
 			seat.link.send_bytes(bytes)
@@ -215,8 +224,15 @@ func send_course(course: CourseData) -> void:
 		var packed := NetGuard.pack_course(course)
 		var course_hash := _hash(packed.bytes)
 		out.append(course_hash)
-		out.append(var_to_bytes(["course", course_hash, packed.size, packed.bytes])))
+		out.append(var_to_bytes(["course", course_hash, packed.size, packed.bytes]))
+		out.append(packed.size <= NetGuard.MAX_COURSE_UNPACKED and out[1].size() <= NetGuard.MAX_COURSE))
 	if serial != _course_serial or not hosting:
+		return
+	if not out[2]:
+		for id: String in _seats.keys():
+			if id != my_id and _seats.has(id):
+				_send_away(id, "This course is too big to send to other phones.")
+		notice.emit("This course is too big to play with other phones.")
 		return
 	_course_hash = out[0]
 	_course_message = out[1]
@@ -246,9 +262,7 @@ func remove_player(id: String) -> void:
 	if not hosting or id == my_id or not _seats.has(id):
 		return
 	_removed[id] = true
-	if _seats[id].link:
-		_finish(_seats[id].link, ["closed", "The host removed you from the game."])
-	_give_up_seat(id)
+	_send_away(id, "The host removed you from the game.")
 
 
 func _process(_delta: float) -> void:
@@ -277,10 +291,14 @@ func _run_host(delta: float) -> void:
 		var tcp := _server.take_connection()
 		var link := NetLink.new(tcp)
 		link.address = tcp.get_connected_host()
-		if _newcomers.size() >= MAX_NEWCOMERS or not JoinCode.is_private(link.address):
+		var same := _newcomers.filter(func(n: Array) -> bool: return n[0].address == link.address)
+		if same.size() >= MAX_NEWCOMERS_PER_ADDRESS or not JoinCode.is_private(link.address):
 			link.close()
-		else:
-			_newcomers.append([link, 0.0])
+			continue
+		if _newcomers.size() >= MAX_NEWCOMERS:
+			_newcomers.pop_front()[0].close()
+		link.send(["host", my_id])
+		_newcomers.append([link, 0.0])
 	for n: Array in _newcomers.duplicate():
 		var link: NetLink = n[0]
 		n[1] += delta
@@ -296,6 +314,7 @@ func _run_host(delta: float) -> void:
 			continue
 		var seat: Seat = _seats[id]
 		if seat.link:
+			seat.allowance = minf(seat.allowance + COMMANDS_PER_SECOND * delta, COMMANDS_PER_SECOND)
 			_hear_guest(id, seat, seat.link.poll(delta))
 		else:
 			seat.away += delta
@@ -315,8 +334,6 @@ func _greet(link: NetLink, messages: Array[Array]) -> void:
 		_wrong[link.address] = _wrong.get(link.address, 0) + 1
 		return _finish(link, ["refused", NO_GAME])
 	var id := _id_of(m[3])
-	if id == my_id:
-		return _finish(link, ["refused", "This phone is already hosting the game."])
 	if _removed.has(id):
 		return _finish(link, ["refused", "The host removed you from the game."])
 	var added := not _seats.has(id)
@@ -329,6 +346,7 @@ func _greet(link: NetLink, messages: Array[Array]) -> void:
 		new_seat.player = NetGuard.player(m[4], id)
 		new_seat.player.name = _unused_name(new_seat.player.name)
 		_seats[id] = new_seat
+		_gone.erase(id)
 	var seat: Seat = _seats[id]
 	var returned := seat.link == null and seat.away > 0.0
 	if seat.link:
@@ -356,8 +374,10 @@ func _hear_guest(id: String, seat: Seat, messages: Array) -> void:
 		match m[0]:
 			"command":
 				if m.size() == 3 and (m[1] is String or m[1] is StringName) and m[2] is Dictionary and seat.ready and _in_round:
-					var args := NetGuard.command(StringName(m[1]), m[2])
-					if not args.is_empty():
+					var args: Variant = NetGuard.command(StringName(m[1]), m[2])
+					var cost := SWING_COST if m[1] == "swing" else 1.0
+					if args != null and seat.allowance >= cost:
+						seat.allowance -= cost
 						command_received.emit(id, StringName(m[1]), args)
 			"want_course":
 				if not seat.course_sent and _course_hash != "":
@@ -385,22 +405,38 @@ func _hear_guest(id: String, seat: Seat, messages: Array) -> void:
 func _give_up_seat(id: String) -> void:
 	var player_name: String = _seats[id].player.name
 	_seats.erase(id)
+	_gone[id] = true
 	_tell_everyone("%s left the game." % player_name)
 	_send_lobby()
 	player_left.emit(id)
 
 
-## A saved round can include phones that haven't joined yet: keep places for them.
+func _send_away(id: String, reason: String) -> void:
+	if _seats[id].link:
+		_finish(_seats[id].link, ["closed", reason])
+	_give_up_seat(id)
+
+
+## Makes the seats match a round that is starting. Its players were chosen before the course loaded,
+## and a saved round has its own: some may have left by now, and some may not have joined yet.
 func _expect_players(players: Array) -> void:
-	var added := false
+	var ids := players.map(func(p: Dictionary) -> String: return p.id)
+	for id: String in _seats.keys():
+		if id != my_id and not id in ids:
+			if _seats[id].link:
+				_finish(_seats[id].link, ["closed", "The host started a round without you."])
+			_seats.erase(id)
 	for p: Dictionary in players:
-		if p.id.length() == ID_LENGTH and not _seats.has(p.id) and not _removed.has(p.id):
-			var seat := Seat.new()
-			seat.player = NetGuard.player(p, p.id)
-			_seats[p.id] = seat
-			added = true
-	if added:
-		_send_lobby()
+		if p.id.length() != ID_LENGTH or _seats.has(p.id):
+			continue
+		if _gone.has(p.id) or _removed.has(p.id):
+			# Deferred, because Game is still busy announcing the round.
+			player_left.emit.call_deferred(p.id)
+			continue
+		var seat := Seat.new()
+		seat.player = NetGuard.player(p, p.id)
+		_seats[p.id] = seat
+	_send_lobby()
 
 
 func _send_lobby() -> void:
@@ -455,6 +491,8 @@ func _run_guest(delta: float) -> void:
 	if _away >= 0.0:
 		_away += delta
 		if _away > keep_seat_in_round:
+			if _round_finished:
+				return leave() # the final scorecard stays up
 			return _end("The connection to the host's phone was lost.")
 	if connected:
 		var link := _link
@@ -466,8 +504,6 @@ func _run_guest(delta: float) -> void:
 			link.close()
 			_link = null
 			connected = false
-			if _round_finished:
-				return leave()
 			_away = 0.0
 			_attempt_age = 0.0
 			notice.emit("Connection lost. Reconnecting…")
@@ -481,10 +517,11 @@ func _run_guest(delta: float) -> void:
 		if connected:
 			return
 	for link in _tries:
-		link.poll(delta)
+		var messages := link.poll(delta)
 		if link.is_open() and not _link:
 			_link = link
-			_link.send(["hello", VERSION, _target.secret, _key(), _me.to_dict()])
+			for m in messages:
+				_hear_host(m)
 	if _link and not _tries.is_empty():
 		for link in _tries:
 			if link != _link:
@@ -503,6 +540,9 @@ func _run_guest(delta: float) -> void:
 
 func _hear_host(m: Array) -> void:
 	match m[0]:
+		"host":
+			if not connected and m.size() == 2 and m[1] is String and m[1].length() == ID_LENGTH:
+				_link.send(["hello", VERSION, _target.secret, _proof(m[1]), _me.to_dict()])
 		"welcome":
 			if connected or m.size() != 2 or not (m[1] is String and m[1].length() == ID_LENGTH):
 				return
@@ -546,14 +586,16 @@ func _hear_host(m: Array) -> void:
 		"event":
 			if connected and m.size() == 3 and (m[1] is String or m[1] is StringName) and m[2] is Dictionary and _loaded_hash != "":
 				var name := StringName(m[1])
-				if NetGuard.event_ok(name, m[2]):
+				var data := NetGuard.event(name, m[2])
+				if not data.is_empty():
 					_round_finished = name == &"round_over"
-					event_received.emit(name, m[2])
+					event_received.emit(name, data)
 				else:
 					push_warning("Ignored a bad '%s' event from the host" % NetGuard.text(m[1], 32))
 
 
 func _offer_course(course_hash: String) -> void:
+	_round_finished = false
 	if course_hash == _loaded_hash:
 		_link.send(["ready", course_hash])
 	elif course_hash != _wanted_hash or not _loading:
@@ -600,15 +642,22 @@ static func _step(last: int) -> float:
 	return minf((Time.get_ticks_usec() - last) / 1e6, 0.25)
 
 
-## Proves this is the same phone when it comes back. Never shown, logged or sent to guests.
+## This phone's secret. Never shown, logged or sent.
 func _key() -> PackedByteArray:
-	var key := FileAccess.get_file_as_bytes(key_path)
-	if key.size() != KEY_LENGTH:
-		key = Crypto.new().generate_random_bytes(KEY_LENGTH)
+	if _saved_key.is_empty():
+		_saved_key = FileAccess.get_file_as_bytes(key_path) if FileAccess.file_exists(key_path) else PackedByteArray()
+	if _saved_key.size() != KEY_LENGTH:
+		_saved_key = Crypto.new().generate_random_bytes(KEY_LENGTH)
 		var f := FileAccess.open(key_path, FileAccess.WRITE)
-		if f:
-			f.store_buffer(key)
-	return key
+		if not f or not f.store_buffer(_saved_key):
+			Platform.log_line("net", "Could not save this phone's key")
+	return _saved_key
+
+
+## Tells a host that this is the same phone as last time. Different for every host, so one host can't
+## use it to pose as this player in another's game.
+func _proof(host_id: String) -> PackedByteArray:
+	return (_key() + host_id.to_ascii_buffer()).hex_encode().sha256_buffer()
 
 
 static func _id_of(key: PackedByteArray) -> String:
@@ -624,6 +673,15 @@ static func _hash(bytes: PackedByteArray) -> String:
 
 func _in_background(work: Callable) -> void:
 	var id := WorkerThreadPool.add_task(work)
+	_tasks.append(id)
 	while not WorkerThreadPool.is_task_completed(id):
 		await get_tree().process_frame
+	_tasks.erase(id)
 	WorkerThreadPool.wait_for_task_completion(id)
+
+
+## Godot crashes if the app closes while one of these is still running.
+func _exit_tree() -> void:
+	for id in _tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_tasks.clear()
