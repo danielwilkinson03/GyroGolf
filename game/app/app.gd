@@ -14,6 +14,7 @@ var audio := GameAudio.new()
 var library := CourseLibrary.new()
 var weather := WeatherService.new()
 var session := Session.new()
+var performance := PerformanceGuard.new()
 var detector := SwingDetector.new()
 var calibration: Calibration
 var game: Game
@@ -30,7 +31,7 @@ var _load_serial := 0
 
 func _ready() -> void:
 	_load_settings()
-	for node: Node in [view, stage, audio, library, weather, session, ui]:
+	for node: Node in [view, stage, audio, library, weather, session, performance, ui]:
 		node.name = node.get_script().get_global_name()
 		add_child(node)
 	ui.command.connect(_on_command)
@@ -56,7 +57,10 @@ func _ready() -> void:
 		_tell(&"notice", { text = reason }))
 	Platform.motion.connect(_on_motion)
 	Platform.cast_changed.connect(func(on: bool) -> void: _tell(&"cast", { on = on }))
-	Platform.device_changed.connect(func(info: Dictionary) -> void: _tell(&"device", info))
+	Platform.device_changed.connect(func(info: Dictionary) -> void:
+		performance.device_changed(info)
+		_tell(&"device", info))
+	performance.quality_changed.connect(view.set_quality)
 	# Any web page can open a join link, so the player confirms first.
 	Platform.join_link.connect(func(text: String) -> void: _tell(&"join_request", { code = text, in_round = _in_round() }))
 	detector.address_set.connect(func() -> void:
@@ -227,6 +231,7 @@ func _prepare_course(course: CourseData) -> void:
 	stage.set_course(course)
 	ui.set_course(course)
 	await view.load_course(course)
+	performance.ignore_until_now()
 
 
 func _new_game() -> void:
@@ -335,7 +340,8 @@ func _calibrate() -> void:
 
 func _apply_settings() -> void:
 	settings.profile.left_handed = settings.player.left_handed
-	view.set_quality(&"medium" if settings.quality == &"auto" else settings.quality)
+	performance.auto = settings.quality == &"auto"
+	view.set_quality(PerformanceGuard.LEVELS[performance.level] if performance.auto else settings.quality)
 	audio.set_volume(settings.effects_volume, settings.ambience_volume)
 	Platform.haptics_on = settings.haptics
 

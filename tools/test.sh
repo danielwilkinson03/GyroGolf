@@ -1,9 +1,22 @@
 #!/usr/bin/env bash
-# All automated tests, or only files whose name contains $1. Fails on any script error.
+# All automated tests, or only files whose name contains $1. Each file runs on its own, several at
+# once. Fails on any script error.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-LOG=$(mktemp)
-"$GODOT" --headless --path "$ROOT/game" --import >"$LOG" 2>&1 || { cat "$LOG"; exit 1; }
-if grep -E "SCRIPT ERROR|Parse Error" -A3 "$LOG"; then exit 1; fi
-"$GODOT" --headless --path "$ROOT/game" -s res://tests/run.gd -- "$@" 2>&1 | tee "$LOG"
-if grep -qE "SCRIPT ERROR|Parse Error" "$LOG"; then echo "Script errors above"; exit 1; fi
+LOGS=$(mktemp -d)
+"$GODOT" --headless --path "$ROOT/game" --import >"$LOGS/import" 2>&1 || { cat "$LOGS/import"; exit 1; }
+if grep -E "SCRIPT ERROR|Parse Error" -A3 "$LOGS/import"; then exit 1; fi
+
+run_file() {
+  local name=$1 log=$LOGS/$1.log ok=1 start=$SECONDS
+  "$GODOT" --headless --path "$ROOT/game" -s res://tests/run.gd -- "$name" >"$log" 2>&1 || ok=
+  if grep -qE "SCRIPT ERROR|Parse Error" "$log"; then ok=; fi
+  if [ -n "$ok" ]; then
+    echo "ok   $name: $(tail -n 50 "$log" | grep -E '^[0-9]+ tests,'), $((SECONDS - start)) s"
+  else
+    echo "FAIL $name"; cat "$log"; return 1
+  fi
+}
+export -f run_file; export GODOT ROOT LOGS
+find "$ROOT/game/tests" -name "test_*${1:-}*.gd" ! -name test_case.gd -printf '%f\n' | sort |
+  xargs -P "$(nproc)" -I{} bash -c 'run_file {}' && echo "ALL TESTS PASSED" || { echo "TESTS FAILED"; exit 1; }
