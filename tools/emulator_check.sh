@@ -5,6 +5,7 @@
 set -u
 APK=$1; OUT=$2; APP=app.gyrogolf.play
 mkdir -p "$OUT"
+DRAW_WITH=${DRAW_WITH:---rendering-method,gl_compatibility}
 
 fail() {
   echo "EMULATOR CHECK FAILED: $*"
@@ -30,15 +31,27 @@ wait_for() { # stage seconds
   done
   fail "never reached '$1' in $2 seconds"
 }
-picture() { # name. The app must be what is on the screen, with no pop-up over it.
+blank() { # picture. A drawn screen has hundreds of colours, even in the menu.
+  python3 -c '
+import sys
+from PIL import Image
+colours = Image.open(sys.argv[1]).convert("RGB").resize((600, 270)).getcolors(200)
+sys.exit(0 if colours else 1)' "$1"
+}
+picture() { # name. The app must be what is on the screen, drawn, with no pop-up over it.
   local focus
   for _ in $(seq 45); do # the emulator is slow to bring a window to the front
     focus=$(adb shell dumpsys window | grep mCurrentFocus)
     case $focus in *"$APP"*) break ;; esac
     sleep 1
   done
-  adb exec-out screencap -p >"$OUT/$1.png"
   case $focus in *"$APP"*) ;; *) fail "something else covers the app at '$1': $focus" ;; esac
+  for _ in $(seq 10); do
+    adb exec-out screencap -p >"$OUT/$1.png"
+    blank "$OUT/$1.png" || return 0
+    sleep 1
+  done
+  fail "the screen is blank at '$1'"
 }
 
 adb wait-for-device
@@ -49,7 +62,7 @@ adb install -r "$APK" || fail "could not install"
 adb logcat -c
 # The emulator's software Vulkan stops drawing after a few frames, so the app runs on OpenGL here.
 # This checks that the app works on Android; tools/screenshots.sh checks the real Vulkan picture.
-adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility,--,--autoplay" || fail "could not open"
+adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "$DRAW_WITH,--,--autoplay" || fail "could not open"
 wait_for menu 180
 sleep 3; picture 1-menu
 wait_for tee 300
