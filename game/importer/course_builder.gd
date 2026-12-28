@@ -199,14 +199,15 @@ func _sample_heights(heights: HeightMap) -> void:
 	c.cols = ceili(_rect.size.x / c.cell) + 1
 	c.rows = ceili(_rect.size.y / c.cell) + 1
 	c.heights = heights.sample(c.origin, c.cell, c.cols, c.rows)
-	if _seas.has(true):
-		# Some surveys include the sea floor, which would put cliffs along every shore.
+	if _map.by_sea:
 		for i in c.heights.size():
-			c.heights[i] = maxf(c.heights[i], -1.0)
+			c.heights[i] = maxf(c.heights[i], 0.6) # dry land; the sea itself is lowered to 0 later
 	var low := INF
 	for h in c.heights:
 		low = minf(low, h)
 	c.altitude_m = floorf(low)
+	if _map.by_sea:
+		c.altitude_m = minf(c.altitude_m, 0.0)
 	for i in c.heights.size():
 		c.heights[i] -= c.altitude_m
 
@@ -349,8 +350,7 @@ func _climate(canopy: CanopyMap) -> String:
 	for box: Array in [[31.0, 37.5, -116.8, -106.0], [22.0, 31.0, -116.0, -104.0], [12.0, 33.0, -17.0, 60.0], [-32.0, -19.0, 118.0, 145.0], [-31.0, -17.0, 13.0, 21.0]]:
 		if lat > box[0] and lat < box[1] and lon > box[2] and lon < box[3]:
 			return "desert"
-	var by_sea: bool = _map.shapes.any(func(s: Dictionary) -> bool: return s.tags.get("natural") == "coastline")
-	if by_sea and absf(lat) > 35.0:
+	if _map.by_sea and absf(lat) > 35.0:
 		var covered := 0
 		for i in 900:
 			var p := _rect.position + _rect.size * Vector2(i % 30 + 0.5, i / 30 + 0.5) / 30.0

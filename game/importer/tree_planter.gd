@@ -140,7 +140,7 @@ func _hole_distance(p: Vector2) -> float:
 func _save() -> void:
 	if _found.size() > MAX_TREES:
 		for t in _found:
-			t.away = _hole_distance(t.pos)
+			t.away = _hole_distance(t.pos) * _rng.randf_range(0.5, 1.7) # thins out, no hard edge
 		_found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.away < b.away)
 		_found.resize(MAX_TREES)
 	for t in _found:

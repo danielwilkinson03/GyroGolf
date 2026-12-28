@@ -4,9 +4,10 @@ extends Node
 
 signal progress(fraction: float, message: String)
 
-const _SEARCH := "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=en&limit=20&q="
+const _SEARCH := "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=en&limit=30&q="
 ## The first is open to any project; the second asks apps to go easy, so it is only the fallback.
 const _MAPS: Array[String] = ["https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter"]
+const _MAP_PATIENCE_MS := 120000
 const _MAX_SIDE_DEG := 0.09       ## about 10 km
 
 const NO_INTERNET := "Couldn't reach the course map. Check your internet connection and try again."
@@ -31,27 +32,43 @@ func search(text: String) -> Dictionary:
 	add_child(fetcher)
 	var found: Array[Dictionary] = []
 	var answered := false
-	var spot := {}
-	var queries := [text] if text.to_lower().contains("golf") else [text + " golf course", text]
-	for q: String in queries:
-		var list: Variant = await _ask_search(fetcher, q)
+	var words := _own_words(text)
+	var queries := _queries(text, words)
+	for i in queries.size():
+		var list: Variant = await _ask_search(fetcher, queries[i])
 		if not list is Array:
 			continue
 		answered = true
 		for r: Variant in list:
-			if not r is Dictionary:
-				continue
-			var hit := _hit(r)
+			var hit := _hit(r) if r is Dictionary else {}
 			if not hit.is_empty() and not found.any(func(f: Dictionary) -> bool: return f.ref == hit.ref):
+				hit.order = found.size() - 100 * words.filter(func(w: String) -> bool: return hit.name.containsn(w.trim_suffix(","))).size()
 				found.append(hit)
-			elif spot.is_empty() and q == text and r.get("category") in ["boundary", "place"]:
-				spot = r
-	if found.is_empty() and not spot.is_empty():
-		found = await _courses_near(fetcher, str(spot.get("lat")).to_float(), str(spot.get("lon")).to_float(), str(spot.get("name", "")))
+		# Several words that all fit name one course. A single word may also be a town, so look round it.
+		if found.size() and (i >= 1 or words.size() > 1 and found.any(func(f: Dictionary) -> bool: return f.order <= -100 * words.size() + 30)):
+			break
+	found.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.order < y.order)
 	fetcher.queue_free()
 	if not answered:
 		return { ok = false, error = NO_INTERNET, results = [] }
 	return { ok = true, error = "" if found.size() else "No golf courses found for \"%s\". Try the course's full name or the nearest town." % text, results = found }
+
+
+## The search only answers when every word fits, and names differ: people type "Kapalua Plantation
+## Course", the map says "Kapalua Golf". So also ask what is near the words that matter.
+static func _queries(text: String, words: Array) -> PackedStringArray:
+	var out := PackedStringArray([text if text.containsn("golf") else text + " golf course"])
+	if words.size():
+		out.append("golf course near " + " ".join(words))
+		out.append(" ".join(words) + " golf course")
+		if words.size() > 1:
+			out.append("golf course near " + words[0])
+	return out
+
+
+static func _own_words(text: String) -> Array:
+	const COMMON := ["golf", "course", "courses", "club", "links", "country", "the", "resort", "gc", "cc", "at", "of", "and", "&", "no.", "near", "real", "de"]
+	return Array(text.split(" ", false)).filter(func(w: String) -> bool: return not w.to_lower() in COMMON)
 
 
 ## Awaitable. {error, courses: Array[CourseData]}. `error` is empty when it worked.
@@ -99,7 +116,7 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 		return { error = "That course is too large to import.", courses = [] }
 
 	progress.emit(0.4, "Measuring the ground")
-	var heights := await HeightMap.download(_fetcher, map.frame, land, func(f: float) -> void: progress.emit(0.4 + 0.15 * f, "Measuring the ground"))
+	var heights := await HeightMap.download(_fetcher, map.frame, land, map.by_sea, func(f: float) -> void: progress.emit(0.4 + 0.15 * f, "Measuring the ground"))
 	if not heights:
 		return { error = "Couldn't download the ground heights. Try again.", courses = [] }
 	progress.emit(0.55, "Finding the trees")
@@ -108,7 +125,7 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 		return {}
 
 	var courses: Array[CourseData] = []
-	var course_name := str(map.course.name if map.course.name != "" else hit.get("name", "Golf course")).left(80)
+	var course_name := str(hit.get("name", "Golf course")).left(80)
 	for i: int in read.loops.size():
 		progress.emit(0.7 + 0.28 * i / read.loops.size(), "Shaping greens, bunkers and water")
 		var loop: Dictionary = read.loops[i]
@@ -129,14 +146,20 @@ func _ask_map(fetcher: Fetcher, query: String) -> Dictionary:
 	var ready_at := [0, 0]
 	var a := {}
 	var worst := 0
-	for attempt in 8:
-		var i := attempt % _MAPS.size()
+	var start := Time.get_ticks_msec()
+	var i := -1
+	while Time.get_ticks_msec() - start < _MAP_PATIENCE_MS:
+		i = (i + 1) % _MAPS.size()
 		while Time.get_ticks_msec() < ready_at[i] and not fetcher.cancelled:
 			await get_tree().process_frame
 		a = await fetcher.fetch(_MAPS[i], 40000000, 60.0, PackedStringArray(), "data=" + query.uri_encode())
 		if a.code == 200 or a.code == 400 or fetcher.cancelled:
 			return a
 		worst = maxi(worst, a.code)
+		if worst > 0:
+			progress.emit(0.02, "The free map service is busy, still trying")
+		elif i == _MAPS.size() - 1 and Time.get_ticks_msec() - start > 20000:
+			break # nothing answers at all: no internet
 		ready_at[i] = Time.get_ticks_msec() + 1000 * clampi(str(a.headers.get("retry-after", "5")).to_int(), 3, 15)
 	a.code = worst
 	return a
@@ -149,13 +172,16 @@ func _in_background(work: Callable) -> void:
 	WorkerThreadPool.wait_for_task_completion(task)
 
 
-## The search service allows one question a second.
+## The search service allows one question a second, and sometimes turns one away for no reason.
 func _ask_search(fetcher: Fetcher, q: String) -> Variant:
-	while Time.get_ticks_msec() - _last_search < 1100:
-		await get_tree().process_frame
-	_last_search = Time.get_ticks_msec()
-	var a := await fetcher.fetch(_SEARCH + q.uri_encode(), 2000000, 15.0)
-	return JSON.parse_string(a.body.get_string_from_utf8()) if a.code == 200 else null
+	for wait_ms: int in [1100, 2500]:
+		while Time.get_ticks_msec() - _last_search < wait_ms:
+			await get_tree().process_frame
+		var a := await fetcher.fetch(_SEARCH + q.uri_encode(), 2000000, 15.0)
+		_last_search = Time.get_ticks_msec()
+		if a.code == 200:
+			return JSON.parse_string(a.body.get_string_from_utf8())
+	return null
 
 
 static func _hit(r: Dictionary) -> Dictionary:
@@ -177,28 +203,6 @@ static func _hit(r: Dictionary) -> Dictionary:
 		if part != "" and not place.has(part):
 			place.append(part)
 	return { ref = str(r.osm_type)[0] + str(int(r.osm_id)), name = str(r.name).left(80), place = ", ".join(place).left(80), lat = str(r.lat).to_float(), lon = str(r.lon).to_float(), box = box }
-
-
-## For a search that names a town: the courses round it, nearest first.
-func _courses_near(fetcher: Fetcher, lat: float, lon: float, town: String) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var q := '[out:json][timeout:25];wr["leisure"="golf_course"]["name"](around:25000,%.4f,%.4f);out tags bb 60;' % [lat, lon]
-	var a := await _ask_map(fetcher, q)
-	var json: Variant = JSON.parse_string(a.body.get_string_from_utf8()) if a.code == 200 else null
-	if not json is Dictionary or not json.get("elements") is Array:
-		return out
-	for e: Variant in json.elements:
-		if not e is Dictionary or not e.get("bounds") is Dictionary or not e.get("tags") is Dictionary:
-			continue
-		var b: Dictionary = e.bounds
-		var box := [b.get("minlat"), b.get("minlon"), b.get("maxlat"), b.get("maxlon")]
-		if _good_box(box):
-			var mid := Vector2(box[1] + box[3], box[0] + box[2]) * 0.5
-			out.append({ ref = str(e.type)[0] + str(int(e.id)), name = str(e.tags.name).left(80), place = "Near " + town.left(60), lat = mid.y, lon = mid.x, box = box })
-	var squash := cos(deg_to_rad(lat))
-	var away := func(h: Dictionary) -> float: return Vector2((h.lon - lon) * squash, h.lat - lat).length()
-	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return away.call(x) < away.call(y))
-	return out.slice(0, 20)
 
 
 ## [south, west, north, east] of a sensible size.

@@ -11,6 +11,9 @@ var values := PackedFloat32Array()
 ## True where the source is a laser or fine survey, so small shapes on the ground are real.
 var fine := false
 var sources := {}
+## Some surveys include the sea floor. By the sea, ground below sea level is cut off before
+## smoothing, or every shore would get a cliff.
+var lowest := -1000.0
 
 
 static func area_pixels(frame: GeoFrame, area: Rect2) -> Rect2i:
@@ -20,8 +23,9 @@ static func area_pixels(frame: GeoFrame, area: Rect2) -> Rect2i:
 
 
 ## Awaitable. Null if heights could not be downloaded.
-static func download(fetcher: Fetcher, p_frame: GeoFrame, area: Rect2, on_progress: Callable) -> HeightMap:
+static func download(fetcher: Fetcher, p_frame: GeoFrame, area: Rect2, by_sea: bool, on_progress: Callable) -> HeightMap:
 	var m := HeightMap.new()
+	m.lowest = 0.0 if by_sea else -1000.0
 	m.frame = p_frame
 	m.rect = area_pixels(p_frame, area)
 	var requests: Array[Dictionary] = []
@@ -46,7 +50,7 @@ static func download(fetcher: Fetcher, p_frame: GeoFrame, area: Rect2, on_progre
 
 func _read(tiles: Array[Vector2i], answers: Array[Dictionary]) -> bool:
 	var canvas := Image.create_empty(rect.size.x, rect.size.y, false, Image.FORMAT_RGB8)
-	var fine_tiles := 0
+	var blur_m := 0.0
 	for i in tiles.size():
 		var img := Image.new()
 		if img.load_png_from_buffer(answers[i].body) != OK or img.get_size() != Vector2i(256, 256):
@@ -56,17 +60,24 @@ func _read(tiles: Array[Vector2i], answers: Array[Dictionary]) -> bool:
 		var source := str(answers[i].headers.get("x-amz-meta-x-imagery-sources", ""))
 		for s in source.split(","):
 			sources[s.strip_edges().get_slice("/", 0)] = true
-		if source.contains("ned19") or source.contains("ned13") or source.contains("3dep") or source.contains("uk_lidar") or source.contains("data_gov"):
-			fine_tiles += 1
-	fine = fine_tiles * 2 > tiles.size()
+		blur_m += _blur_for(source) / tiles.size()
+	fine = blur_m < 12.0
 	var d := canvas.get_data()
 	values.resize(rect.size.x * rect.size.y)
 	for i in values.size():
-		values[i] = d[i * 3] * 256.0 + d[i * 3 + 1] + d[i * 3 + 2] / 256.0 - 32768.0
-	# Coarse satellite heights carry metres of noise; laser ones only need their steps taken off.
-	var metres := frame.mx * _STEP
-	_blur(maxi(1, roundi((4.0 if fine else 16.0) / metres)))
+		values[i] = maxf(d[i * 3] * 256.0 + d[i * 3 + 1] + d[i * 3 + 2] / 256.0 - 32768.0, lowest)
+	_blur(maxi(1, roundi(blur_m / (frame.mx * _STEP))))
 	return true
+
+
+## Metres to smooth over. 3 m laser surveys only need their steps taken off, 10 m ones have bigger
+## steps, and satellite heights carry metres of noise.
+static func _blur_for(source: String) -> float:
+	if source.contains("ned19") or source.contains("lidar"):
+		return 4.0
+	if source.contains("ned") or source.contains("3dep"):
+		return 9.0
+	return 16.0
 
 
 ## Three box blurs in each direction come very close to a smooth bell-shaped one.

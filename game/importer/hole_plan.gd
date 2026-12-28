@@ -19,7 +19,7 @@ class Draft:
 		return line[0]
 
 
-const _MAX_LOOPS := 4
+const _MAX_LOOPS := 6
 
 
 ## The loops of holes on this course, main one first: [{name, holes: Array[Draft], guessed: bool}].
@@ -57,7 +57,8 @@ static func _of(map: OsmMap, surface: int) -> Array[Dictionary]:
 static func _drafts(map: OsmMap) -> Array[Draft]:
 	var ours: Array[Draft] = []
 	var stray: Array[Draft] = []
-	var course_name := str(map.course.name).to_lower()
+	var course_name := _loop_name(map.course.name).to_lower()
+	var stems := map.hole_lines.map(func(h: Dictionary) -> String: return _name_stem(str(h.tags.get("name:en", h.tags.get("name", "")))))
 	for h in map.hole_lines:
 		var t: Dictionary = h.tags
 		var d := Draft.new()
@@ -68,15 +69,18 @@ static func _drafts(map: OsmMap) -> Array[Draft]:
 		if d.par < 3:
 			d.par = 0
 		d.stroke_index = clampi(_first_number(str(t.get("handicap", t.get("handicap:men", "")))), 0, 18)
-		d.name = str(t.get("name", "")).left(40)
-		if d.name.is_valid_int() or d.name.to_lower().begins_with("hole ") or d.name == ref:
-			d.name = ""
-		d.loop = str(t.get("golf:course:name", t.get("course:name", ""))).left(60)
+		d.name = str(t.get("name:en", t.get("name", ""))).left(40)
+		var stem := _name_stem(d.name)
+		d.loop = _loop_name(str(t.get("golf:course:name", t.get("course:name", ""))).left(60))
+		if d.loop == "" and stem != d.name and stems.count(stem) >= 3:
+			d.loop = _loop_name(stem) # "Valley 10", "Valley 11": this is the Valley course
 		if d.loop == "" and ref.length() > 1 and not ref[0].is_valid_int() and d.number > 0:
 			d.loop = ref.rstrip("0123456789 -#")
+		if stem != d.name:
+			d.name = "" # just a number
 		if Shapes.line_length(d.line) < 25.0:
 			continue
-		match _owner(map, d.line, d.loop.to_lower(), course_name):
+		match _owner(map, d, course_name):
 			1: ours.append(d)
 			0: stray.append(d)
 	# Lines outside every outline only fill numbers this course is missing.
@@ -87,24 +91,43 @@ static func _drafts(map: OsmMap) -> Array[Draft]:
 
 
 ## 1 = this course's, 0 = nobody's but close by, -1 = another course's.
-static func _owner(map: OsmMap, line: PackedVector2Array, loop: String, course_name: String) -> int:
-	if loop != "" and course_name != "":
-		if loop == course_name:
-			return 1
-		for o in map.others:
-			if str(o.name).to_lower() == loop:
-				return -1
-	var inside := _share_inside(map.course, line)
+static func _owner(map: OsmMap, d: Draft, course_name: String) -> int:
+	var loop := d.loop.to_lower()
+	if loop != "" and loop == course_name:
+		return 1
+	var inside := _share_inside(map.course, d.line)
+	var smallest := INF
+	var other := {}
 	for o in map.others:
-		if o.area < map.course.area or inside < 0.5:
-			if _share_inside(o, line) > maxf(0.5, inside - 0.2):
-				return -1
+		if loop != "" and _loop_name(o.name).to_lower() == loop:
+			other = o
+			break
+		if (o.area < map.course.area or inside < 0.5) and o.area < smallest and _share_inside(o, d.line) > maxf(0.5, inside - 0.2):
+			other = o
+			smallest = o.area
+	if not other.is_empty():
+		# A club's outline can hold the outlines of its courses. Those are loops of this course.
+		if other.area > map.course.area or _share_inside(map.course, other.pieces[0][0]) < 0.6:
+			return -1
+		if d.loop == "":
+			d.loop = _loop_name(other.name)
+		return 1
 	if inside >= 0.5:
 		return 1
 	for rings: Array in map.course.pieces:
-		if Shapes.edge_distance(rings[0], Shapes.point_along(line, Shapes.line_length(line) * 0.5)) < 80.0:
+		if Shapes.edge_distance(rings[0], Shapes.point_along(d.line, Shapes.line_length(d.line) * 0.5)) < 80.0:
 			return 0
 	return -1
+
+
+## "Faldo 14th" and "Hole 2, Par 4" are numbers, not names. Returns what is left without them.
+static func _name_stem(name: String) -> String:
+	return RegEx.create_from_string("(?i)[\\s,#-]*(hole)?[\\s#-]*\\d+(st|nd|rd|th)?([\\s,-]*par\\s*\\d)?$").sub(name, "").strip_edges()
+
+
+## "The Majlis Course" and "Majlis" are the same loop.
+static func _loop_name(name: String) -> String:
+	return RegEx.create_from_string("(?i)^the\\s+|\\s+(course|holes?|nine)$").sub(name.strip_edges(), "", true)
 
 
 static func _share_inside(c: Dictionary, line: PackedVector2Array) -> float:
@@ -265,46 +288,31 @@ static func par_for(length: float) -> int:
 
 ## Clubs often map 27 or 36 holes together. Follows each loop from green to next tee.
 static func _split_loops(drafts: Array[Draft]) -> Array[Dictionary]:
-	var numbered := drafts.filter(func(d: Draft) -> bool: return d.number > 0)
-	var loose := drafts.filter(func(d: Draft) -> bool: return d.number <= 0)
-	var chains: Array[Array] = []
-	if numbered.is_empty():
-		chains.append(_walk_order(loose))
-		loose = []
-	else:
-		chains = _chains(numbered)
+	var chains := _chains(drafts.filter(func(d: Draft) -> bool: return d.number > 0))
+	chains.sort_custom(func(a: Array, b: Array) -> bool: return a.size() > b.size())
+	var loose := {}
+	for d in drafts:
+		if d.number <= 0:
+			loose.get_or_add(d.loop, []).append(d)
+	for loop: String in loose:
+		var home := chains.filter(func(c: Array) -> bool: return _same_loop(c, loose[loop]))
+		if home.is_empty():
+			chains.append(_walk_order(loose[loop]))
+		else:
+			for d: Draft in loose[loop]:
+				_fill_gap(home[0], d)
 	var out: Array[Dictionary] = []
 	for chain in chains:
 		var name := ""
 		for d: Draft in chain:
 			if d.loop != "":
 				name = d.loop
-		if name == "":
-			name = _shared_name(chain)
-		for d: Draft in chain:
-			if name != "" and d.name.rstrip("0123456789 -#").strip_edges() == name:
-				d.name = ""
 		out.append({ name = name, holes = chain })
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.holes.size() > b.holes.size())
-	out = out.filter(func(l: Dictionary) -> bool: return l == out[0] or l.holes.size() >= 6)
-	for d: Draft in loose:
-		_fill_gap(out[0].holes, d)
+	out = out.filter(func(l: Dictionary) -> bool: return is_same(l, out[0]) or l.holes.size() >= 6)
 	for l in out:
 		l.holes.sort_custom(func(a: Draft, b: Draft) -> bool: return a.number < b.number)
 	return out.slice(0, _MAX_LOOPS)
-
-
-## Holes are sometimes called "Valley 10", "Valley 11": then the loop is the Valley.
-static func _shared_name(chain: Array) -> String:
-	var votes := {}
-	for d: Draft in chain:
-		var stem := d.name.rstrip("0123456789 -#").strip_edges()
-		if stem != "" and stem != d.name:
-			votes[stem] = votes.get(stem, 0) + 1
-	for stem: String in votes:
-		if votes[stem] * 2 > chain.size():
-			return stem
-	return ""
 
 
 static func _chains(numbered: Array) -> Array[Array]:

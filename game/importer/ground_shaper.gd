@@ -4,8 +4,8 @@ class_name GroundShaper
 
 ## Slopes as height per metre. A ball can't rest on a green steeper than about 0.08.
 const _GREEN_TILT_MIN := 0.010
-const _GREEN_TILT_MAX := 0.024
-const _GREEN_STEEPEST := 0.045
+const _GREEN_TILT_MAX := 0.019
+const _GREEN_STEEPEST := 0.042
 const _TEE_TILT_MAX := 0.008
 const _BANK := 0.15
 
@@ -25,7 +25,7 @@ static func green(c: CourseData, ring: PackedVector2Array, pins: PackedVector2Ar
 	for cell in cells:
 		var i := int(cell.w)
 		var on_plane := plane.z + plane.x * cell.x + plane.y * cell.y
-		var b := clampf(c.heights[i] - on_plane, -0.3, 0.3) * 0.6 if fine else noise.get_noise_2d(cell.x, cell.y) * 0.22
+		var b := clampf(c.heights[i] - on_plane, -0.3, 0.3) * 0.5 if fine else noise.get_noise_2d(cell.x, cell.y) * 0.22
 		for p in pins:
 			b *= smoothstep(2.0, 9.0, p.distance_to(Vector2(cell.x, cell.y))) * 0.85 + 0.15
 		bumps[i] = b
@@ -106,12 +106,10 @@ static func water(c: CourseData, shapes: Array[Array], levels: PackedFloat32Arra
 				c.heights[n] = low
 
 
-## Height for flat water, or NAN if it should follow the ground.
-static func water_level(c: CourseData, ring: PackedVector2Array, flow: bool, sea: bool) -> float:
+## Height for flat water, or NAN if it should follow the ground, as a stream or a falling river does.
+static func water_level(c: CourseData, ring: PackedVector2Array, river: bool, sea: bool) -> float:
 	if sea:
 		return -c.altitude_m
-	if flow:
-		return NAN
 	var edge := PackedFloat32Array()
 	var length := 0.0
 	for i in ring.size():
@@ -127,8 +125,8 @@ static func water_level(c: CourseData, ring: PackedVector2Array, flow: bool, sea
 	if edge.is_empty():
 		return NAN
 	edge.sort()
-	if edge[edge.size() * 9 / 10] - edge[edge.size() / 10] > 5.0:
-		return NAN # a river on a slope
+	if river and edge[edge.size() * 9 / 10] - edge[edge.size() / 10] > 4.0:
+		return NAN
 	return edge[edge.size() / 10] - 0.35
 
 

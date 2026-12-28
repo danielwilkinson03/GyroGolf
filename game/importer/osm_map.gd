@@ -17,7 +17,7 @@ var tee_spots := PackedVector2Array()
 var green_spots := PackedVector2Array()
 ## {pos, height, kind}; kind -1 = unknown
 var trees: Array[Dictionary] = []
-var tags := {}
+var by_sea := false
 
 
 ## Query for everything needed, in one request. `box` = [south, west, north, east].
@@ -131,7 +131,6 @@ func _add_course(e: Dictionary, t: Dictionary, ref: String) -> void:
 	var c := { name = str(t.get("name", "")), pieces = pieces, area = total }
 	if is_this:
 		course = c
-		tags = t
 	else:
 		others.append(c)
 
@@ -167,7 +166,7 @@ func _add_shape(e: Dictionary, t: Dictionary) -> void:
 		return
 	for rings: Array in _rings(e):
 		if rings.size() and Shapes.area(rings[0]) >= 4.0:
-			shapes.append({ surface = surface, rings = rings, tags = t, flow = false })
+			shapes.append({ surface = surface, rings = rings, tags = t, flow = t.get("water") in ["river", "stream", "canal"] or t.has("waterway") })
 
 
 ## Every closed shape in a way or multipolygon relation, as rings.
@@ -279,6 +278,7 @@ func _add_sea(coast: Array[PackedVector2Array], box: Array) -> void:
 			open.remove_at(next)
 		if ring.size() >= 3:
 			seas.append([ring])
+	by_sea = seas.size() > 0
 	for rings in Shapes._with_holes(seas, islands):
 		shapes.append({ surface = Surface.WATER, rings = rings, tags = { natural = "coastline" }, flow = false })
 
