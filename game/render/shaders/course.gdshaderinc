@@ -70,9 +70,11 @@ vec4 zone_b(vec2 uv) {
 	return (textureLod(course_zone_b, uv, 0.0) - 0.5) * 2.0 * ZONE_REACH;
 }
 
+// Shadows of the drifting clouds: soft patches a hundred metres wide that cross the course at a walking pace or faster.
 float cloud_shadow(vec2 p) {
-	float n = textureLod(course_noise, p * 0.0011 - course_wind.xy * TIME * 0.0016, 0.0).r;
-	return 1.0 - course_wind.w * smoothstep(0.5, 0.68, n);
+	vec2 drift = course_wind.xy * TIME * (2.0 + 7.0 * course_wind.z);
+	float n = textureLod(course_noise, (p - drift) * 0.0023, 0.0).r;
+	return 1.0 - course_wind.w * smoothstep(0.545, 0.625, n);
 }
 
 // Slow colour drift over tens of metres: real turf is never one green.

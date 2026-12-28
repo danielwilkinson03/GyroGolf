@@ -16,6 +16,11 @@ var _grass: Grass
 var _trees: Trees
 var _falling := Falling.new()
 var _items := HoleItems.new()
+var _clouds := Clouds.new()
+var _beams := Sunbeams.new()
+var _wildlife := Wildlife.new()
+var _company := Company.new()
+var _undergrowth: Undergrowth
 var _weather := WeatherState.new()
 var _quality := &"high"
 var _loader: Thread
@@ -26,9 +31,9 @@ var _share := 0.0             ## written by the worker thread, read by the loadi
 func _init() -> void:
 	add_child(_light)
 	add_child(_falling)
-	add_child(_items)
-	add_child(_work)
-	_light.apply(_weather)
+	for node: Node in [_items, _clouds, _beams, _wildlife, _company, _work]:
+		add_child(node)
+	_set_sky(_weather)
 
 
 ## The app can close, or a round end, while a course is still being built.
@@ -40,20 +45,22 @@ func _exit_tree() -> void:
 
 ## Awaitable; spread over frames so the loading screen keeps moving.
 func load_course(p_course: CourseData) -> void:
-	for old: Node in [_terrain, _grass, _trees]:
+	for old: Node in [_terrain, _grass, _trees, _undergrowth]:
 		if old:
 			old.queue_free()
 	_terrain = null
 	_grass = null
 	_trees = null
+	_undergrowth = null
 	course = p_course
 	progress.emit(0.05)
 	await get_tree().process_frame
 	_trees = Trees.new()
 	_terrain = Terrain.new()
 	_grass = Grass.new()
+	_undergrowth = Undergrowth.new()
 	_trees.to_sun = _light.to_sun
-	for node: Node3D in [_terrain, _grass, _trees]:
+	for node: Node3D in [_terrain, _grass, _trees, _undergrowth]:
 		add_child(node)
 	progress.emit(0.15)
 	_ground = GroundData.new(course)
@@ -63,8 +70,13 @@ func load_course(p_course: CourseData) -> void:
 	_loader = Thread.new()
 	_loader.start(func() -> void:
 		var planting := WorkerThreadPool.add_task(func() -> void: made.far = _trees.plan(course))
+		var dressing := WorkerThreadPool.add_task(func() -> void:
+			made.plants = Undergrowth.plan(course)
+			made.animals = Wildlife.plan(course)
+			made.house = Company.plan(course))
 		_ground.build(func(f: float) -> void: _share = f * 0.8)
 		WorkerThreadPool.wait_for_task_completion(planting)
+		WorkerThreadPool.wait_for_task_completion(dressing)
 		made.shade = _ground.shade_image(_light.to_sun))
 	while _loader.is_alive():
 		progress.emit(0.15 + 0.8 * _share)
@@ -77,6 +89,10 @@ func load_course(p_course: CourseData) -> void:
 	_grass.course = course
 	_trees.show_plan(course, made.far)
 	_items.course = course
+	_beams.course = course
+	_undergrowth.show_plan(made.plants)
+	_wildlife.show_plan(course, made.animals)
+	_company.show_plan(course, made.house)
 	set_quality(_quality)
 	progress.emit(1.0)
 	await get_tree().process_frame
@@ -85,7 +101,7 @@ func load_course(p_course: CourseData) -> void:
 func set_weather(weather: WeatherState) -> void:
 	var before := _light.to_sun
 	_weather = weather
-	_light.apply(weather)
+	_set_sky(weather)
 	_falling.apply(weather)
 	_items.turn_flag(weather)
 	if _trees:
@@ -98,9 +114,20 @@ func set_weather(weather: WeatherState) -> void:
 			_ground.publish_shade(made.shade)
 
 
+func _set_sky(w: WeatherState) -> void:
+	_light.apply(w)
+	var id := SkyLight.look_for(w)
+	var look: Dictionary = SkyLight.LOOKS[id]
+	_clouds.apply(w, id, _light.to_sun, look.sun * look.lit, look.shade, look.haze)
+	_beams.apply(w, id, _light.to_sun, look.sun)
+	_wildlife.apply(w, id, _light.to_sun, look.sun)
+	_company.apply(w)
+
+
 ## Move the flag and markers to this hole.
 func show_hole(hole: HoleData) -> void:
 	_items.show_hole(hole, _weather)
+	_company.show_hole(hole)
 
 
 ## low, medium or high. The game lowers it when the phone gets hot or slow.
@@ -123,6 +150,11 @@ func set_quality(level: StringName) -> void:
 		_grass.density = [0.25, 0.5, 1.0][step]
 	if _trees:
 		_trees.set_reach([0.55, 0.75, 1.0][step])
+	if _undergrowth:
+		_undergrowth.set_reach([0.4, 0.75, 1.0][step])
+	_wildlife.set_level(step)
+	_company.set_level(step)
+	_beams.allowed = step > 0
 	_light.set_shadow_reach([50.0, 70.0, 85.0][step])
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 0.35 if plain else [0.7, 0.8, 1.0][step]

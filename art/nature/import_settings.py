@@ -29,6 +29,7 @@ for f in glob.glob(f"{OUT}/*_albedo.*g") + glob.glob(f"{OUT}/*_normal.*g"):
     if os.path.basename(f).startswith(("ground", "impostor")):
         continue
     edit(f + ".import", COMPRESSED | {"compress/normal_map": 1 if "_normal" in f else 2})
+edit(f"{OUT}/clouds.png.import", COMPRESSED | {"compress/normal_map": 2, "process/fix_alpha_border": "false"})
 for name, rows in (("ground_albedo.jpg", 7), ("ground_detail.jpg", 7), ("impostor_albedo.png", 12), ("impostor_normal.jpg", 12)):
     edit(f"{OUT}/{name}.import", {"compress/mode": 2, "compress/high_quality": "true", "compress/lossy_quality": 0.7, "compress/hdr_compression": 1,
                                   "compress/channel_pack": 0, "mipmaps/generate": "true", "mipmaps/limit": -1,

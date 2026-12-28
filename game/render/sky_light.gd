@@ -4,18 +4,19 @@ extends Node3D
 
 ## Which photographed sky suits the hour and the clouds: picture, sun height in it, and the light it gives.
 ## fill is extra light from all around for the darker skies, so the ball and the ground stay easy to see on a TV.
+## lit and shade colour the sunny and the shadowed side of the drifting clouds.
 ## The light's height follows the picture, so shadows always agree with the sky on screen.
 const LOOKS := {
-	clear = { height = 43.0, sun = Color(1.0, 0.95, 0.86), energy = 3.3, sky = 1.0, fill = 0.0, haze = Color(0.62, 0.74, 0.88) },
-	partly = { height = 48.0, sun = Color(1.0, 0.95, 0.87), energy = 3.1, sky = 1.15, fill = 0.0, haze = Color(0.66, 0.75, 0.87) },
-	overcast = { height = 50.0, sun = Color(0.92, 0.95, 1.0), energy = 1.5, sky = 1.3, fill = 0.9, haze = Color(0.68, 0.72, 0.76) },
-	storm = { height = 50.0, sun = Color(0.85, 0.9, 1.0), energy = 1.0, sky = 1.1, fill = 0.8, haze = Color(0.5, 0.54, 0.58) },
-	low_clear = { height = 19.0, sun = Color(1.0, 0.83, 0.62), energy = 3.0, sky = 0.95, fill = 0.25, haze = Color(0.75, 0.76, 0.78) },
-	low_partly = { height = 17.0, sun = Color(1.0, 0.82, 0.62), energy = 2.8, sky = 1.0, fill = 0.25, haze = Color(0.74, 0.74, 0.77) },
-	sunset = { height = 9.0, sun = Color(1.0, 0.62, 0.36), energy = 2.5, sky = 0.7, fill = 1.3, haze = Color(0.85, 0.66, 0.52) },
-	sunset_cloudy = { height = 9.0, sun = Color(1.0, 0.60, 0.36), energy = 2.1, sky = 0.75, fill = 1.3, haze = Color(0.76, 0.63, 0.55) },
-	dusk = { height = 14.0, sun = Color(1.0, 0.80, 0.66), energy = 2.3, sky = 0.85, fill = 1.9, haze = Color(0.62, 0.55, 0.64) },
-	night = { height = 32.0, sun = Color(0.62, 0.76, 1.0), energy = 2.4, sky = 0.35, fill = 0.75, haze = Color(0.10, 0.15, 0.24) },
+	clear = { height = 43.0, sun = Color(1.0, 0.95, 0.86), energy = 3.3, sky = 1.0, fill = 0.0, haze = Color(0.62, 0.74, 0.88), lit = 1.9, shade = Color(0.42, 0.50, 0.63) },
+	partly = { height = 48.0, sun = Color(1.0, 0.95, 0.87), energy = 3.1, sky = 1.15, fill = 0.0, haze = Color(0.66, 0.75, 0.87), lit = 1.9, shade = Color(0.44, 0.50, 0.60) },
+	overcast = { height = 50.0, sun = Color(0.92, 0.95, 1.0), energy = 1.5, sky = 1.3, fill = 0.9, haze = Color(0.68, 0.72, 0.76), lit = 0.75, shade = Color(0.34, 0.37, 0.40) },
+	storm = { height = 50.0, sun = Color(0.85, 0.9, 1.0), energy = 1.0, sky = 1.1, fill = 0.8, haze = Color(0.5, 0.54, 0.58), lit = 0.45, shade = Color(0.20, 0.22, 0.25) },
+	low_clear = { height = 19.0, sun = Color(1.0, 0.83, 0.62), energy = 3.0, sky = 0.95, fill = 0.25, haze = Color(0.75, 0.76, 0.78), lit = 1.6, shade = Color(0.40, 0.43, 0.52) },
+	low_partly = { height = 17.0, sun = Color(1.0, 0.82, 0.62), energy = 2.8, sky = 1.0, fill = 0.25, haze = Color(0.74, 0.74, 0.77), lit = 1.6, shade = Color(0.40, 0.42, 0.50) },
+	sunset = { height = 9.0, sun = Color(1.0, 0.62, 0.36), energy = 2.5, sky = 0.7, fill = 1.3, haze = Color(0.85, 0.66, 0.52), lit = 1.3, shade = Color(0.30, 0.26, 0.32) },
+	sunset_cloudy = { height = 9.0, sun = Color(1.0, 0.60, 0.36), energy = 2.1, sky = 0.75, fill = 1.3, haze = Color(0.76, 0.63, 0.55), lit = 1.1, shade = Color(0.28, 0.24, 0.29) },
+	dusk = { height = 14.0, sun = Color(1.0, 0.80, 0.66), energy = 2.3, sky = 0.85, fill = 1.9, haze = Color(0.62, 0.55, 0.64), lit = 0.55, shade = Color(0.18, 0.16, 0.24) },
+	night = { height = 32.0, sun = Color(0.62, 0.76, 1.0), energy = 2.4, sky = 0.35, fill = 0.75, haze = Color(0.10, 0.15, 0.24), lit = 0.12, shade = Color(0.02, 0.03, 0.05) },
 }
 
 var sun := DirectionalLight3D.new()
@@ -23,6 +24,7 @@ var to_sun := Vector3.UP
 var _look := Vector4(0.0, 0.0, 0.0, 85.0)
 var _env := Environment.new()
 var _sky := ShaderMaterial.new()
+var _rays := MeshInstance3D.new()
 
 
 func _init() -> void:
@@ -46,6 +48,13 @@ func _init() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = _env
 	add_child(world)
+	_rays.mesh = QuadMesh.new()
+	_rays.material_override = ShaderMaterial.new()
+	_rays.material_override.shader = preload("res://render/shaders/sunrays.gdshader")
+	_rays.material_override.render_priority = -90             # after the clouds, before everything else
+	_rays.custom_aabb = AABB(Vector3(-5000, -500, -5000), Vector3(10000, 1500, 10000))
+	_rays.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_rays)
 	sun.shadow_enabled = true
 	# Two layers: every layer draws all the trees again, and four cost more than the rest of the picture.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -111,7 +120,13 @@ func apply(w: WeatherState) -> void:
 	_env.fog_density = 0.00035 + 0.0003 * clampf(w.humidity / 100.0, 0.0, 1.0) + 0.012 * w.fog * w.fog + 0.0012 * clampf(w.rain_mm_h / 6.0, 0.0, 1.0)
 	_env.fog_aerial_perspective = 0.25
 	var dir := w.wind_vector().normalized() if w.wind_ms > 0.05 else Vector3.RIGHT
-	var clouds := 0.5 if id in [&"partly", &"low_partly"] else 0.0
+	# Shadows of clouds that pass over the course; under a closed lid there are none.
+	var clouds: float = { clear = 0.3, partly = 0.62, low_clear = 0.25, low_partly = 0.5, sunset_cloudy = 0.3 }.get(id, 0.0)
+	var rays: ShaderMaterial = _rays.material_override
+	rays.set_shader_parameter(&"to_sun", to_sun)
+	rays.set_shader_parameter(&"tint", Vector3(look.sun.r, look.sun.g, look.sun.b))
+	rays.set_shader_parameter(&"strength", { partly = 0.5, low_clear = 0.35, low_partly = 0.7, sunset = 0.6, sunset_cloudy = 0.8 }.get(id, 0.0) * (1.0 - w.fog))
+	_rays.visible = id in [&"partly", &"low_clear", &"low_partly", &"sunset", &"sunset_cloudy"]
 	RenderingServer.global_shader_parameter_set(&"course_wind", Vector4(dir.x, dir.z, clampf(w.wind_ms / 12.0, 0.05, 1.0), clouds))
 	_look = Vector4(clampf((w.firmness - 0.55) * 1.2, 0.0, 0.5), wet, 1.0 if w.snow else 0.0, _look.w)
 	RenderingServer.global_shader_parameter_set(&"course_look", _look)

@@ -7,6 +7,7 @@ const VIEWS := {
 	green = [1, 0.965, 1.5, 4.0, 0.0], ball = [1, 0.5, 0.35, 1.3, 0.0], aerial = [1, 0.25, 45.0, 60.0, 0.0],
 	sand = [1, 1.0, 1.7, 4.0, 0.0], sand_low = [1, 1.0, 0.7, 2.0, 0.0], water = [1, 1.0, 1.9, 5.0, 0.0],
 	putt = [1, 1.0, 1.1, 5.0, 0.0], cup = [1, 1.0, 0.7, 1.4, 0.001], furniture = [1, 0.0, 1.7, -14.0, 1.0],
+	geese = [1, 1.0, 1.6, 11.0, 0.0], house = [1, 0.0, 1.8, 30.0, 0.0], group = [1, 0.0, 1.8, 16.0, 0.0], flowers = [1, 0.0, 1.4, 7.0, 0.0], beams = [1, 0.5, 1.7, 45.0, 0.0],
 	par3 = [2, 0.0, 1.9, 6.0, 0.0], rough = [1, 0.4, 1.6, 5.0, 24.0], bunker = [1, 1.0, 1.6, 6.0, 23.0], trees = [1, 0.5, 1.7, 0.0, 40.0], crown = [1, 0.5, 1.7, -42.0, 58.0],
 }
 
@@ -37,13 +38,14 @@ func _ready() -> void:
 			view.show_hole(hole)
 			if id.begins_with("sand") or id == "water":
 				_place_beside(camera, course, hole, Surface.WATER if id == "water" else Surface.BUNKER, v)
+			elif id in ["geese", "house", "group", "flowers", "beams"]:
+				_look_at(camera, course, view, id, v)
 			else:
 				_place(camera, course, hole, v)
-			for i in 5:
-				await get_tree().process_frame
-			await get_tree().create_timer(0.3).timeout
 			for i in 3:
 				await get_tree().process_frame
+			await get_tree().create_timer(0.3).timeout
+			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/%s-%s.png" % [args[0], id, weather_name])
 			print("%s %s: %d triangles, %d draw calls, %d MB of textures" % [id, weather_name,
@@ -98,6 +100,42 @@ func _place_beside(camera: Camera3D, course: CourseData, hole: HoleData, surface
 		at += out
 	at += out * v[3]
 	camera.look_at_from_position(course.ground(at.x, at.y) + Vector3.UP * v[2], course.ground(edge.x, edge.y) + Vector3.UP * 0.2)
+
+
+## Looks at one of the things that liven up the course, from the side it is seen best.
+func _look_at(camera: Camera3D, course: CourseData, view: CourseView, id: String, v: Array) -> void:
+	var at := Vector3.INF
+	match id:
+		"geese":
+			for node: Node3D in view._wildlife._resting.get_children():
+				at = node.position
+		"house":
+			at = view._company._club_house.position if view._company._club_house else at
+		"group":
+			at = view._company._people[0].position
+		"flowers":
+			var most := 0
+			for node in view._undergrowth._nodes:
+				if node.get_meta(&"reach") == Undergrowth.REACH.flowers and node.multimesh.instance_count > most:
+					most = node.multimesh.instance_count
+					at = node.position + node.multimesh.get_instance_transform(0).origin
+		"beams":                                  # from the shaded side of the biggest tree near the hole
+			var best := 0.0
+			for i in course.tree_count():
+				var o := i * CourseData.TREE_STRIDE
+				var p := Vector2(course.trees[o], course.trees[o + 1])
+				var size := course.trees[o + 3] * float(course.trees_near(p.x, p.y).size()) / (1.0 + Scatter.from_play(course, p) * 0.05)
+				if size > best:
+					best = size
+					at = course.ground(p.x, p.y)
+	if not at.is_finite():
+		push_error("nothing to look at here")
+		return
+	var from := Vector3(0.6, 0, 0.8)
+	if id == "beams":
+		from = -Vector3(view._light.to_sun.x, 0, view._light.to_sun.z).normalized()
+	from = at + from * float(v[3])
+	camera.look_at_from_position(course.ground(from.x, from.z) + Vector3.UP * v[2], at + Vector3.UP * (3.0 if id in ["house", "beams"] else 0.5))
 
 
 static func _weather(name: String) -> WeatherState:
