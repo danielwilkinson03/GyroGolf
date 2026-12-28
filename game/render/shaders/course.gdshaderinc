@@ -15,6 +15,7 @@ global uniform vec4 course_wind;                                              //
 global uniform vec4 course_look;                                              // dryness, wetness, snow, unused
 global uniform vec3 course_grass_tint;
 global uniform vec3 course_sand;
+global uniform vec3 course_cup;                                               // x, z, radius
 
 const float ZONE_REACH = 4.0;     // zone textures hold distances up to this many metres, inside positive
 

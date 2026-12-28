@@ -5,13 +5,14 @@ extends Node
 const VIEWS := {
 	tee = [1, 0.0, 1.75, 7.0, 0.0], fairway = [1, 0.45, 1.6, 5.0, 0.0], approach = [1, 0.8, 2.2, 5.0, 0.0],
 	green = [1, 0.965, 1.5, 4.0, 0.0], ball = [1, 0.5, 0.35, 1.3, 0.0], aerial = [1, 0.25, 45.0, 60.0, 0.0],
+	cup = [1, 1.0, 0.7, 1.4, 0.001], furniture = [1, 0.0, 1.7, -14.0, 1.0],
 	par3 = [2, 0.0, 1.9, 6.0, 0.0], rough = [1, 0.4, 1.6, 5.0, 24.0], bunker = [1, 1.0, 1.6, 6.0, 23.0], trees = [1, 0.5, 1.7, 0.0, 40.0], crown = [1, 0.5, 1.7, -42.0, 58.0],
 }
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	var course := CourseLibrary.new().call(&"read_file", args[3]) if args.size() > 3 and args[3] else DemoCourse.build()
+	var course: CourseData = CourseLibrary.new().call(&"read_file", args[3]) if args.size() > 3 and args[3] else DemoCourse.build()
 	var first := int(args[4]) if args.size() > 4 else 1
 	var view := CourseView.new()
 	add_child(view)
@@ -66,6 +67,12 @@ func _place(camera: Camera3D, course: CourseData, hole: HoleData, v: Array) -> v
 	if v[4] != 0.0 and v[1] == 1.0:
 		target = course.pin_position(hole) + Vector3.UP
 	if v[1] == 0.5 and v[2] < 1.0:
+		target = course.ground(at.x, at.y)
+	if v[2] < 1.0 and v[1] == 1.0:
+		var pin := course.pin_position(hole)
+		camera.look_at_from_position(pin + Vector3(dir.x * -v[3], v[2], dir.y * -v[3]), pin)
+		return
+	if v[3] < -10.0 and v[1] == 0.0:                 # looking back at the tee
 		target = course.ground(at.x, at.y)
 	camera.look_at_from_position(course.ground(from.x, from.y) + Vector3.UP * v[2], target)
 

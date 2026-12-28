@@ -1,82 +1,130 @@
 class_name HoleItems
 extends Node3D
-## The flag, the cup and the tee markers of the hole being played. Uses the finished models from
-## assets/items when they are there, and simple shapes until then.
+## The flag, the cup, the tee markers and the course furniture of the hole being played.
 
-const POLE := 2.13            ## metres, the height the ball physics uses
+## Back tee first, as painted on most courses.
+const TEE_COLORS: Array[Color] = [
+	Color(0.05, 0.05, 0.06), Color(0.04, 0.12, 0.45), Color(0.9, 0.9, 0.88), Color(0.85, 0.6, 0.08), Color(0.6, 0.04, 0.04),
+]
+const POSTS := { "yardage_post_100": 91.44, "yardage_post": 137.16, "yardage_post_200": 182.88 }
 
 var course: CourseData
+var _flag: Node3D
 
 
 func show_hole(hole: HoleData, weather: WeatherState) -> void:
 	for child in get_children():
 		child.queue_free()
-	var flag := _item("flagstick")
-	if not flag:
-		flag = _plain_flag()
-	flag.position = course.pin_position(hole)
-	var wind := weather.wind_vector()
-	if wind.length() > 0.1:                         # the cloth hangs along +x and points where the wind blows
-		flag.rotation.y = atan2(-wind.z, wind.x)
-	add_child(flag)
-	var cup := _item("cup")
-	if cup:
-		cup.position = flag.position
-		add_child(cup)
+	var pin := course.pin_position(hole)
+	# The ground shader leaves this circle open, so the liner and a dropping ball can be seen.
+	RenderingServer.global_shader_parameter_set(&"course_cup", Vector3(pin.x, pin.z, 0.053))
+	_flag = _item("flagstick", pin, Vector2.UP)
+	var cloth := _flag.find_child("flag") as MeshInstance3D
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://render/shaders/flag.gdshader")
+	material.set_shader_parameter(&"albedo", (cloth.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture)
+	cloth.material_override = material
+	turn_flag(weather)
+	_item("cup", pin, Vector2.UP)
 	var out := (hole.line[1] - hole.line[0]).normalized()
-	for tee in hole.tees:
-		for side: float in [-2.6, 2.6]:
-			var marker := _item("tee_marker")
-			if not marker:
-				marker = _plain_marker()
-			var at := tee + out.orthogonal() * side + out * 0.6
-			marker.position = course.ground(at.x, at.y)
-			marker.rotation.y = atan2(-out.x, -out.y)
-			add_child(marker)
+	for i in hole.tees.size():
+		_markers(hole.tees[i] + out * 0.6, out, TEE_COLORS[mini(i, TEE_COLORS.size() - 1)])
+	_tee_furniture(hole.tees[0], out)
+	_posts(hole)
+	_rakes(hole)
 
 
-static func _item(name: String) -> Node3D:
-	var path := "res://assets/items/%s.glb" % name
-	return load(path).instantiate() if ResourceLoader.exists(path) else null
+## The cloth hangs along +x and points where the wind blows.
+func turn_flag(weather: WeatherState) -> void:
+	var wind := weather.wind_vector()
+	if _flag and wind.length() > 0.1:
+		_flag.rotation.y = atan2(-wind.z, wind.x)
 
 
-static func _plain_flag() -> Node3D:
-	var root := Node3D.new()
-	var pole := MeshInstance3D.new()
-	var tube := CylinderMesh.new()
-	tube.top_radius = 0.009
-	tube.bottom_radius = 0.009
-	tube.height = POLE
-	pole.mesh = tube
-	pole.position.y = POLE * 0.5
-	pole.material_override = _paint(Color(0.92, 0.92, 0.88))
-	root.add_child(pole)
-	var cloth := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.5, 0.36)
-	cloth.mesh = quad
-	cloth.position = Vector3(0.25, POLE - 0.2, 0)
-	cloth.material_override = _paint(Color(0.75, 0.06, 0.05))
-	cloth.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
-	root.add_child(cloth)
-	return root
+func _item(id: String, at: Vector3, facing: Vector2) -> Node3D:
+	var node: Node3D = load("res://assets/items/%s.glb" % id).instantiate()
+	node.position = at
+	node.rotation.y = atan2(-facing.x, -facing.y)
+	add_child(node)
+	return node
 
 
-static func _plain_marker() -> Node3D:
-	var ball := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.07
-	mesh.height = 0.14
-	ball.mesh = mesh
-	ball.position.y = 0.05
-	ball.material_override = _paint(Color(0.85, 0.85, 0.82))
-	var root := Node3D.new()
-	root.add_child(ball)
-	return root
+func _markers(tee: Vector2, out: Vector2, color: Color) -> void:
+	for side: float in [-2.6, 2.6]:
+		var at := tee + out.orthogonal() * side
+		var marker := _item("tee_marker", course.ground(at.x, at.y), out)
+		for part: MeshInstance3D in marker.find_children("*", "MeshInstance3D"):
+			var paint: BaseMaterial3D = part.mesh.surface_get_material(0).duplicate()
+			paint.albedo_color = color
+			part.material_override = paint
 
 
-static func _paint(color: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = 0.5
-	return m
+## A bench, a bin and a ball washer in a row beside the back tee, facing it.
+func _tee_furniture(tee: Vector2, out: Vector2) -> void:
+	for side: float in [1.0, -1.0]:
+		var across := out.orthogonal() * side
+		for away in range(5, 13):
+			var middle := tee + across * away - out * 1.0
+			var spots: Array[Vector2] = [middle, middle + out * 1.6, middle - out * 1.5]
+			if spots.all(_is_free):
+				_item("bench", course.ground(spots[0].x, spots[0].y), -across)
+				_item("ball_washer", course.ground(spots[1].x, spots[1].y), -across)
+				_item("bin", course.ground(spots[2].x, spots[2].y), -across)
+				return
+
+
+## Distance posts just off the fairway, measured to the flag.
+func _posts(hole: HoleData) -> void:
+	for id: String in POSTS:
+		if hole.par < 4 or hole.length_m < POSTS[id] + 60.0:
+			continue
+		for i in range(hole.line.size() - 2, -1, -1):
+			var a := hole.line[i]
+			var b := hole.line[i + 1]
+			if a.distance_to(hole.pin) < POSTS[id]:
+				continue
+			var cut := Geometry2D.segment_intersects_circle(a, b, hole.pin, POSTS[id])
+			if cut >= 0.0:
+				_post(id, a.lerp(b, cut), (b - a).normalized())
+			break
+
+
+func _post(id: String, from: Vector2, along: Vector2) -> void:
+	for off in range(8, 45):
+		var at := from + along.orthogonal() * off
+		if _is_free(at):
+			_item(id, course.ground(at.x, at.y), -along)
+			return
+
+
+## One rake beside every bunker near this hole.
+func _rakes(hole: HoleData) -> void:
+	for area in course.areas:
+		if area.surface != Surface.BUNKER:
+			continue
+		var ring: PackedVector2Array = area.rings[0]
+		var middle := Vector2.ZERO
+		for p in ring:
+			middle += p / ring.size()
+		var near := false
+		for i in hole.line.size() - 1:
+			near = near or Geometry2D.get_closest_point_to_segment(middle, hole.line[i], hole.line[i + 1]).distance_to(middle) < 45.0
+		if not near:
+			continue
+		for i in ring.size():
+			var out := (ring[i] - middle).normalized()
+			var at := ring[i] + out * 1.2
+			if _is_free(at):
+				_item("bunker_rake", course.ground(at.x, at.y), out.orthogonal())
+				break
+
+
+## Rough, close to level and with room between the trees.
+func _is_free(p: Vector2) -> bool:
+	if course.surface_at(p.x, p.y) != Surface.ROUGH or course.normal_at(p.x, p.y).y < 0.95:
+		return false
+	for i in course.trees_near(p.x, p.y):
+		var o := i * CourseData.TREE_STRIDE
+		if Vector2(course.trees[o], course.trees[o + 1]).distance_to(p) < 2.0:
+			return false
+	return true

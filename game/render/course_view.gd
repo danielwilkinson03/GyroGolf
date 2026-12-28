@@ -73,6 +73,7 @@ func set_weather(weather: WeatherState) -> void:
 	_weather = weather
 	_light.apply(weather)
 	_falling.apply(weather)
+	_items.turn_flag(weather)
 	if _ground and before.dot(_light.to_sun) < 0.9999:
 		var ground := _ground
 		var made := {}

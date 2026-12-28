@@ -73,6 +73,9 @@ void lay(inout Layer base, Layer top, float distance_in, float soft, float rough
 
 void fragment() {
 	vec2 p = world.xz;
+	if (distance(p, course_cup.xy) < course_cup.z) {
+		discard;
+	}
 	vec2 uv = course_uv(p);
 	vec2 zuv = zone_uv(p);
 	vec4 za = zone_a(zuv);
