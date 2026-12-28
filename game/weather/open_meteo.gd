@@ -48,13 +48,16 @@ static func utc_offset(report: Dictionary) -> float:
 
 
 ## How firm the turf is after these hours of rain and evaporation (mm, oldest first).
-## Tracks the water left near the surface: rain adds, a quarter drains away each day, and sun and
-## wind dry it. It never dries out fully, because greenkeepers water their courses.
+## Tracks the water left near the surface. Rain adds to it. What the soil can't hold drains, a quarter
+## of it a day; the rest only leaves by drying, so a cold dry week doesn't bake the turf. It never
+## dries out fully, because greenkeepers water their courses.
 static func firmness(rain: Array, drying: Array) -> float:
-	var water := 5.0
+	const HOLDS := 6.0
+	var water := HOLDS
 	for i in rain.size():
 		water += clampf(rain[i], 0.0, 100.0) if rain[i] is float else 0.0
-		water *= pow(0.75, 1.0 / 24.0)
+		if water > HOLDS:
+			water = HOLDS + (water - HOLDS) * pow(0.75, 1.0 / 24.0)
 		# Half, because roots take the rest from deeper down.
 		water -= 0.5 * clampf(drying[i], 0.0, 2.0) if i < drying.size() and drying[i] is float else 0.0
 		water = clampf(water, 1.0, 40.0)

@@ -8,9 +8,11 @@ const TIMEOUT_S := 2.5
 const FRESH_S := 600.0
 ## Older saved weather says little about now; a pleasant day is the better guess.
 const KEEP_S := 24.0 * 3600.0
+const MAX_BYTES := 200_000
 
 ## Tests point these elsewhere.
-var url := "https://api.open-meteo.com/v1/forecast"
+var server := "https://api.open-meteo.com"
+var port := -1
 var saved_path := "user://weather.dat"
 
 
@@ -70,25 +72,43 @@ static func preset(mode: StringName) -> WeatherState:
 
 ## The service's answer, or an empty Dictionary if anything goes wrong.
 func _download(lat: float, lon: float) -> Dictionary:
-	var http := HTTPRequest.new()
-	http.timeout = TIMEOUT_S
-	http.body_size_limit = 200_000
-	http.max_redirects = 0
-	add_child(http)
-	var reply: Array = []
-	if http.request(url + OpenMeteo.query(lat, lon)) == OK:
-		reply = await http.request_completed
-	else:
+	# Not an HTTPRequest: without its thread it advances once per frame, so slow frames while a course
+	# loads eat up the time, and with its thread a silent server freezes the game.
+	var out: Array[Dictionary] = []
+	var task := WorkerThreadPool.add_task(func() -> void: out.append(_ask(server, port, "/v1/forecast" + OpenMeteo.query(lat, lon))))
+	while not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
-	http.queue_free()
-	if reply.is_empty() or reply[0] != HTTPRequest.RESULT_SUCCESS or reply[1] != 200:
-		print("Weather: no answer (result %s, status %s)" % ([reply[0], reply[1]] if reply else ["not sent", 0]))
-		return {}
-	var json := JSON.new()
-	if json.parse((reply[3] as PackedByteArray).get_string_from_utf8()) != OK or not json.data is Dictionary:
-		print("Weather: unreadable answer")
-		return {}
-	return json.data
+	WorkerThreadPool.wait_for_task_completion(task)
+	return out[0]
+
+
+## Runs on a worker thread. Always back within TIMEOUT_S.
+static func _ask(host: String, host_port: int, path: String) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + int(TIMEOUT_S * 1000.0)
+	var http := HTTPClient.new()
+	var asked := false
+	var body := PackedByteArray()
+	http.connect_to_host(host, host_port)
+	while Time.get_ticks_msec() < deadline and body.size() <= MAX_BYTES:
+		http.poll()
+		match http.get_status():
+			HTTPClient.STATUS_CONNECTED when not asked:
+				asked = true
+				http.request(HTTPClient.METHOD_GET, path, [])
+			HTTPClient.STATUS_BODY:
+				body.append_array(http.read_response_body_chunk())
+			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_REQUESTING:
+				pass
+			_:
+				# Finished or failed.
+				var json := JSON.new()
+				if http.get_response_code() == 200 and json.parse(body.get_string_from_utf8()) == OK and json.data is Dictionary:
+					return json.data
+				print("Weather: no usable answer (state %d, status %d)" % [http.get_status(), http.get_response_code()])
+				return {}
+		OS.delay_msec(5)
+	print("Weather: gave up waiting")
+	return {}
 
 
 ## Saved weather by place, without old or damaged entries.

@@ -52,6 +52,7 @@ func test_firmness() -> void:
 	check(hot > 0.85, "a hot dry week bakes the turf: %.2f" % hot)
 	check(hot > mild and mild > winter and winter > soaked, "wetter is softer: %.2f %.2f %.2f %.2f" % [hot, mild, winter, soaked])
 	check(soaked < 0.2, "a soaking week: %.2f" % soaked)
+	check(_firmness(0.0, 0.2) < hot - 0.2, "a cold dry week does not bake it: %.2f" % _firmness(0.0, 0.2))
 	var dry: Array = []
 	dry.resize(168)
 	dry.fill(0.0)
@@ -107,7 +108,9 @@ func test_never_waits_long() -> void:
 	var s := _service()
 	_listen(s, "")
 	var start := Time.get_ticks_msec()
+	var frames := Engine.get_process_frames()
 	var w := await s.fetch(1.0, 1.0, &"live")
+	check(Engine.get_process_frames() - frames > 20, "the game keeps running meanwhile")
 	var took := (Time.get_ticks_msec() - start) / 1000.0
 	check(_asked == 1 and not w.live, "gave up on a silent server")
 	check(took < 3.0, "answered in %.2f s" % took)
@@ -123,7 +126,8 @@ func test_bad_answers() -> void:
 
 func test_damaged_save() -> void:
 	var s := _service()
-	s.url = "http://127.0.0.1:1/"
+	s.server = "http://127.0.0.1"
+	s.port = 1
 	var file := FileAccess.open(SAVED, FileAccess.WRITE)
 	file.store_var({ "3.00,3.00": { time = "soon" }, 7: 8 })
 	file.close()
@@ -160,7 +164,8 @@ func _listen(s: WeatherService, answer: String) -> void:
 	_answer = answer
 	_asked = 0
 	check(_server.listen(0, "127.0.0.1") == OK, "test server started")
-	s.url = "http://127.0.0.1:%d/" % _server.get_local_port()
+	s.server = "http://127.0.0.1"
+	s.port = _server.get_local_port()
 
 
 func _age_saved(seconds: float) -> void:
