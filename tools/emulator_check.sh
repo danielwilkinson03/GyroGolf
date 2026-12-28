@@ -32,6 +32,8 @@ picture() { # name. The app must be what is on the screen, with no pop-up over i
 }
 
 adb wait-for-device
+# Needed to open an activity other apps can't, and to read the app's own files.
+adb root; sleep 3; adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
@@ -47,7 +49,7 @@ wait_for landed 180
 sleep 6; picture 4-next-shot
 
 # The phone's own features, each started by a join link.
-check() { adb shell am start -a android.intent.action.VIEW -d "gyrogolf://join?check=$1" "$APP" >/dev/null; }
+check() { adb shell am start -a android.intent.action.VIEW -d "gyrogolf://join?check=$1" -n "$APP/com.godot.game.GodotAppLauncher" >/dev/null; }
 log_has() { # text what-failed
   for _ in $(seq 40); do adb logcat -d -s godot | grep -qE "$1" && return; sleep 1; done
   fail "$2"
@@ -74,7 +76,6 @@ covered_by 5-cast-picker "com.android.settings"
 adb shell input keyevent BACK; sleep 3
 check logs
 covered_by 6-share-logs "chooser|resolver"
-adb root >/dev/null; adb wait-for-device
 adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"
 grep -qF "$MOTION" "$OUT/gyrogolf-log.txt" || fail "the shared log is incomplete"
 if adb logcat -d -s godot | grep -E "SCRIPT ERROR"; then fail "script errors"; fi
