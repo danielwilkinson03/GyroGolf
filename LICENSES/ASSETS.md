@@ -28,7 +28,15 @@ The models in `game/assets/items/` are original, made by the scripts in `art/ite
 
 Numbers on the ball and distance posts use Aileron (CC0), the typeface built into Pillow.
 
+## Typefaces
+
+The typefaces in `game/ui/fonts/` are **Barlow** and **Barlow Condensed**, © 2017 The Barlow Project
+Authors, SIL Open Font License 1.1 (`game/ui/fonts/OFL.txt`): https://github.com/jpt/barlow
+
 ## Course data
 
 Course layouts come from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the
 AWS Terrain Tiles open dataset.
+
+Weather comes from Open-Meteo (https://open-meteo.com), licensed CC BY 4.0: the app must credit it.
+Its free service is for non-commercial use only, so no ads or subscriptions.

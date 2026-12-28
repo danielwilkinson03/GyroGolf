@@ -10,3 +10,6 @@ var putt_omega := 2.2
 ## Subtracted from every measured full swing.
 var face_bias_deg := 0.0
 var path_bias_deg := 0.0
+## How much higher than at address this player's shaft is at impact in a full swing. The strike is
+## judged against it.
+var lift_bias_deg := 14.0

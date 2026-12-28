@@ -7,6 +7,7 @@ run/main_scene="res://app/app.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://assets/icon.svg"
 run/max_fps=60
+config/quit_on_go_back=false
 
 [autoload]
 

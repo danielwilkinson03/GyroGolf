@@ -1,0 +1,157 @@
+name: App
+
+# Tests the game, builds the Android app, plays a hole on an emulator, and only then publishes a
+# download: "pr-<number>" for a pull request, "latest" for the default branch.
+on:
+  pull_request:
+  push:
+    branches: [claude/youthful-allen-nxqidz]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/gyrogolf-godot
+          key: godot-${{ hashFiles('tools/env.sh') }}
+      - run: tools/test.sh
+      - name: Pictures of the app
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb mesa-vulkan-drivers >/dev/null
+          tools/screenshots.sh build/screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/screenshots
+
+  build:
+    strategy:
+      matrix:
+        arch: [arm64, x86_64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/gyrogolf-godot
+            ~/.local/share/godot/export_templates
+            ~/.gradle/caches
+          key: android-${{ hashFiles('tools/env.sh', 'tools/android_env.sh', 'android/**/*.kts') }}
+      - name: Build
+        env:
+          KEYSTORE_BASE64: ${{ matrix.arch == 'arm64' && secrets.GYROGOLF_KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ matrix.arch == 'arm64' && secrets.GYROGOLF_KEYSTORE_PASSWORD || '' }}
+          VERSION_CODE: ${{ github.run_number }}
+        shell: bash # stops on a failure before a pipe
+        run: |
+          signing="throwaway key"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export KEYSTORE="$RUNNER_TEMP/release.p12"
+            printf %s "$KEYSTORE_BASE64" | base64 -d >"$KEYSTORE"
+            signing="release key"
+          fi
+          unset KEYSTORE_BASE64
+          tools/build.sh ${{ matrix.arch }} | tee "$RUNNER_TEMP/build.txt"
+          if [ "$signing" = "release key" ]; then
+            grep -q 1ec9dacc8073b3b683a3ca50346c7edaa00b4c9e1a1e71064b81d23444fe6cd9 "$RUNNER_TEMP/build.txt" || { echo "Signed with the wrong key"; exit 1; }
+          fi
+          echo "$signing" >build/signing.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.arch }}
+          path: |
+            build/gyrogolf-${{ matrix.arch }}.apk
+            build/signing.txt
+          retention-days: 7
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-x86_64
+          path: app
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: pip install --quiet --break-system-packages pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          script: tools/emulator_check.sh app/gyrogolf-x86_64.apk emulator
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator
+          path: emulator
+
+  publish:
+    needs: [test, build, emulator]
+    # Pull requests from other people's copies of the repo are tested but never published.
+    if: github.event.pull_request.head.repo.full_name == github.repository || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-arm64
+          path: app
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator
+          path: emulator
+      - name: Publish the download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          TAG=${PR:+pr-$PR}; TAG=${TAG:-latest}
+          # An app signed with a throwaway key can never be updated, so it must not become the real one.
+          if [ "$TAG" = latest ] && [ "$(cat app/signing.txt)" = "throwaway key" ]; then
+            echo "::error::Not published: the signing secrets are missing."; exit 1
+          fi
+          mv app/gyrogolf-arm64.apk "gyrogolf-$TAG.apk"
+          NOTES="Build ${{ github.run_number }} of ${SHA::7}, signed with the $(cat app/signing.txt). Opened and played a hole on an emulator first."
+          if [ "$(cat app/signing.txt)" = "throwaway key" ]; then
+            NOTES="$NOTES Uninstall the previous test build before installing this one."
+          fi
+          FLAGS=(--prerelease); [ "$TAG" = latest ] && FLAGS=(--latest)
+          TITLE="GyroGolf $TAG (build ${{ github.run_number }})"
+          # The release keeps its address, and the old app stays up until the new one replaces it.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TITLE" --notes "" "${FLAGS[@]}"
+          gh release upload "$TAG" "gyrogolf-$TAG.apk" emulator/*.png --clobber
+          gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" "${FLAGS[@]}"
+          # Remove files from the old game.
+          for old in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+            [ "$old" = "gyrogolf-$TAG.apk" ] || [ -f "emulator/$old" ] || gh release delete-asset "$TAG" "$old" --yes
+          done

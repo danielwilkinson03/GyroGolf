@@ -14,7 +14,7 @@ var end_surface := Surface.FAIRWAY
 ## First touchdown, and when.
 var landing := Vector3.ZERO
 var landing_t := 0.0
-## Times the ball hit something, with what: bounce, tree, sand, splash, cup. For sound and effects.
+## Times the ball hit something, with what: bounce, tree, sand, splash, cup, flag. For sound and effects.
 var hit_times := PackedFloat32Array()
 var hit_kinds := PackedStringArray()
 var carry_m := 0.0

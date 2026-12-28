@@ -1,6 +1,6 @@
 extends SceneTree
 ## Runs every tests/test_*.gd: each `test_*` method, awaited, on a fresh object.
-##   godot --headless --path game -s res://tests/run.gd [-- name-filter]
+##   godot --headless --path game -s res://tests/run.gd [-- test_file.gd]
 
 
 func _initialize() -> void:
@@ -12,7 +12,7 @@ func _run() -> void:
 	var ran := 0
 	var failed := 0
 	for file in DirAccess.get_files_at("res://tests"):
-		if not (file.begins_with("test_") and file.ends_with(".gd")) or (filter != "" and not file.contains(filter)):
+		if not (file.begins_with("test_") and file.ends_with(".gd")) or (filter != "" and file != filter):
 			continue
 		var script: GDScript = load("res://tests/" + file)
 		if not script or not script.can_instantiate():
