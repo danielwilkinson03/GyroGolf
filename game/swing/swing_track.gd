@@ -68,9 +68,9 @@ func step(t: float, dt: float, gyro: Vector3) -> void:
 	var spin := _pose * gyro
 	spin -= shaft * spin.dot(shaft)  # rolling the phone about the shaft does not move the club head
 	speed = spin.length()
+	_remember(t, shaft)
 	match phase:
 		Phase.WAIT:
-			_remember(t, shaft)
 			if shaft.angle_to(Vector3.UP) > _limits.lift_off:
 				phase = Phase.BACK
 				_axis = Vector3.UP.cross(shaft).normalized()
@@ -78,7 +78,6 @@ func step(t: float, dt: float, gyro: Vector3) -> void:
 				top = angle
 				_top_t = t
 		Phase.BACK:
-			_remember(t, shaft)
 			angle += spin.dot(_axis) * dt
 			if angle > top:
 				top = angle
@@ -91,12 +90,13 @@ func step(t: float, dt: float, gyro: Vector3) -> void:
 			angle += spin.dot(_axis) * dt
 			if angle > top:  # a pause or a second hinge near the top, not the downswing yet
 				phase = Phase.BACK
+				result = null  # a waggle that only just reached the ball
 				top = angle
 				_top_t = t
 				return
 			if result == null:
 				_peak = maxf(_peak, speed)
-			var offset := shaft.dot(_target)
+			var offset := (shaft - Vector3.UP).dot(_target)
 			if result == null and _offset < 0.0 and offset >= 0.0 and shaft.y > 0.0:
 				var f := _offset / (_offset - offset)
 				_strike(_last_t + (t - _last_t) * f, before.slerp(_pose, f), gyro)
@@ -105,7 +105,7 @@ func step(t: float, dt: float, gyro: Vector3) -> void:
 				phase = Phase.STRUCK
 	_last_t = t
 	if phase in [Phase.BACK, Phase.DOWN] and t - _start_time() > MAX_SWING_MS:
-		_fail("Stopped before going through the ball" if phase == Phase.DOWN else "")
+		_fail("Took too long to come back to the ball")
 
 
 func _fail(reason: String) -> void:
@@ -143,7 +143,7 @@ func _start_down() -> void:
 		i -= 1
 	_start_t = _times[i]
 	if _top_t - _start_t < MIN_BACK_MS:
-		_fail("")
+		_fail("Too quick to count as a swing")
 		return
 	away.y = 0.0
 	_target = -away.normalized()
@@ -153,7 +153,7 @@ func _start_down() -> void:
 		_up = Vector3.UP * -sin(USUAL_SHAFT_ANGLE) + _out * cos(USUAL_SHAFT_ANGLE)
 	_target = (_target - _up * _target.dot(_up)).normalized()
 	_out = _target.cross(_up) * hand
-	_offset = (_pose * Vector3.UP).dot(_target)
+	_offset = (_pose * Vector3.UP - Vector3.UP).dot(_target)
 	_peak = 0.0
 	phase = Phase.DOWN
 

@@ -22,6 +22,9 @@ const STILL_MS := 200.0
 const STILL_FULL := 0.6
 const STILL_PUTT := 0.4
 const SMOOTHING_S := 0.03
+## Turning further than this (rad) in STILL_MS is a slow takeaway, not holding still.
+const STILL_TURN_FULL := 0.06
+const STILL_TURN_PUTT := 0.03
 ## Longer stillness than this is an address, never part of a swing.
 const PAUSE_MS := 1000.0
 ## Sensors were stopped in between.
@@ -93,7 +96,12 @@ func _step(t: float, gyro: Vector3, accel: Vector3) -> void:
 	if _last_t >= 0.0 and t <= _last_t:
 		return
 	if _last_t < 0.0 or t - _last_t > GAP_MS:
+		var lost := _phase != &"settling"
 		_restart()
+		if lost:
+			missed.emit("The motion sensor paused")
+			if not armed:
+				return
 		_last_t = t
 		_last_gyro = gyro
 		_smooth = gyro
@@ -124,6 +132,11 @@ func _hold(t: float, dt: float, gyro: Vector3, accel: Vector3) -> void:
 	_held.append([t, dt, gyro, accel])
 	while t - _held[0][0] > STILL_MS:
 		_held.pop_front()
+	var turned := Vector3.ZERO
+	for sample in _held:
+		turned += sample[2] * sample[1]
+	if turned.length() > (STILL_TURN_PUTT if putting else STILL_TURN_FULL):
+		_still_from = t
 	if t - _still_from < STILL_MS:
 		return
 	var up := Vector3.ZERO
@@ -171,7 +184,7 @@ func _report() -> void:
 		if track.phase == SwingTrack.Phase.FAILED:
 			_tracks.erase(track)
 			if _tracks.is_empty():
-				if track.fail_reason != "" and _phase != &"address":
+				if _phase in [&"back", &"down"]:
 					_miss(track.fail_reason)
 				else:
 					_phase = &"settling"

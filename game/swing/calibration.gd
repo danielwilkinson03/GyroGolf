@@ -43,6 +43,7 @@ func feed(samples: PackedFloat64Array) -> void:
 
 
 func _on_address() -> void:
+	Platform.haptic(&"address")  # the player is looking at the ball, not at the screen
 	updated.emit(_swings.size(), "Ready. Swing!")
 
 
@@ -51,6 +52,7 @@ func _on_missed(reason: String) -> void:
 
 
 func _on_swung(result: SwingResult) -> void:
+	Platform.haptic(&"strike")
 	if result.omega < MIN_SPEED:
 		_detector.arm()
 		updated.emit(_swings.size(), "That was a gentle one. Hold still, then make a full swing")

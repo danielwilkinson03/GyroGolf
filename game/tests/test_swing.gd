@@ -89,7 +89,7 @@ func test_every_size_of_swing() -> void:
 
 func test_putts() -> void:
 	for left in [false, true]:
-		for size: Array in [[0.9, 0.16, 0.4], [1.5, 0.2, 0.5], [2.6, 0.35, 0.6], [5.0, 0.8, 0.7]]:
+		for size: Array in [[0.9, 0.16, 0.4], [1.5, 0.2, 0.5], [2.6, 0.35, 0.6], [5.0, 0.8, 0.7], [0.8, 0.14, 0.6], [1.0, 0.2, 0.8], [1.2, 0.25, 1.0], [1.4, 0.3, 1.2]]:
 			var m := SwingMaker.new()
 			m.left_handed = left
 			m.speed = size[0]
@@ -100,6 +100,59 @@ func test_putts() -> void:
 			m.face_deg = 2.0
 			m.path_deg = -3.0
 			_check_reads(m, "putt %.1f" % m.speed, true)
+
+
+## Many players do not take the club back exactly along the line.
+func test_takeaway_off_the_line() -> void:
+	for turn in [-20.0, -10.0, 10.0, 20.0]:
+		for putting in [true, false]:
+			var m := SwingMaker.new()
+			m.takeaway_deg = turn
+			if putting:
+				m.speed = 1.5
+				m.back = 0.2
+				m.follow = 0.2
+				m.roll_back = 0.0
+			var s := _play(m.samples(), _profile(), putting)
+			check(s != null, "turned %d putting %s: %s" % [turn, putting, _log])
+			if s:
+				check_near(s.omega, m.speed, m.speed * 0.05, "turned %d speed" % turn)
+
+
+## A waggle that just reaches the ball, then the real swing without a pause.
+func test_waggle_straight_into_a_swing() -> void:
+	for past in [-0.05, 0.05, 0.08]:
+		var waggle := SwingMaker.new()
+		waggle.speed = 5.0
+		waggle.back = 0.6
+		waggle.roll_back = 0.0
+		waggle.back_s = 0.4
+		waggle.follow = maxf(past, 0.0)
+		waggle.stop_at = -INF if past > 0.0 else -past
+		waggle.end_s = 0.0
+		var m := SwingMaker.new()
+		m.hold_s = 0.01
+		m.back += waggle.follow
+		var samples := waggle.samples()
+		m.start_ms = samples[-SwingDetector.STRIDE] + 5.0
+		samples.append_array(m.samples())
+		var s := _play(samples)
+		check(s != null, "past %.2f: %s" % [past, _log])
+		if s:
+			check_near(s.omega, 22.0, 1.5, "past %.2f speed" % past)
+			check(s.back_angle_deg > 120.0, "past %.2f: backswing %.0f" % [past, s.back_angle_deg])
+
+
+## Whatever the player was told must be taken back when the swing is given up.
+func test_giving_up_is_announced() -> void:
+	var m := SwingMaker.new()
+	m.pause_s = 7.0
+	_play(m.samples())
+	check(_log.slice(0, 3) == ["address", "back", "missed"], "held at the top: %s" % [_log])
+	var samples := SwingMaker.new().samples().slice(0, 100 * SwingDetector.STRIDE)
+	samples.append_array(PackedFloat64Array([samples[-SwingDetector.STRIDE] + 400.0, 0, 0, 0, 0, 0, 0]))
+	_play(samples)
+	check(_log == ["address", "missed"], "sensor gap at address: %s" % [_log])
 
 
 func test_pause_at_the_top() -> void:

@@ -13,10 +13,12 @@ var path_deg := 0.0
 var left_handed := false
 var grip_deg := 0.0         ## phone turned about the shaft in the hands
 var shaft_deg := 50.0       ## shaft below horizontal at address
+var takeaway_deg := 0.0     ## swing plane turned about the shaft
 var roll_back := 1.4        ## forearm roll during the backswing, rad
 var pause_s := 0.0          ## at the top
 var follow := 1.5           ## rad past the ball
 var hold_s := 0.7
+var end_s := 1.5            ## still at the finish
 var stop_at := -INF         ## stop dead when the club is this far (rad) from the ball coming down
 var noise := 0.02
 var gravity := true
@@ -64,7 +66,7 @@ func _plan() -> void:
 		if a < stop_at:
 			break
 		_frames.append(Vector3(a, roll_back * a / back, smoothstep(0.0, 0.5, t / down_s)))
-	_stay(1.5, _frames[-1])
+	_stay(end_s, _frames[-1])
 
 
 func _stay(seconds: float, frame: Vector3) -> void:
@@ -80,7 +82,7 @@ func _pose(frame: Vector3) -> Quaternion:
 	var path := deg_to_rad(path_deg) * frame.z
 	# The club head's direction at the ball: level heading `path`, at a right angle to the shaft.
 	var head := Vector3.RIGHT * cos(path) + outward * sin(path) + Vector3.UP * sin(path) / tan(lie)
-	var swing := Quaternion(shaft.cross(head).normalized(), -frame.x)
+	var swing := Quaternion(Quaternion(shaft, deg_to_rad(takeaway_deg)) * shaft.cross(head).normalized(), -frame.x)
 	var twist := atan(tan(deg_to_rad(face_deg)) / shaft.cross(Vector3.RIGHT).dot(outward))
 	var roll := Quaternion(shaft, twist * frame.z + hand * frame.y)
 	var address := Quaternion(Basis(shaft.cross(Vector3.RIGHT), shaft, Vector3.RIGHT))
