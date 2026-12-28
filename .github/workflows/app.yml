@@ -135,6 +135,10 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           TAG=${PR:+pr-$PR}; TAG=${TAG:-latest}
+          # An app signed with a throwaway key can never be updated, so it must not become the real one.
+          if [ "$TAG" = latest ] && [ "$(cat app/signing.txt)" = "throwaway key" ]; then
+            echo "::error::Not published: the signing secrets are missing."; exit 1
+          fi
           mv app/gyrogolf-arm64.apk "gyrogolf-$TAG.apk"
           NOTES="Build ${{ github.run_number }} of ${SHA::7}, signed with the $(cat app/signing.txt). Opened and played a hole on an emulator first."
           if [ "$(cat app/signing.txt)" = "throwaway key" ]; then
