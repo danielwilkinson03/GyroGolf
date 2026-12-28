@@ -1,0 +1,241 @@
+class_name GroundData
+extends RefCounted
+## Turns a CourseData into the pictures the course shaders read. `build` is slow and runs on a worker
+## thread; `publish` hands the result to the graphics card on the main thread.
+##
+## Zone pictures hold the distance to the nearest edge of each kind of surface, not the surface itself.
+## That is what keeps fairway and bunker edges smooth and sharp from a one metre grid.
+
+const REACH := 4.0            ## metres of distance stored on each side of an edge, as in course.gdshaderinc
+const MOW_CELL := 8.0
+
+## Surface -> picture (0 or 1) and colour channel.
+const CHANNELS := {
+	Surface.FAIRWAY: Vector2i(0, 0), Surface.TEE: Vector2i(0, 0), Surface.GREEN: Vector2i(0, 1),
+	Surface.FRINGE: Vector2i(0, 2), Surface.BUNKER: Vector2i(0, 3), Surface.WATER: Vector2i(1, 0),
+	Surface.PATH: Vector2i(1, 1), Surface.DEEP_ROUGH: Vector2i(1, 2), Surface.WOODS: Vector2i(1, 3),
+}
+
+var course: CourseData
+var _height: Image
+var _normal: Image
+var _zones: Array[Image] = []
+var _mow: Image
+var _open := PackedByteArray()
+var _shade_cell := 2.0
+var _shade_size := Vector2i.ZERO
+var _textures: Array[Texture2D] = []
+
+
+func _init(p_course: CourseData) -> void:
+	course = p_course
+
+
+func build(progress: Callable) -> void:
+	_height = Image.create_from_data(course.cols, course.rows, false, Image.FORMAT_RF, course.heights.to_byte_array())
+	_build_normals()
+	progress.call(0.2)
+	_build_zones(progress)
+	_build_mowing()
+	_build_open_sky()
+
+
+func publish() -> void:
+	var size := course.size_m()
+	RenderingServer.global_shader_parameter_set(&"course_rect", Vector4(course.origin.x, course.origin.y, size.x, size.y))
+	RenderingServer.global_shader_parameter_set(&"course_grid", Vector4(course.cols, course.rows, course.cell, 0.0))
+	RenderingServer.global_shader_parameter_set(&"course_sizes", Vector4(course.s_cols * course.s_cell, course.s_rows * course.s_cell,
+			_shade_size.x * _shade_cell, _shade_size.y * _shade_cell))
+	_set_texture(&"course_height", _height)
+	_set_texture(&"course_normal", _normal)
+	_set_texture(&"course_zone_a", _zones[0])
+	_set_texture(&"course_zone_b", _zones[1])
+	_set_texture(&"course_mow", _mow)
+
+
+## Shade under and beside the trees, for the light coming from `to_sun`. Safe on a worker thread.
+func shade_image(to_sun: Vector3) -> Image:
+	var w := _shade_size.x
+	var h := _shade_size.y
+	var sun := PackedByteArray()
+	sun.resize(w * h)
+	sun.fill(255)
+	var flat := Vector2(to_sun.x, to_sun.z)
+	var slope := clampf(flat.length() / maxf(to_sun.y, 0.05), 0.0, 6.0)
+	var away := -flat.normalized() if flat.length() > 0.01 else Vector2.ZERO
+	for i in course.tree_count():
+		var o := i * CourseData.TREE_STRIDE
+		var tall := course.trees[o + 2]
+		var r := course.trees[o + 3] * 0.9
+		var middle := tall * 0.6
+		# A crown's shadow is its outline pulled out along the light.
+		var long := sqrt(r * r + pow(tall * 0.38 * slope, 2.0))
+		var c := (Vector2(course.trees[o], course.trees[o + 1]) + away * middle * slope - course.origin) / _shade_cell
+		_stamp(sun, w, h, c, away if away != Vector2.ZERO else Vector2.RIGHT, maxf(long / _shade_cell, 0.8), maxf(r / _shade_cell, 0.8), 0.22)
+	var both := PackedByteArray()
+	both.resize(w * h * 2)
+	for i in w * h:
+		both[i * 2] = _open[i]
+		both[i * 2 + 1] = sun[i]
+	return Image.create_from_data(w, h, false, Image.FORMAT_RG8, both)
+
+
+func publish_shade(image: Image) -> void:
+	_set_texture(&"course_shade", image)
+
+
+func _set_texture(name: StringName, image: Image) -> void:
+	var texture := ImageTexture.create_from_image(image)
+	_textures.append(texture)                      # globals do not keep textures alive
+	RenderingServer.global_shader_parameter_set(name, texture)
+
+
+func _build_normals() -> void:
+	var bytes := PackedByteArray()
+	bytes.resize(course.cols * course.rows * 2)
+	var k := 1.0 / (2.0 * course.cell)
+	var i := 0
+	for r in course.rows:
+		var up := maxi(r - 1, 0) * course.cols
+		var down := mini(r + 1, course.rows - 1) * course.cols
+		var row := r * course.cols
+		for c in course.cols:
+			var dx := (course.heights[row + mini(c + 1, course.cols - 1)] - course.heights[row + maxi(c - 1, 0)]) * k
+			var dz := (course.heights[down + c] - course.heights[up + c]) * k
+			var len := sqrt(1.0 + dx * dx + dz * dz)
+			bytes[i] = int((-dx / len * 0.5 + 0.5) * 255.0 + 0.5)
+			bytes[i + 1] = int((-dz / len * 0.5 + 0.5) * 255.0 + 0.5)
+			i += 2
+	_normal = Image.create_from_data(course.cols, course.rows, false, Image.FORMAT_RG8, bytes)
+
+
+func _build_zones(progress: Callable) -> void:
+	# One texel per surface cell, so its centre is half a cell in; course_uv spans the height grid.
+	var layers: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()]
+	for k in 2:
+		layers[k].resize(course.s_cols * course.s_rows * 4)
+	var done := 0
+	for area in course.areas:
+		var at: Vector2i = CHANNELS.get(area.surface, Vector2i(-1, -1))
+		if at.x >= 0:
+			_fill(layers[at.x], at.y, area.rings)
+			_edge(layers[at.x], at.y, area.rings)
+		done += 1
+		if done % 16 == 0:
+			progress.call(0.2 + 0.5 * done / course.areas.size())
+	for k in 2:
+		_zones.append(Image.create_from_data(course.s_cols, course.s_rows, false, Image.FORMAT_RGBA8, layers[k]))
+
+
+## Everything well inside the outline gets the largest distance.
+func _fill(bytes: PackedByteArray, channel: int, rings: Array) -> void:
+	var top := INF
+	var bottom := -INF
+	for p: Vector2 in rings[0]:
+		top = minf(top, p.y)
+		bottom = maxf(bottom, p.y)
+	var o := course.origin
+	var cell := course.s_cell
+	for row in range(maxi(0, floori((top - o.y) / cell)), mini(course.s_rows, ceili((bottom - o.y) / cell))):
+		var z := o.y + (row + 0.5) * cell
+		var cuts := PackedFloat32Array()
+		for ring: PackedVector2Array in rings:
+			var a := ring[-1]
+			for b in ring:
+				if (a.y <= z) != (b.y <= z):
+					cuts.append(a.x + (z - a.y) / (b.y - a.y) * (b.x - a.x))
+				a = b
+		cuts.sort()
+		for i in range(0, cuts.size() - 1, 2):
+			var from := maxi(0, ceili((cuts[i] - o.x) / cell - 0.5))
+			var to := mini(course.s_cols, ceili((cuts[i + 1] - o.x) / cell - 0.5))
+			var at := (row * course.s_cols + from) * 4 + channel
+			for _c in range(from, to):
+				bytes[at] = 255
+				at += 4
+
+
+## Near the outline the stored value slopes from 0 (REACH outside) to 255 (REACH inside).
+func _edge(bytes: PackedByteArray, channel: int, rings: Array) -> void:
+	var o := course.origin
+	var cell := course.s_cell
+	var best := {}
+	for ring: PackedVector2Array in rings:
+		var a := ring[-1]
+		for b in ring:
+			var d := b - a
+			var len2 := d.length_squared()
+			if len2 > 1e-6:
+				var c0 := maxi(0, floori((minf(a.x, b.x) - REACH - o.x) / cell))
+				var c1 := mini(course.s_cols - 1, floori((maxf(a.x, b.x) + REACH - o.x) / cell))
+				var r0 := maxi(0, floori((minf(a.y, b.y) - REACH - o.y) / cell))
+				var r1 := mini(course.s_rows - 1, floori((maxf(a.y, b.y) + REACH - o.y) / cell))
+				for r in range(r0, r1 + 1):
+					var pz := o.y + (r + 0.5) * cell
+					var i := r * course.s_cols + c0
+					for c in range(c0, c1 + 1):
+						var p := Vector2(o.x + (c + 0.5) * cell, pz)
+						var t := clampf((p - a).dot(d) / len2, 0.0, 1.0)
+						var dist := p.distance_squared_to(a + d * t)
+						if dist < REACH * REACH and dist < best.get(i, INF):
+							best[i] = dist
+						i += 1
+			a = b
+	for i: int in best:
+		var at: int = i * 4 + channel
+		var dist := sqrt(best[i])
+		if bytes[at] == 255:                        # inside this area or another one of the same kind
+			bytes[at] = int(minf(254.0, 127.5 + dist / REACH * 127.5))
+		else:
+			bytes[at] = maxi(bytes[at], int(127.5 - dist / REACH * 127.5))
+
+
+## Each hole is mown along its own line.
+func _build_mowing() -> void:
+	var size := course.size_m()
+	var w := maxi(1, ceili(size.x / MOW_CELL))
+	var h := maxi(1, ceili(size.y / MOW_CELL))
+	var bytes := PackedByteArray()
+	bytes.resize(w * h * 2)
+	for r in h:
+		for c in w:
+			var p := course.origin + Vector2((c + 0.5) / w * size.x, (r + 0.5) / h * size.y)
+			var best := INF
+			var dir := Vector2.DOWN
+			for hole in course.holes:
+				for i in hole.line.size() - 1:
+					var dist := Geometry2D.get_closest_point_to_segment(p, hole.line[i], hole.line[i + 1]).distance_squared_to(p)
+					if dist < best:
+						best = dist
+						dir = (hole.line[-1] - hole.line[0]).normalized()
+			bytes[(r * w + c) * 2] = int((dir.x * 0.5 + 0.5) * 255.0)
+			bytes[(r * w + c) * 2 + 1] = int((dir.y * 0.5 + 0.5) * 255.0)
+	_mow = Image.create_from_data(w, h, false, Image.FORMAT_RG8, bytes)
+
+
+func _build_open_sky() -> void:
+	var size := course.size_m()
+	_shade_cell = 1.0 if size.x * size.y < 800000.0 else 2.0
+	_shade_size = Vector2i(ceili(size.x / _shade_cell), ceili(size.y / _shade_cell))
+	_open.resize(_shade_size.x * _shade_size.y)
+	_open.fill(255)
+	for i in course.tree_count():
+		var o := i * CourseData.TREE_STRIDE
+		var r := course.trees[o + 3] * 1.25 / _shade_cell
+		_stamp(_open, _shade_size.x, _shade_size.y, (Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / _shade_cell, Vector2.RIGHT, r, r, 0.45)
+
+
+## Darkens a soft-edged ellipse down to `darkest`.
+static func _stamp(bytes: PackedByteArray, w: int, h: int, c: Vector2, axis: Vector2, a: float, b: float, darkest: float) -> void:
+	var r := maxf(a, b)
+	for y in range(maxi(0, floori(c.y - r)), mini(h - 1, ceili(c.y + r)) + 1):
+		for x in range(maxi(0, floori(c.x - r)), mini(w - 1, ceili(c.x + r)) + 1):
+			var d := Vector2(x + 0.5, y + 0.5) - c
+			var u := d.dot(axis) / a
+			var v := d.cross(axis) / b
+			var k := u * u + v * v
+			if k < 1.0:
+				var i := y * w + x
+				var value := int(255.0 * lerpf(darkest, 1.0, smoothstep(0.35, 1.0, k)))
+				if value < bytes[i]:
+					bytes[i] = value

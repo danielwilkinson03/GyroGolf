@@ -1,0 +1,80 @@
+extends Node
+## Pictures of the course from typical camera positions, to judge the look without playing.
+##   tools/render_views.sh out-dir [view,view...] [weather,weather...]
+
+const VIEWS := {
+	tee = [1, 0.0, 1.75, 7.0, 0.0], fairway = [1, 0.45, 1.6, 5.0, 0.0], approach = [1, 0.8, 2.2, 5.0, 0.0],
+	green = [1, 0.965, 1.5, 4.0, 0.0], ball = [1, 0.5, 0.35, 1.3, 0.0], aerial = [1, 0.25, 45.0, 60.0, 0.0],
+	par3 = [2, 0.0, 1.9, 6.0, 0.0], rough = [1, 0.4, 1.6, 5.0, 24.0], bunker = [1, 1.0, 1.6, 6.0, 23.0], trees = [1, 0.5, 1.7, 0.0, 40.0],
+}
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	var course := DemoCourse.build()
+	var view := CourseView.new()
+	add_child(view)
+	var camera := Camera3D.new()
+	camera.far = 2500.0
+	camera.near = 0.1
+	camera.fov = 50.0
+	add_child(camera)
+	camera.make_current()
+	var start := Time.get_ticks_msec()
+	await view.load_course(course)
+	print("loaded in %d ms" % (Time.get_ticks_msec() - start))
+	for weather_name: String in args[2].split(",") if args.size() > 2 else ["partly"]:
+		await view.set_weather(_weather(weather_name))
+		for id: String in args[1].split(",") if args.size() > 1 and args[1] != "all" else VIEWS.keys():
+			var v: Array = VIEWS[id]
+			var hole := course.hole(v[0])
+			view.show_hole(hole)
+			_place(camera, course, hole, v)
+			for i in 5:
+				await get_tree().process_frame
+			await get_tree().create_timer(0.3).timeout
+			for i in 3:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s-%s.png" % [args[0], id, weather_name])
+			print("%s %s: %d triangles, %d draw calls, %d MB of textures" % [id, weather_name,
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576])
+	get_tree().quit()
+
+
+## View: hole, how far along it (0 to 1), camera height, metres behind that point, metres to the side.
+func _place(camera: Camera3D, course: CourseData, hole: HoleData, v: Array) -> void:
+	var left: float = hole.length_m * v[1]
+	var at := hole.line[-1]
+	var dir := (hole.line[-1] - hole.line[-2]).normalized()
+	for i in hole.line.size() - 1:
+		var piece := hole.line[i].distance_to(hole.line[i + 1])
+		if left <= piece:
+			dir = (hole.line[i + 1] - hole.line[i]).normalized()
+			at = hole.line[i] + dir * left
+			break
+		left -= piece
+	at += dir.orthogonal() * -v[4]
+	var from: Vector2 = at - dir * v[3]
+	var target := course.ground(at.x + dir.x * 45.0, at.y + dir.y * 45.0) + Vector3.UP * 1.5
+	if v[4] != 0.0 and v[1] == 1.0:
+		target = course.pin_position(hole) + Vector3.UP
+	if v[1] == 0.5 and v[2] < 1.0:
+		target = course.ground(at.x, at.y)
+	camera.look_at_from_position(course.ground(from.x, from.y) + Vector3.UP * v[2], target)
+
+
+static func _weather(name: String) -> WeatherState:
+	var w := WeatherState.new()
+	match name:
+		"clear": w.cloud = 0.0
+		"low": w.sun_elevation_deg = 18.0; w.cloud = 0.0; w.sun_azimuth_deg = 285.0
+		"sunset": w.sun_elevation_deg = 5.0; w.sun_azimuth_deg = 300.0
+		"rain": w.rain_mm_h = 5.0; w.cloud = 1.0; w.wind_ms = 9.0
+		"fog": w.fog = 0.7; w.cloud = 1.0
+		"dusk": w.sun_elevation_deg = -4.0; w.sun_azimuth_deg = 310.0
+		"night": w.sun_elevation_deg = -40.0; w.sun_azimuth_deg = 0.0
+		"snow": w.snow = true; w.rain_mm_h = 2.0; w.cloud = 1.0; w.temp_c = -2.0
+	return w

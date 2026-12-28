@@ -3,7 +3,7 @@ the 3D grass patches drawn near the camera.
 
     python art/nature/ground.py turf fairway|green|rough     # renders one tile
     python art/nature/ground.py pack                         # all layers -> ground_albedo.jpg, ground_detail.jpg
-    python art/nature/ground.py patches                      # grass_near.glb, grass_mid.glb, grass_tall.glb
+    python art/nature/ground.py patches                      # grass_near.glb, grass_mid.glb, grass_far.glb
 Layers, in order: fairway, green, rough, sand, woods, path, dry. They are stacked top to bottom and imported as
 a texture array. ground_detail holds the normal in red and green and the height in blue.
 """
@@ -155,13 +155,14 @@ def patches() -> None:
         side = int(np.ceil(np.sqrt(count)))
         g = (np.stack(np.meshgrid(np.arange(side), np.arange(side)), -1).reshape(-1, 2) + rng.uniform(0, 1, (side * side, 2))) / side - 0.5
         roots = np.concatenate([g, np.zeros((len(g), 1))], 1)
-        v, f, along, blade = blades(rng, roots, length, width, lean, segments)
-        # Length 1 here: the game scales height by the surface. Sideways reach is scaled with it.
-        c = np.stack([along, rng.random(len(g))[blade], np.zeros(len(v))], 1)
-        me = mesh("grass", v, f, c)
-        uv = roots[blade][f.ravel()][:, :2] + 0.5
-        uv[:, 1] = uv[:, 1]
-        me.uv_layers.new(name="UVMap").data.foreach_set("uv", uv.astype(np.float32).ravel())
+        spine, f, along, blade = blades(np.random.default_rng(6), roots, length, 0.0, lean, segments)
+        full, *_ = blades(np.random.default_rng(6), roots, length, width, lean, segments)
+        side = (full - spine)[:, :2]
+        # Length 1 here: the game scales a blade by what grows there. The mesh holds only the blade's curve;
+        # UV says where it stands and UV2 how far each edge is from its middle, both offset by a half.
+        me = mesh("grass", spine - roots[blade], f, np.stack([along, rng.random(len(g))[blade], np.zeros(len(spine))], 1))
+        for layer, xy in (("UVMap", roots[blade][:, :2]), ("UV2", side)):
+            me.uv_layers.new(name=layer).data.foreach_set("uv", (xy + 0.5)[f.ravel()].astype(np.float32).ravel())
         me.materials.append(bpy.data.materials.new("grass"))
         bpy.context.scene.collection.objects.link(bpy.data.objects.new(name, me))
         bpy.ops.export_scene.gltf(filepath=f"{OUT}/{name}.glb", export_format="GLB", export_yup=True, export_vertex_color="ACTIVE",
