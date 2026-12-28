@@ -13,6 +13,9 @@ All textures in `game/assets/textures/` are derived from **ambientCG** materials
 | `leaves_broad.png` (leaf clusters composed by a script in the old game) | LeafSet024 |
 | `leaves_conifer.png` | LeafSet019 |
 
+The typefaces in `game/ui/fonts/` are **Barlow** and **Barlow Condensed**, © 2017 The Barlow Project
+Authors, SIL Open Font License 1.1 (`game/ui/fonts/OFL.txt`): https://github.com/jpt/barlow
+
 Course layouts come from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the
 AWS Terrain Tiles open dataset.
 

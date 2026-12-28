@@ -1,102 +1,305 @@
 class_name GameUi
 extends CanvasLayer
 ## Every screen, menu and read-out. Shows what events say and reports what the player does through
-## `command`. STUB: plain buttons that can play a round. Owned by the screens piece.
+## `command`. Holds one page (home, setup, play…) with any number of sheets on top.
 
 signal command(name: StringName, args: Dictionary)
 
-var _root := VBoxContainer.new()
-var _turn: TurnInfo
-var _on_menu := false
+## On a TV everything is drawn this much bigger, to read from the sofa.
+const TV_SCALE := 1.15
+const EDGE := 36.0
+const NOTICE_SECONDS := 4.5
+
+var settings := GameSettings.new()
+var courses: Array = []
+var can_resume := false
+var casting := false
+var course: CourseData
+
+# Playing with other phones. Without a session everyone is on this phone.
+var in_lobby := false
+var joining := false                   ## waiting for the `joined` answer
+var hosting := false
+var my_id := ""
+var lobby: Array = []
+var link := {}                         ## the `hosted` answer: code and link
+
+# The round being played.
+var players := {}                      ## id -> PlayerInfo, in playing order
+var config := RoundConfig.new()
+var weather := WeatherState.new()
+var course_name := ""
+var card := {}                         ## last scorecard, {} before the first
+
+var _root := Control.new()
+var _page: UiScreen
+var _sheets: Array[UiScreen] = []
+var _notices := VBoxContainer.new()
+var _warned := {}
 
 
 func _ready() -> void:
-	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 48)
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.theme = Kit.theme()
 	add_child(_root)
+	_notices.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_notices.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notices.z_index = 10
+	_root.add_child(_notices)
+	get_viewport().size_changed.connect(_place)
+	_place()
 
 
-## For the mini-map. Read only. Called before each round.
-func set_course(_course: CourseData) -> void:
-	pass
+func go_back() -> void:
+	if not _sheets.is_empty():
+		_sheets[-1].back()
+	elif _page:
+		_page.back()
 
 
 ## Called every frame while a swing is awaited; see SwingDetector.progress().
-func set_meter(_progress: Dictionary) -> void:
-	pass
+func set_meter(progress: Dictionary) -> void:
+	if _page is PlayScreen:
+		_page.set_meter(progress)
+
+
+## The course about to be played, for the mini-map.
+func set_course(p_course: CourseData) -> void:
+	course = p_course
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
-	if name == &"back":
-		if _on_menu:
-			get_tree().quit()
-		else:
-			command.emit(&"leave_round", {})
-		return
-	_on_menu = name == &"menu" or (_on_menu and name in [&"cast", &"device", &"notice"])
 	match name:
+		&"back":
+			go_back()
+			return
 		&"menu":
-			_page("GyroGolf")
-			_button("Play", func() -> void: command.emit(&"start_round", { config = { course_id = "demo" }, players = [] }))
-			if data.can_resume:
-				_button("Resume round", func() -> void: command.emit(&"resume_round", {}))
-			_button("Cast to TV", func() -> void: command.emit(&"cast", {}))
-			_button("Send logs", func() -> void: command.emit(&"share_logs", {}))
+			settings.from_dict(data.settings)
+			courses = data.courses
+			can_resume = data.can_resume
+			card = {}
+			_place()
+			# Joining ends any round of our own first, and the lobby must stay to show the answer.
+			if joining:
+				return
+			show_page(LobbyScreen.new() if in_lobby else HomeScreen.new())
 		&"loading":
-			_page("%s… %d%%" % [data.text, data.fraction * 100.0])
-		&"hole":
-			_page("Hole %d  ·  Par %d  ·  %d m" % [data.hole.number, data.hole.par, data.hole.length_m])
-		&"turn":
-			_turn = TurnInfo.new().from_dict(data)
-			_page("%s  ·  Hole %d  ·  Stroke %d  ·  %d m  ·  %s  ·  %s" % [_turn.player_name, _turn.hole, _turn.stroke, _turn.distance_m, _turn.club_name, Surface.NAMES[_turn.lie]])
-			_button("Swing", func() -> void: command.emit(&"arm", { practice = false, putting = _turn.putting }))
-			_button("Test swing (no sensor)", _test_swing)
-			_button("Leave", func() -> void: command.emit(&"leave_round", {}))
-		&"shot":
-			_page("%s" % Clubs.display_name(data.club_id))
-		&"outcome":
-			_page(data.message)
-		&"scorecard":
-			_page("Scorecard")
-			for row: Dictionary in data.rows:
-				_label("%s  %d  (%+d)" % [row.name, row.total, row.to_par])
-			_button("Continue", func() -> void: command.emit(&"next", {}))
-		&"round_over":
-			_page("Round finished")
-			_button("Menu", func() -> void: command.emit(&"leave_round", {}))
+			if not _page is LoadingScreen:
+				show_page(LoadingScreen.new())
 		&"notice":
-			_label(data.text)
+			notice(data.text)
+		&"courses":
+			courses = data.courses
+		&"lobby":
+			lobby = data.players
+			hosting = data.hosting
+			my_id = data.you
+			in_lobby = my_id != ""
+		&"hosted":
+			if data.ok:
+				link = data
+		&"joined":
+			joining = false
+		&"calibration":
+			if data.finished:
+				settings.profile.calibrated = true
+		&"join_request":
+			open(JoinRequestSheet.new(str(data.code), data.in_round))
+		&"cast":
+			casting = data.on
+			_place()
+			notice("Now showing on your TV" if casting else "Stopped casting")
+		&"cast_opened":
+			if not data.ok:
+				open(HelpSheet.new(HelpSheet.CASTING))
+		&"device":
+			_check_device(data)
+		&"round":
+			course_name = data.course_name
+			config = RoundConfig.new().from_dict(data.config)
+			weather = WeatherState.new().from_dict(data.weather)
+			if config.weather == &"live" and not weather.live:
+				notice("Live weather can't be reached, so this is saved or typical weather.")
+			card = {}
+			_read_players(data.players)
+		&"hole":
+			close_all()
+			if not _page is PlayScreen:
+				show_page(PlayScreen.new())
+		&"scorecard", &"round_over":
+			card = data
+			close_all()
+			open(ScorecardSheet.new(name))
+	if _page:
+		_page.handle_event(name, data)
+	for sheet: UiScreen in _sheets.duplicate():
+		sheet.handle_event(name, data)
 
 
-func _test_swing() -> void:
-	var s := SwingResult.new()
-	s.putt = _turn.putting
-	s.power = _turn.target_power
-	s.omega = _turn.target_power * (SwingProfile.new().putt_omega if s.putt else SwingProfile.new().full_omega)
-	command.emit(&"swing", { swing = s.to_dict(), practice = false })
+func show_page(page: UiScreen) -> void:
+	close_all()
+	if _page:
+		_page.closed()
+		_root.remove_child(_page)
+		_page.queue_free()
+	_page = page
+	_add(page)
 
 
-func _page(title: String) -> void:
-	for c in _root.get_children():
-		c.queue_free()
-	_label(title)
+func open(sheet: UiScreen) -> void:
+	_sheets.append(sheet)
+	_add(sheet)
+	_show_top()
 
 
-func _label(text: String) -> void:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 40)
-	l.add_theme_constant_override("outline_size", 10)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	_root.add_child(l)
+func close(sheet: UiScreen) -> void:
+	if sheet in _sheets:
+		_sheets.erase(sheet)
+		sheet.closed()
+		_root.remove_child(sheet)
+		sheet.queue_free()
+		_show_top()
 
 
-func _button(text: String, action: Callable) -> void:
-	var b := Button.new()
-	b.text = text
-	b.name = text.validate_node_name()
-	b.custom_minimum_size = Vector2(420, 96)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	b.add_theme_font_size_override("font_size", 36)
-	b.pressed.connect(action)
-	_root.add_child(b)
+## Hides what a covering sheet is on top of.
+func _show_top() -> void:
+	var covered := false
+	for i in range(_sheets.size() - 1, -1, -1):
+		_sheets[i].visible = not covered
+		covered = covered or _sheets[i].covers
+	if _page:
+		_page.visible = not covered
+
+
+func close_all() -> void:
+	for sheet: UiScreen in _sheets.duplicate():
+		close(sheet)
+
+
+func is_sheet(screen: UiScreen) -> bool:
+	return screen in _sheets
+
+
+func page() -> UiScreen:
+	return _page
+
+
+func top() -> UiScreen:
+	return _sheets[-1] if not _sheets.is_empty() else _page
+
+
+func save_settings() -> void:
+	var d := settings.to_dict()
+	# The measured swing belongs to App. Our copy may be older than the last calibration.
+	d.erase("profile")
+	command.emit(&"settings", d)
+	_place()
+	if _page is PlayScreen:
+		_page.refresh()
+
+
+## A short message over whatever is showing.
+func notice(text: String) -> void:
+	for old: Control in _notices.get_children():
+		if old.get_child(0).text == text:
+			return
+	var l := Kit.label(text, "Strong")
+	l.add_theme_color_override("font_color", Kit.INK)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if l.get_minimum_size().x > 1100.0:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 1100.0
+	var p := Kit.panel(l, "Notice")
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_notices.add_child(p)
+	_notices.move_to_front()
+	var t := p.create_tween()
+	t.tween_interval(NOTICE_SECONDS)
+	t.tween_property(p, "modulate:a", 0.0, 0.25)
+	t.tween_callback(p.queue_free)
+
+
+## Is this player on this phone? Without a session everyone is.
+func is_local(player_id: String) -> bool:
+	return my_id == "" or player_id == my_id
+
+
+## May this phone move the round on (next hole, remove a player)?
+func leads() -> bool:
+	return my_id == "" or hosting
+
+
+func leave_round() -> void:
+	leave_lobby()
+	command.emit(&"leave_round", {})
+
+
+func leave_lobby() -> void:
+	joining = false
+	in_lobby = false
+	hosting = false
+	my_id = ""
+	lobby = []
+	link = {}
+
+
+func _add(screen: UiScreen) -> void:
+	screen.ui = self
+	_root.add_child(screen)
+	screen.add_child(screen.body)
+	_place()
+	screen.build()
+	_notices.move_to_front()
+	screen.modulate.a = 0.0
+	screen.create_tween().tween_property(screen, "modulate:a", 1.0, 0.12)
+
+
+func _read_players(list: Array) -> void:
+	players.clear()
+	for d: Dictionary in list:
+		var p: PlayerInfo = PlayerInfo.new().from_dict(d)
+		players[p.id] = p
+
+
+## Text size for phone or TV, and room for the camera hole and rounded corners.
+func _place() -> void:
+	var window := get_window()
+	var tv := settings.tv_layout == &"on" or (settings.tv_layout == &"auto" and casting)
+	var factor := TV_SCALE if tv else 1.0
+	# Setting it announces a new size, which leads back here.
+	if not is_equal_approx(window.content_scale_factor, factor):
+		window.content_scale_factor = factor
+	var edges := _edges(window)
+	for screen: UiScreen in [_page] + _sheets:
+		if screen:
+			screen.body.offset_left = edges.x
+			screen.body.offset_top = edges.y
+			screen.body.offset_right = -edges.z
+			screen.body.offset_bottom = -edges.w
+	_notices.offset_top = edges.y
+
+
+## Left, top, right, bottom, in canvas units.
+func _edges(window: Window) -> Vector4:
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	var full := Vector2(window.size)
+	var unit := get_viewport().get_visible_rect().size.x / maxf(full.x, 1.0)
+	if not OS.has_feature("mobile") or safe.size.x <= 0.0:
+		return Vector4.ONE * EDGE
+	return Vector4(maxf(safe.position.x * unit, EDGE), maxf(safe.position.y * unit, EDGE), maxf((full.x - safe.end.x) * unit, EDGE), maxf((full.y - safe.end.y) * unit, EDGE))
+
+
+func _check_device(info: Dictionary) -> void:
+	var low: bool = info.get("battery", 100) <= 15 and not info.get("charging", false)
+	_warn_once(&"heat", info.get("thermal", 0) >= 3, "Your phone is getting hot. The picture is simpler until it cools down.")
+	_warn_once(&"battery", low, "Battery at %d%%. Plug in soon." % info.get("battery", 0))
+	_warn_once(&"saver", info.get("power_saver", false), "Battery saver is on. The game runs smoother with it off.")
+
+
+func _warn_once(key: StringName, on: bool, text: String) -> void:
+	if on and not _warned.get(key, false):
+		notice(text)
+	_warned[key] = on
