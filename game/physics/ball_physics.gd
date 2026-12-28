@@ -1,70 +1,113 @@
 class_name BallPhysics
 ## Turns a swing into ball flight. Pure functions, safe on any thread, and the same inputs always
-## give the same shot. STUB: a plain arc, so the rest of the game can run. The ball-physics piece
-## replaces the insides and keeps these signatures.
+## give the same shot. The flight itself is worked out in BallSim.
+
+const MPH := 0.44704
+## Ball speed for each rad/s of putting stroke: the putter head swings about 1.1 m from the hands'
+## pivot, and the ball leaves about 1.2 times faster than the head.
+const PUTT_SPEED_PER_OMEGA := 1.35
+
+## Club speed of a full swing compared with a tour player.
+const LEVEL_SPEED := { &"pro": 1.0, &"amateur": 0.85, &"junior": 0.65 }
+
+## Spin axis tilt of a full chosen draw or fade.
+const CURVE_AXIS_DEG := 13.0
+
+## How much of a swing error reaches the ball. Errors under `dead` degrees vanish, the rest is scaled
+## and stops at `cap`. strike and lie: share of the off-centre and bad-lie losses that count.
+## Power is never helped. The phone follows the hands, whose path through impact swings about twice
+## as wide as a club head's, so path is reduced even on pro.
+const HELP := {
+	&"easy": { face = 0.3, path = 0.2, dead = 3.0, cap = 6.0, strike = 0.3, lie = 0.4 },
+	&"normal": { face = 0.55, path = 0.35, dead = 2.0, cap = 12.0, strike = 0.6, lie = 0.75 },
+	&"pro": { face = 1.0, path = 0.6, dead = 0.0, cap = 25.0, strike = 1.0, lie = 1.0 },
+}
+
+## What the lie does to a mid iron: share of ball speed and spin kept, degrees added to the launch.
+const LIES := {
+	Surface.ROUGH: [0.92, 0.7, 1.0],
+	Surface.DEEP_ROUGH: [0.75, 0.5, 2.5],
+	Surface.WOODS: [0.85, 0.65, 1.0],
+	Surface.BUNKER: [0.8, 0.75, 1.5],
+	Surface.PATH: [0.97, 0.9, 0.0],
+	Surface.OUT: [0.9, 0.7, 1.0],
+}
 
 
 ## Swing + club + lie -> launch conditions.
 static func launch(swing: SwingResult, setup: ShotSetup, lie: int, player: PlayerInfo) -> Launch:
+	var help: Dictionary = HELP.get(player.difficulty, HELP[&"normal"])
+	var face := _soften(swing.face_deg, help.face, help)
+	var path := _soften(swing.path_deg, help.path, help)
 	var l := Launch.new()
 	if Clubs.is_putter(setup.club_id):
-		l.speed = swing.omega * 1.35
-		l.azimuth_deg = swing.face_deg
+		l.speed = maxf(swing.omega, 0.0) * PUTT_SPEED_PER_OMEGA
+		l.club_speed = l.speed / 1.2
+		l.azimuth_deg = face * 0.9 + path * 0.1
 		return l
-	var carry: float = Clubs._CARRY[setup.club_id] * clampf(swing.power, 0.0, 1.15) * (0.7 if lie == Surface.BUNKER else 1.0)
-	l.launch_deg = 30.0
-	l.speed = sqrt(carry * 9.81 / sin(deg_to_rad(60.0)))
-	l.azimuth_deg = swing.face_deg * (0.5 if player.difficulty == &"easy" else 1.0)
+
+	var tour: Array = Clubs.TOUR[setup.club_id]
+	var loft: float = tour[4]
+	var level: float = LEVEL_SPEED.get(player.level, LEVEL_SPEED[&"amateur"])
+	# Swinging harder than your calibrated full swing helps, but less and less.
+	var power := maxf(swing.power, 0.0)
+	if power > 1.0:
+		power = minf(1.0 + (power - 1.0) * 0.5, 1.08)
+	var ratio := power * level
+	var strike := 1.0 - (1.0 - clampf(swing.strike, 0.0, 1.0)) * float(help.strike)
+	l.club_speed = tour[0] * MPH * ratio
+	l.speed = tour[1] * MPH * ratio * (0.85 + 0.15 * strike)
+	l.spin_rpm = tour[3] * pow(ratio, 0.85)
+	# Slower swings catch the ball less on the way down, so it starts a little higher.
+	l.launch_deg = tour[2] + 20.0 * (1.0 - level)
+
+	if LIES.has(lie):
+		var effect: Array = LIES[lie]
+		# Loft gets the ball out of trouble; long clubs suffer most.
+		var share: float = help.lie * remap(loft, 10.0, 60.0, 1.35, 0.65)
+		l.speed *= 1.0 - (1.0 - effect[0]) * share
+		l.spin_rpm *= 1.0 - (1.0 - effect[1]) * share
+		l.launch_deg += effect[2] * share
+	if setup.club_id == &"DR" and lie != Surface.TEE:
+		l.speed *= 0.93
+		l.launch_deg -= 2.0
+
+	# The ball starts mostly where the face points, less so with more loft. The gap between face and
+	# path tilts the spin axis, and the same gap tilts it more when there is less loft.
+	var face_share := remap(loft, 10.0, 60.0, 0.85, 0.7)
+	l.azimuth_deg = face * face_share + path * (1.0 - face_share)
+	var spin_loft := 8.0 + loft * 0.55
+	l.spin_axis_deg = rad_to_deg(atan((face - path) / spin_loft))
+
+	# Shot shape: a chosen draw or fade starts to the other side and curves back to the aim line.
+	var curve := clampf(setup.curve, -1.0, 1.0)
+	var height := clampf(setup.height, -1.0, 1.0)
+	var spin := clampf(setup.spin, -1.0, 1.0)
+	l.spin_axis_deg = clampf(l.spin_axis_deg + curve * CURVE_AXIS_DEG, -50.0, 50.0)
+	l.azimuth_deg -= curve * (7.0 - 0.1 * maxf(loft - 36.0, 0.0)) * pow(ratio, 1.15)
+	l.launch_deg += height * remap(loft, 10.0, 60.0, 2.5, 5.0) - spin * 0.7
+	l.spin_rpm *= (1.0 + height * 0.12) * (1.0 + spin * 0.25)
+	l.speed *= 1.0 - absf(height) * 0.015
+	l.launch_deg = maxf(l.launch_deg, 3.0)
 	return l
 
 
 ## Simulates until the ball stops. `cup` is the hole position (Vector3.INF = no cup). `seed_value`
 ## drives gusts and tree luck. predict = true leaves out luck: the caddie and the aim line use it.
-static func simulate(course: CourseData, start: Vector3, l: Launch, aim_deg: float, weather: WeatherState, cup := Vector3.INF, _seed_value := 0, _predict := false) -> ShotResult:
-	var r := ShotResult.new()
-	r.launch = l
-	var dir := Heading.to_dir(aim_deg + l.azimuth_deg)
-	var flying := l.launch_deg > 1.0
-	var angle := deg_to_rad(l.launch_deg)
-	var flight := 2.0 * l.speed * sin(angle) / 9.81 if flying else 0.0
-	var carry := l.speed * cos(angle) * flight
-	var decel := 0.6 if not flying else 4.0
-	var roll_v := l.speed if not flying else sqrt(2.0 * decel * carry * 0.06 * (0.5 + weather.firmness))
-	var roll_t := roll_v / decel
-	var t := 0.0
-	while true:
-		var d := carry * (t / flight) if t < flight else carry + roll_v * (t - flight) - 0.5 * decel * (t - flight) ** 2
-		var p := start + dir * d
-		p.y = course.height_at(p.x, p.z)
-		if t < flight:
-			p.y = maxf(p.y, start.y + l.speed * sin(angle) * t - 0.5 * 9.81 * t * t)
-		r.points.append(p)
-		r.times.append(t)
-		r.apex_m = maxf(r.apex_m, p.y - start.y)
-		r.end = p
-		if t >= flight:
-			if r.landing_t == 0.0:
-				r.landing = p
-				r.landing_t = t
-				r.carry_m = d
-				if flying:
-					r.hit_times.append(t)
-					r.hit_kinds.append("bounce")
-			var speed := roll_v - decel * (t - flight)
-			if cup.is_finite() and speed < 2.5 and Heading.dist(p, cup) < maxf(0.1, speed / 60.0):
-				r.outcome = ShotResult.HOLED
-				r.end = cup
-				break
-			var s := course.surface_at(p.x, p.z)
-			if s == Surface.WATER:
-				r.outcome = ShotResult.WATER
-				break
-		if t >= flight + roll_t:
-			break
-		t = minf(t + 1.0 / 60.0, flight + roll_t)
-	r.points[-1] = r.end
-	r.total_m = Heading.dist(start, r.end)
-	r.end_surface = course.surface_at(r.end.x, r.end.z)
-	if r.outcome == ShotResult.REST and r.end_surface == Surface.OUT:
-		r.outcome = ShotResult.OUT
-	return r
+static func simulate(course: CourseData, start: Vector3, l: Launch, aim_deg: float, weather: WeatherState, cup := Vector3.INF, seed_value := 0, predict := false) -> ShotResult:
+	return BallSim.new(course, weather, cup, seed_value, predict).run(start, l, aim_deg)
+
+
+## Today's green speed as a Stimpmeter reading in feet: the course's own, slower when soaked and
+## faster when baked. WeatherState's default firmness changes nothing.
+static func green_speed(course: CourseData, weather: WeatherState) -> float:
+	return course.stimp * (1.0 + 0.25 * (weather.firmness - 0.6))
+
+
+## Slowing of a rolling ball on a green that reads `stimp` feet. The ball leaves a Stimpmeter at 1.83 m/s.
+static func green_drag(stimp: float) -> float:
+	return 1.83 * 1.83 / (2.0 * stimp * 0.3048)
+
+
+static func _soften(value: float, scale: float, help: Dictionary) -> float:
+	return signf(value) * minf(maxf(absf(value) - help.dead, 0.0) * scale, help.cap)
