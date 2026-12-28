@@ -14,6 +14,7 @@ var lat := 0.0
 var lon := 0.0
 var altitude_m := 0.0         ## of height 0
 var stimp := 10.0             ## green speed, feet
+var climate := "temperate"    ## temperate, links, desert or tropical: the look of the planting
 
 ## Height grid: metres above altitude_m, row by row. Cell (0,0) is at `origin` = Vector2(min x, min z);
 ## columns go +x (east), rows go +z (south).
@@ -33,7 +34,8 @@ var surfaces := PackedByteArray()
 ## rings[0] is the outside, the rest are holes in it. Points are Vector2(x, z).
 var areas: Array[Dictionary] = []
 
-## Trees, 5 numbers each: x, z, height, crown radius, kind (0 broadleaf, 1 conifer, 2 palm, 3 bush).
+## Trees, 5 numbers each: x, z, height, crown radius, kind (0 broadleaf, 1 conifer, 2 palm, 3 bush,
+## 4 tall pine: bare trunk, crown from 45% of the height).
 const TREE_STRIDE := 5
 var trees := PackedFloat32Array()
 
@@ -119,7 +121,7 @@ func pin_position(h: HoleData) -> Vector3:
 func to_dict() -> Dictionary:
 	return {
 		format = FORMAT, id = id, name = name, place = place, attribution = attribution, lat = lat, lon = lon,
-		altitude_m = altitude_m, stimp = stimp, origin = origin, cols = cols, rows = rows, cell = cell,
+		altitude_m = altitude_m, stimp = stimp, climate = climate, origin = origin, cols = cols, rows = rows, cell = cell,
 		heights = heights, s_cols = s_cols, s_rows = s_rows, s_cell = s_cell, surfaces = surfaces,
 		areas = areas, trees = trees, holes = holes.map(func(h: HoleData) -> Dictionary: return h.to_dict()),
 	}
@@ -134,31 +136,52 @@ static func from_dict(d: Dictionary) -> CourseData:
 		if typeof(d.get(key)) != typeof(c.get(key)):
 			return null
 		c.set(key, d[key])
+	if d.get("climate") is String:
+		c.climate = d.climate
+	if not (is_finite(c.cell) and is_finite(c.s_cell) and c.origin.is_finite() and is_finite(c.altitude_m) and is_finite(c.stimp) and is_finite(c.lat) and is_finite(c.lon)):
+		return null
 	if c.cols < 2 or c.rows < 2 or c.cell <= 0.0 or c.s_cell <= 0.0 or c.s_cols < 1 or c.s_rows < 1:
 		return null
 	if c.heights.size() != c.cols * c.rows or c.surfaces.size() != c.s_cols * c.s_rows or c.trees.size() % TREE_STRIDE != 0:
 		return null
+	var sorted := c.surfaces.duplicate()
+	sorted.sort()
+	if sorted[-1] >= Surface.COUNT:
+		return null
+	for v in c.heights:
+		if not is_finite(v):
+			return null
+	for v in c.trees:
+		if not is_finite(v):
+			return null
 	for i in c.tree_count():
-		if not (c.trees[i * TREE_STRIDE + 3] <= 30.0):
+		if c.trees[i * TREE_STRIDE + 3] < 0.0 or c.trees[i * TREE_STRIDE + 3] > 30.0:
 			return null
 	for a: Variant in d.areas:
-		if not (a is Dictionary and a.get("surface") is int and a.get("rings") is Array):
+		if not (a is Dictionary and a.get("surface") is int and a.surface >= 0 and a.surface < Surface.COUNT and a.get("rings") is Array):
 			return null
 		for ring: Variant in a.rings:
-			if not ring is PackedVector2Array:
+			if not ring is PackedVector2Array or not _all_finite(ring):
 				return null
 		c.areas.append(a)
 	for h: Variant in d.holes:
 		if not h is Dictionary:
 			return null
 		var hd: HoleData = HoleData.new().from_dict(h)
-		if hd.tees.is_empty() or hd.line.size() < 2:
+		if hd.tees.is_empty() or hd.line.size() < 2 or not (_all_finite(hd.tees) and _all_finite(hd.line) and hd.pin.is_finite()):
 			return null
 		c.holes.append(hd)
 	if c.holes.is_empty():
 		return null
 	c.prepare()
 	return c
+
+
+static func _all_finite(points: PackedVector2Array) -> bool:
+	for p in points:
+		if not p.is_finite():
+			return false
+	return true
 
 
 static func _tree_key(x: float, z: float) -> Vector2i:
