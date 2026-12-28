@@ -40,6 +40,20 @@ func test_clips() -> void:
 		check_near(_player.get_animation("swing_" + kind).length, SWING_SECONDS, 0.02, kind + " swing length")
 
 
+## Players blink, smile and grimace: the export once kept the face shapes of one clip only.
+func test_faces_move() -> void:
+	for clip in _player.get_animation_list():
+		var most := {}
+		var animation := _player.get_animation(clip)
+		for track in animation.get_track_count():
+			if animation.track_get_type(track) == Animation.TYPE_BLEND_SHAPE:
+				var shape := animation.track_get_path(track).get_subname(0)
+				for key in animation.track_get_key_count(track):
+					most[shape] = maxf(most.get(shape, 0.0), animation.track_get_key_value(track, key))
+		var wanted: String = { celebrate = "smile", react_bad = "grimace" }.get(clip, "blink")
+		check(most.get(wanted, 0.0) > 0.4, "no %s in %s: %s" % [wanted, clip, most])
+
+
 func test_club_meets_the_ball() -> void:
 	for kind: String in CLUBS:
 		_pose("swing_" + kind, 1.25)

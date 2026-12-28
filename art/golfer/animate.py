@@ -111,6 +111,21 @@ class Rig:
                 for block in keys.key_blocks[1:]:
                     write(f'key_blocks["{block.name}"].value', 0, (shapes or {}).get(block.name, np.zeros(len(times))), bag)
 
+    def lay_tracks(self) -> None:
+        """One track per clip on the skeleton and on every face, all named after the clip, so the file
+        gets both. Exporting plain actions keeps only the active clip's face shapes."""
+        owners = [(self.object, "OBgolfer")]
+        owners += [(ob.data.shape_keys, "KE" + ob.name) for ob in bpy.data.objects if ob.type == "MESH" and ob.data.shape_keys]
+        for owner, slot in owners:
+            data = owner.animation_data_create()
+            for action in bpy.data.actions:
+                if slot in action.slots:
+                    track = data.nla_tracks.new()
+                    track.name = action.name
+                    strip = track.strips.new(action.name, 0, action)
+                    strip.action_slot = action.slots[slot]
+                    strip.action_frame_start, strip.action_frame_end = action.frame_range    # not set with the slot
+
     def play(self, name: str) -> None:
         action = bpy.data.actions[name]
         self.object.animation_data_create().action = action
@@ -174,8 +189,8 @@ def main() -> None:
     if looks:
         pictures(rig, work, looks)
         return
-    rig.play("idle")
-    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_animation_mode="ACTIONS",
+    rig.lay_tracks()
+    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_animation_mode="NLA_TRACKS",
         export_materials="PLACEHOLDER", export_yup=True, export_force_sampling=True, export_def_bones=False,
         export_morph=True, export_morph_normal=False, export_morph_animation=True, export_tangents=False,
         export_optimize_animation_size=True, export_apply=False, export_all_influences=False)

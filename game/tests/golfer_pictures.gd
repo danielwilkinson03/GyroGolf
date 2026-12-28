@@ -32,12 +32,14 @@ func _pictures(out: String) -> void:
 		["swing_iron", 1.25, Vector3(3.4, 1.3, 0.6), 34], ["swing_driver", 2.2, Vector3(3.4, 1.3, -1.2), 34],
 		["swing_driver", 1.0, Vector3(-0.4, 1.5, 4.2), 34], ["swing_putt", 1.0, Vector3(3.0, 1.3, -1.0), 34],
 		["idle", 3.6, Vector3(0.1, 1.7, -0.9), 24], ["celebrate", 0.85, Vector3(2.4, 1.5, -2.2), 34],
+		["celebrate", 1.2, Vector3(0.0, 1.75, -0.9), 24], ["react_bad", 0.5, Vector3(0.0, 1.75, -0.9), 24],
 		["address_iron", 0.0, Vector3(0.45, 1.05, -0.5), 24],
 	]:
 		_pose(shot[0], shot[1])
 		var at := Vector3(-0.6, 0.93, 0.0)
-		if shot[0] == "idle":
-			at = Vector3(-0.92, 1.66, 0.08)
+		if shot[2].y > 1.6:                                 # a close-up of the face
+			var skeleton: Skeleton3D = _golfer.find_children("*", "Skeleton3D", true, false)[0]
+			at = skeleton.get_bone_global_pose(skeleton.find_bone("head")).origin + Vector3(0.0, 0.05, 0.0)
 		elif shot[2].length() < 1.3:
 			at = Vector3(-0.45, 0.75, 0.0)
 		_camera.look_at_from_position(shot[2], at)
