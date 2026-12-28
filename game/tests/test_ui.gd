@@ -18,6 +18,10 @@ func _layout(size: Vector2i, tv: bool) -> void:
 	var g := await _gallery(size, tv)
 	for name: String in g.scenes():
 		g.show_scene(name)
+		# This one works out its numbers on a worker thread before it shows them.
+		var top := g.ui.top()
+		if top is ConditionsSheet:
+			check(await wait_until(top.ready_to_read, 5.0), "%s: numbers arrive" % name)
 		for i in 3:
 			await tree.process_frame
 		var bad := g.problems()
@@ -291,6 +295,37 @@ func test_advice() -> void:
 	check(ShotReadout.advice(s).contains("Pushed"), "both right is a push")
 	s.face_deg = -1.0
 	check(ShotReadout.advice(s).contains("drew"), "closed to path draws")
+
+
+func test_weather_words() -> void:
+	var words := func(d: Dictionary) -> String: return Kit.sky(WeatherState.new().from_dict(d))[0]
+	check(words.call({ cloud = 0.0 }) == "Sunny" and words.call({ cloud = 0.0, sun_elevation_deg = -9.0 }) == "Clear", "clear sky by day and night")
+	check(words.call({ cloud = 1.0 }) == "Overcast" and words.call({ rain_mm_h = 0.5 }) == "Light rain" and words.call({ rain_mm_h = 9.0 }) == "Heavy rain", "cloud and rain")
+	check(words.call({ snow = true }) == "Light snow" and words.call({ thunder = true, rain_mm_h = 9.0 }) == "Thunderstorm" and words.call({ fog = 0.9 }) == "Fog", "snow, thunder, fog")
+	check(Kit.ground(WeatherState.new()) == "Medium" and Kit.ground(WeatherService.preset(&"wet")) == "Soaked", "ground")
+	check(Kit.compass(350.0) == "north" and Kit.compass(240.0) == "south-west", "compass")
+
+
+func test_weather_is_on_screen() -> void:
+	var g := await _gallery()
+	g.show_scene("tee_storm")
+	var shown := func() -> String: return " | ".join(g.ui.page().find_child("Conditions", true, false).find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	check(shown.call().contains("43 mph") and shown.call().contains("thunderstorm") and shown.call().contains("Soaked") and shown.call().contains("Live"), shown.call())
+	g.show_scene("tee_snow")
+	check(shown.call().contains("Calm") and shown.call().contains("Snow-covered"), shown.call())
+	g.weather.live = false
+	g.start_hole()
+	g.turn()
+	check(shown.call().contains("Not live"), "says when it is not live: " + shown.call())
+	g.show_scene("conditions_storm")
+	check(g.ui.top() is ConditionsSheet, "tapping it opens the details")
+	g.show_scene("conditions_light_wind")
+	var top := g.ui.top() as ConditionsSheet
+	check(await wait_until(top.ready_to_read, 5.0), "numbers arrive")
+	check(top.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Calm, gusts 11 mph"), "gusts count when the average is calm")
+	g.ui.handle_event(&"outcome", { player_id = "a", strokes = 1, penalty = 0, message = "", lie = Surface.ROUGH, pos = Vector3.ZERO, done = true })
+	check(not g.ui.top() is ConditionsSheet, "it makes way when the turn is over")
+	g.queue_free()
 
 
 func test_units() -> void:

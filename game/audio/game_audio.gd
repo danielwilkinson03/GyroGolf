@@ -80,6 +80,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			_next_bird = _clock + randf_range(1.0, 3.0)
 			_next_thunder = _clock + randf_range(6.0, 20.0)
 		&"hole":
+			if data.has("weather"):
+				_weather = WeatherState.new().from_dict(data.weather)
 			_turn = null
 			_end_shot()
 			_play(&"ui_hole", -13.0)

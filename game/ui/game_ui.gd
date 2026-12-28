@@ -125,6 +125,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			card = {}
 			_read_players(data.players)
 		&"hole":
+			if data.has("weather"):
+				weather = WeatherState.new().from_dict(data.weather)
 			close_all()
 			if not _page is PlayScreen:
 				show_page(PlayScreen.new())

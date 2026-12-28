@@ -78,3 +78,46 @@ func test_a_wild_swing_still_counts() -> void:
 	await _ready_to_swing()
 	game.command("a", &"swing", { swing = { power = 0.8, omega = 18.0, face_deg = 140.0, path_deg = -110.0, tempo = 80.0 } })
 	check(game.phase == Game.Phase.FLYING and game._last_shot.end.is_finite(), "played")
+
+
+func test_new_weather_waits_for_the_next_hole() -> void:
+	_begin()
+	await _ready_to_swing()
+	var storm := WeatherState.new()
+	storm.wind_ms = 14.0
+	game.next_weather = storm
+	game.command("a", &"aim", { delta = 1.0 })
+	check(game.weather.wind_ms != 14.0, "not while someone is aiming")
+	game._begin_hole()
+	check(game.weather.wind_ms == 14.0 and game.next_weather == null, "from the next hole on")
+	check(events[-1][0] == &"hole" and events[-1][1].weather.wind_ms == 14.0, "every phone is told")
+	check(NetGuard.event(&"hole", events[-1][1]).weather.wind_ms == 14.0, "and believes it")
+
+
+## Stands in for the weather service.
+class FakeWeather extends WeatherService:
+	var answer := WeatherState.new()
+
+	func fetch(_lat: float, _lon: float, _mode: StringName) -> WeatherState:
+		await get_tree().process_frame
+		return answer
+
+
+func test_live_weather_is_read_again_after_each_hole() -> void:
+	_begin()
+	var app := App.new()
+	app.weather = FakeWeather.new()
+	add_child(app.weather)
+	game.weather.wind_ms = 5.0
+	game.weather.live = true
+	app.weather.answer.wind_ms = 9.0
+	game.rules.config.weather = &"windy"
+	await app._refresh_weather(game)
+	check(game.next_weather == null, "chosen weather stays as chosen")
+	game.rules.config.weather = &"live"
+	await app._refresh_weather(game)
+	check(game.next_weather.wind_ms == 5.0 and not game.next_weather.live and game.weather.live, "out of reach: the last weather, no longer called live")
+	app.weather.answer.live = true
+	await app._refresh_weather(game)
+	check(game.next_weather.wind_ms == 9.0 and game.next_weather.live, "the new weather")
+	app.free()

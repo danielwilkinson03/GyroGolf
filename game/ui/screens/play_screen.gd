@@ -33,9 +33,7 @@ var _skip: Button
 var _hole_line := Kit.label("", "Strong")
 var _player_line := Kit.label("", "Small")
 var _player_stripe := ColorRect.new()
-var _wind_dial := WindDial.new()
-var _wind_line := Kit.label("", "Strong")
-var _air_line := Kit.label("", "Small")
+var _conditions := ConditionsBar.new()
 var _distance := Kit.label("", "Figure")
 var _lie := Kit.label("", "Strong")
 var _slope := Kit.label("", "Small")
@@ -76,11 +74,11 @@ func build() -> void:
 func _build_top() -> void:
 	_player_stripe.custom_minimum_size.x = 12
 	var where := Kit.panel(Kit.row([_player_stripe, Kit.column([_hole_line, _player_line], 0)], 20))
-	var air := Kit.panel(Kit.row([_wind_dial, Kit.column([_wind_line, _air_line], 0)], 20))
+	_conditions.pressed.connect(func() -> void: ui.open(ConditionsSheet.new()))
 	var pause := Kit.button("", back, "Hud", "pause")
 	pause.name = "Pause"
 	_pin_to(where, PRESET_TOP_LEFT)
-	_pin_to(Kit.row([air, pause]), PRESET_TOP_RIGHT)
+	_pin_to(Kit.row([_conditions, pause]), PRESET_TOP_RIGHT)
 
 
 func _build_bottom() -> void:
@@ -119,6 +117,7 @@ func _build_bottom() -> void:
 	_test_button = Kit.button("Test swing", _test_swing, "Hud")
 	_test_button.name = "Test swing (no sensor)"
 	_pin_to(_test_button, PRESET_CENTER_TOP)
+	_test_button.offset_top = 156.0      # clear of the conditions on a TV
 	var strike := Kit.column([_practice_button, _swing_button], 16)
 	_pin_to(Kit.row([target, Kit.gap(), clubs, Kit.gap(), strike], 8), PRESET_BOTTOM_WIDE)
 	_controls = [clubs, _swing_button, _practice_button, _test_button]
@@ -272,12 +271,7 @@ func _update_hud() -> void:
 	_hole_line.text = "Hole %d  ·  Par %d" % [turn.hole, turn.par]
 	_player_line.text = "%s, stroke %d" % [turn.player_name, turn.stroke]
 	_player_stripe.color = p.color if p else Color.WHITE
-	var w := ui.weather
-	_wind_dial.calm = roundi(w.wind_ms) == 0
-	_wind_dial.angle_deg = w.wind_from_deg + 180.0 - turn.setup.aim_deg
-	_wind_line.text = "Calm" if _wind_dial.calm else Kit.wind(w.wind_ms, _units)
-	var gusts := w.gust_ms - w.wind_ms >= 2.0
-	_air_line.text = Kit.temperature(w.temp_c, _units) + (", gusts %s" % Kit.wind(w.gust_ms, _units) if gusts else "") + (", rain" if w.rain_mm_h > 0.1 else "")
+	_conditions.show_weather(ui, turn.setup.aim_deg)
 	_distance.text = Kit.short_distance(turn.distance_m, _units) if turn.putting else Kit.distance(turn.distance_m, _units)
 	_lie.text = Surface.NAMES[turn.lie]
 	var flat := absf(turn.elevation_m) < (0.05 if turn.putting else 0.5)

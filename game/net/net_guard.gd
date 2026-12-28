@@ -79,8 +79,10 @@ static func event(name: StringName, data: Dictionary) -> Dictionary:
 				out.weather = WeatherState.new().from_dict(data.weather).to_dict()
 		&"hole":
 			var h: HoleData = HoleData.new().from_dict(data.hole)
-			ok = not h.tees.is_empty() and h.line.size() >= 2
+			ok = not h.tees.is_empty() and h.line.size() >= 2 and data.get("weather", {}) is Dictionary
 			out.hole = h.to_dict()
+			if ok and data.has("weather"):
+				out.weather = WeatherState.new().from_dict(data.weather).to_dict()
 		&"turn":
 			var t: TurnInfo = TurnInfo.new().from_dict(data)
 			ok = t.setup.club_id in Clubs.ORDER and t.suggested_club in Clubs.ORDER and t.balls.values().all(func(b: Variant) -> bool: return b is Vector3)

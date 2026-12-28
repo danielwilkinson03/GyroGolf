@@ -304,6 +304,36 @@ static func temperature(c: float, units: StringName) -> String:
 	return "%d°C" % roundi(c) if units == &"metres" else "%d°F" % roundi(c * 1.8 + 32.0)
 
 
+## What the sky is doing: [words, icon].
+static func sky(w: WeatherState) -> Array:
+	var night := w.sun_elevation_deg < 0.0
+	if w.thunder:
+		return ["Thunderstorm", "sky_thunder"]
+	if w.snow:
+		return ["Light snow" if w.rain_mm_h < 1.0 else "Snow", "sky_snow"]
+	if w.rain_mm_h >= Conditions.RAIN_SEEN:
+		return ["Light rain" if w.rain_mm_h < 2.5 else "Rain" if w.rain_mm_h < 7.6 else "Heavy rain", "sky_rain"]
+	if w.fog >= 0.15:
+		return ["Fog" if w.fog >= 0.4 else "Mist", "sky_fog"]
+	if w.cloud >= 0.6:
+		return ["Overcast" if w.cloud >= 0.85 else "Mostly cloudy", "sky_cloudy"]
+	if w.cloud >= 0.25:
+		return ["Partly cloudy", "sky_partly_night" if night else "sky_partly"]
+	return ["Clear", "sky_night"] if night else ["Sunny", "sky_clear"]
+
+
+## How the turf plays, as the ball feels it.
+static func ground(w: WeatherState) -> String:
+	if w.snow:
+		return "Snow-covered"
+	var firm := BallPhysics.turf_firmness(w)
+	return "Soaked" if firm < 0.25 else "Soft" if firm < 0.45 else "Medium" if firm < 0.65 else "Firm" if firm < 0.8 else "Baked"
+
+
+static func compass(deg: float) -> String:
+	return ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][posmod(roundi(deg / 45.0), 8)]
+
+
 static func to_par(n: int) -> String:
 	return "E" if n == 0 else "%+d" % n
 

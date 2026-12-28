@@ -51,6 +51,7 @@ var _wind := Vector3.ZERO            ## at 10 m
 var _gust := 0.0                     ## extra share of the wind in a full gust
 var _gust_phase := Vector3.ZERO
 var _air := 0.0                      ## 0.5 * density * area / mass
+var _wet := 0.0                      ## 0..1, water between the ball and the club face
 var _firmness := 0.6
 var _green_drag := 0.55
 
@@ -80,7 +81,8 @@ func _init(course: CourseData, weather: WeatherState, cup: Vector3, seed_value: 
 		_gust = maxf(weather.gust_ms - weather.wind_ms, 0.0) / weather.wind_ms
 		_gust_phase = Vector3(_rng.randf(), _rng.randf(), _rng.randf()) * TAU
 	_air = 0.5 * air_density(weather, course.altitude_m) * AREA / MASS
-	_firmness = clampf(weather.firmness, 0.0, 1.0)
+	_wet = BallPhysics.wetness(weather)
+	_firmness = BallPhysics.turf_firmness(weather)
 	_green_drag = BallPhysics.green_drag(BallPhysics.green_speed(course, weather))
 
 
@@ -96,6 +98,8 @@ static func air_density(weather: WeatherState, altitude_m: float) -> float:
 
 func run(start: Vector3, l: Launch, aim_deg: float) -> ShotResult:
 	_start = start
+	if _wet > 0.0 and l.loft_deg > 0.0:
+		l = _wet_strike(l)
 	_r.launch = l
 	_r.end = start
 	_store()
@@ -118,6 +122,18 @@ func run(start: Vector3, l: Launch, aim_deg: float) -> ShotResult:
 		if _fly():
 			_roll()
 	return _finish()
+
+
+## Water on the face adds spin to the long clubs, which costs them distance, and takes it off the
+## wedges, which then stop less. After Golf Monthly's launch monitor test of dry and wet shots, toned
+## down a little because other tests differ on the middle irons. The lost speed matches Golf Digest's
+## robot, whose slower wet drives finished 15 yards shorter.
+func _wet_strike(l: Launch) -> Launch:
+	var change := remap(l.loft_deg, 10.0, 32.0, 0.25, 0.15) if l.loft_deg < 32.0 else remap(l.loft_deg, 32.0, 60.0, 0.15, -0.35)
+	var wet: Launch = Launch.new().from_dict(l.to_dict())
+	wet.spin_rpm *= 1.0 + change * _wet
+	wet.speed *= 1.0 - 0.03 * _wet
+	return wet
 
 
 ## Flies and bounces. True when the ball has started to roll, false when the shot is over.

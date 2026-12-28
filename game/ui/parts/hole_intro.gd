@@ -8,6 +8,7 @@ var _number := Kit.label("", "Figure")
 var _title := Kit.label("", "Heading")
 var _facts := Kit.label("", "Strong")
 var _where := Kit.label("", "Small")
+var _conditions := ConditionsBar.new()
 
 
 func _init() -> void:
@@ -19,6 +20,10 @@ func _init() -> void:
 	add_child(plate)
 	plate.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT)
 	plate.grow_vertical = GROW_DIRECTION_BEGIN
+	_conditions.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_conditions)
+	_conditions.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	_conditions.grow_horizontal = GROW_DIRECTION_BEGIN
 	var skip := Kit.button("Skip", skipped.emit, "Hud")
 	skip.name = "SkipIntro"
 	add_child(skip)
@@ -32,3 +37,6 @@ func show_hole(ui: GameUi, hole: HoleData, index: int, count: int) -> void:
 	_title.text = hole.name if hole.name != "" else "Hole %d" % hole.number
 	_facts.text = "Par %d  ·  %s%s" % [hole.par, Kit.distance(hole.length_m, ui.settings.units), "  ·  Handicap %d" % hole.stroke_index if hole.stroke_index else ""]
 	_where.text = "%s, %d of %d" % [ui.course_name, index + 1, count]
+	var tee := hole.line[0]
+	var ahead := hole.line[1]
+	_conditions.show_weather(ui, Heading.between(Vector3(tee.x, 0, tee.y), Vector3(ahead.x, 0, ahead.y)))
