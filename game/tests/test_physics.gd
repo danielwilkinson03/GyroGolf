@@ -348,6 +348,10 @@ func test_rain_and_snow_change_the_shot() -> void:
 	check(wet.carry_m > dry.carry_m - 25.0, "but not wildly less")
 	check(wet.total_m - wet.carry_m < dry.total_m - dry.carry_m, "wet turf runs less")
 	check(_hit(c, &"LW", rain).launch.spin_rpm < _hit(c, &"LW", _weather()).launch.spin_rpm * 0.8, "a wet lob wedge loses spin")
+	for level: StringName in [&"pro", &"junior"]:
+		var launch := BallPhysics.launch(_swing(), _setup(&"9I"), Surface.TEE, _player(level))
+		var change := BallPhysics.simulate(c, START, launch, 0.0, rain).launch.spin_rpm / launch.spin_rpm
+		check_near(change, 1.0, 0.05, "a wet 9 iron keeps its spin for %s" % level)
 	check(BallPhysics.green_speed(c, rain) < BallPhysics.green_speed(c, _weather()), "rain slows the greens")
 	check(BallPhysics.green_speed(c, snow) < BallPhysics.green_speed(c, rain), "snow slows them more")
 	check(_hit(c, &"DR", snow).total_m < dry.total_m - 10.0, "no run on snow")

@@ -51,6 +51,7 @@ static func launch(swing: SwingResult, setup: ShotSetup, lie: int, player: Playe
 
 	var tour: Array = Clubs.TOUR[setup.club_id]
 	var loft: float = tour[4]
+	l.loft_deg = loft
 	var level: float = LEVEL_SPEED.get(player.level, LEVEL_SPEED[&"amateur"])
 	# Swinging harder than your calibrated full swing helps, but less and less.
 	var power := maxf(_finite(swing.power), 0.0)

@@ -18,6 +18,10 @@ func _layout(size: Vector2i, tv: bool) -> void:
 	var g := await _gallery(size, tv)
 	for name: String in g.scenes():
 		g.show_scene(name)
+		# This one works out its numbers on a worker thread before it shows them.
+		var top := g.ui.top()
+		if top is ConditionsSheet:
+			check(await wait_until(func() -> bool: return top.find_children("*", "Label", true, false).all(func(l: Label) -> bool: return l.text != ""), 5.0), "%s: numbers arrive" % name)
 		for i in 3:
 			await tree.process_frame
 		var bad := g.problems()
@@ -315,6 +319,8 @@ func test_weather_is_on_screen() -> void:
 	check(shown.call().contains("Not live"), "says when it is not live: " + shown.call())
 	g.show_scene("conditions_storm")
 	check(g.ui.top() is ConditionsSheet, "tapping it opens the details")
+	g.ui.handle_event(&"outcome", { player_id = "a", strokes = 1, penalty = 0, message = "", lie = Surface.ROUGH, pos = Vector3.ZERO, done = true })
+	check(not g.ui.top() is ConditionsSheet, "it makes way when the turn is over")
 	g.queue_free()
 
 

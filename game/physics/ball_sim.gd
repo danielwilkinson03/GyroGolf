@@ -98,7 +98,7 @@ static func air_density(weather: WeatherState, altitude_m: float) -> float:
 
 func run(start: Vector3, l: Launch, aim_deg: float) -> ShotResult:
 	_start = start
-	if _wet > 0.0 and l.launch_deg > 0.0:
+	if _wet > 0.0 and l.loft_deg > 0.0:
 		l = _wet_strike(l)
 	_r.launch = l
 	_r.end = start
@@ -129,9 +129,9 @@ func run(start: Vector3, l: Launch, aim_deg: float) -> ShotResult:
 ## down a little because other tests differ on the middle irons. The lost speed matches Golf Digest's
 ## robot, whose slower wet drives finished 15 yards shorter.
 func _wet_strike(l: Launch) -> Launch:
-	var change := remap(l.launch_deg, 10.0, 18.0, 0.25, 0.15) if l.launch_deg < 18.0 else remap(l.launch_deg, 18.0, 34.0, 0.15, -0.35)
+	var change := remap(l.loft_deg, 10.0, 32.0, 0.25, 0.15) if l.loft_deg < 32.0 else remap(l.loft_deg, 32.0, 60.0, 0.15, -0.35)
 	var wet: Launch = Launch.new().from_dict(l.to_dict())
-	wet.spin_rpm *= 1.0 + clampf(change, -0.35, 0.25) * _wet
+	wet.spin_rpm *= 1.0 + change * _wet
 	wet.speed *= 1.0 - 0.03 * _wet
 	return wet
 
