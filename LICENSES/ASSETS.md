@@ -27,10 +27,11 @@ No credit is required; the authors are listed with thanks. A clip's page is `htt
 |---|---|---|---|
 | `bird` | 210429 White-throated Sparrow, song close, roof, urban residential, TORONTO 5am | TRP | 616963 |
 | `bird` | Song Sparrow song Stratford A 190403 | TRP | 574404 |
-| `clap_big` | R19-35-Golf Crowd Reacts to Good Shot | craigsmith | 486219 |
+| `clap_big` | applause cheer medium crowd ext close outdoor festival performance | kyles | 629852 |
 | `clap_big` | R02-06-Medium Crowd Applause | craigsmith | 480682 |
 | `clap_small` | R19-34-Golf Crowd Applauds | craigsmith | 479967 |
 | `cup` | Golf ball in hole | Scottrex05 | 593482 |
+| `flag` | metal pole | denalwa | 57918 |
 | `land_sand` | ShovelingSand2 | mitchanary | 505168 |
 | `land_sand` | OsVaDuThDustThrowThud | The_Sean_ | 340307 |
 | `land_tree` | Wooden Branch Hit 1 1 | Joao_Janz | 504459 |

@@ -10,13 +10,13 @@ const FOLDER := "res://audio/sounds/"
 const TAKES: Dictionary[StringName, int] = {
 	&"strike_driver": 3, &"strike_wood": 3, &"strike_iron": 3, &"strike_wedge": 3, &"strike_putter": 3, &"strike_mishit": 2,
 	&"lie_turf": 3, &"lie_rough": 3, &"lie_sand": 3, &"lie_path": 2, &"whoosh": 4,
-	&"land_turf": 3, &"land_sand": 3, &"land_water": 4, &"land_tree": 2, &"cup": 3,
+	&"land_turf": 3, &"land_sand": 3, &"land_water": 4, &"land_tree": 2, &"cup": 3, &"flag": 1,
 	&"clap_small": 2, &"clap_big": 2, &"bird": 5, &"thunder": 3,
 	&"ui_tap": 1, &"ui_tick": 1, &"ui_club": 1, &"ui_turn": 1, &"ui_ready": 1, &"ui_address": 1, &"ui_missed": 1, &"ui_penalty": 1,
 	&"ui_notice": 1, &"ui_done": 1, &"ui_hole": 1, &"ui_scorecard": 1, &"ui_round_over": 1,
 }
 const LOOPS: Array[StringName] = [&"breeze", &"gale", &"rain", &"downpour", &"crickets", &"birds"]
-const HIT_SOUNDS := { "bounce": &"land_turf", "sand": &"land_sand", "tree": &"land_tree", "splash": &"land_water", "cup": &"cup" }
+const HIT_SOUNDS := { "bounce": &"land_turf", "sand": &"land_sand", "tree": &"land_tree", "splash": &"land_water", "cup": &"cup", "flag": &"flag" }
 const EFFECTS := &"Effects"
 const AMBIENCE := &"Ambience"
 ## A hit this long past, in seconds, was jumped over by a skip and is not played late.
@@ -40,6 +40,8 @@ var _next_tick := 0.0
 var _turn: TurnInfo
 var _shot: ShotResult
 var _next_hit := 0
+var _at_rest := false                  ## the ball has finished moving on this phone
+var _outcome := {}                     ## what the ending sounds need, held until the ball is at rest
 
 
 func _ready() -> void:
@@ -79,18 +81,22 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			_next_thunder = _clock + randf_range(6.0, 20.0)
 		&"hole":
 			_turn = null
+			_end_shot()
 			_play(&"ui_hole", -13.0)
 		&"turn":
 			_on_turn(TurnInfo.new().from_dict(data))
 		&"swing_state":
 			_on_swing_state(StringName(str(data.get("state", ""))))
 		&"practice":
-			_shot = null
+			_end_shot()
 			_practice_swing()
 		&"shot":
 			_strike(StringName(str(data.club_id)), SwingResult.new().from_dict(data.swing), ShotResult.new().from_dict(data.shot))
 		&"outcome":
-			_on_outcome(data)
+			_outcome = data
+			# On a guest's phone this can arrive while its own ball is still in the air.
+			if not _shot or _at_rest:
+				_finish_shot()
 		&"scorecard":
 			_play(&"ui_scorecard", -13.0)
 		&"round_over":
@@ -99,14 +105,14 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"menu":
 			_weather = null
 			_turn = null
-			_shot = null
+			_end_shot()
 		&"notice":
 			_play(&"ui_notice", -13.0)
 		&"calibration":
 			if data.get("finished", false):
 				_play(&"ui_done", -10.0)
-			elif data.get("done", 0) > 0:
-				_play(&"ui_address", -12.0)
+			else:
+				_on_swing_state(StringName(str(data.get("state", ""))))
 		&"import_done", &"hosted", &"joined":
 			_play(&"ui_done" if data.get("ok", false) else &"ui_missed", -12.0)
 		&"cast":
@@ -125,6 +131,10 @@ func shot_time(t: float) -> void:
 		# After a skip the ball is already at rest, but how it ended must still be heard.
 		if t - at < STALE or kind == "cup" or kind == "splash":
 			_land(kind, at)
+	if t >= _shot.duration():
+		_at_rest = true
+		if not _outcome.is_empty():
+			_finish_shot()
 
 
 func set_volume(effects: float, ambience: float) -> void:
@@ -187,6 +197,7 @@ func _bird_activity() -> float:
 func _on_turn(turn: TurnInfo) -> void:
 	var before := _turn
 	_turn = turn
+	_end_shot() # The stage drops its shot too.
 	if not before or before.player_id != turn.player_id or before.stroke != turn.stroke or before.hole != turn.hole:
 		_play(&"ui_turn", -15.0)
 	elif before.setup.club_id != turn.setup.club_id:
@@ -220,6 +231,7 @@ func _practice_swing() -> void:
 
 
 func _strike(club: StringName, swing: SwingResult, shot: ShotResult) -> void:
+	_end_shot()
 	_shot = shot
 	_next_hit = 0
 	_finish_hits(shot)
@@ -275,6 +287,9 @@ func _land(kind: String, at: float) -> void:
 	if kind == "cup":
 		_play(sound, -7.0)
 		return
+	if kind == "flag":
+		_play(sound, -12.0)
+		return
 	var from := _shot.position_at(at - 0.05)
 	var to := _shot.position_at(at)
 	# How hard it hits: mostly the fall, a little the skid. 25 m/s is a full iron shot coming down.
@@ -284,11 +299,19 @@ func _land(kind: String, at: float) -> void:
 	_play(sound, linear_to_db(hardness) * 0.8 - 8.0)
 
 
-func _on_outcome(data: Dictionary) -> void:
+func _end_shot() -> void:
+	_shot = null
+	_at_rest = false
+	_outcome = {}
+
+
+## The player's result: a penalty, or a hand from the crowd.
+func _finish_shot() -> void:
+	var data := _outcome
+	var shot := _shot
+	_end_shot()
 	if data.get("penalty", 0) > 0:
 		_play(&"ui_penalty", -13.0)
-	var shot := _shot
-	_shot = null
 	if not shot or not _turn:
 		return
 	if shot.outcome == ShotResult.HOLED:

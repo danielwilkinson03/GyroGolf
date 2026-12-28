@@ -65,11 +65,14 @@ func test_every_event_has_its_sound() -> void:
 		[&"swing_state", { state = "missed" }, &"ui_missed"], [&"practice", _shot_event(&"7I", _shot()), &"lie_turf"],
 		[&"shot", _shot_event(&"7I", _shot()), &"strike_iron"], [&"outcome", { penalty = 1 }, &"ui_penalty"],
 		[&"scorecard", {}, &"ui_scorecard"], [&"round_over", {}, &"ui_round_over"], [&"notice", {}, &"ui_notice"],
-		[&"calibration", { done = 1 }, &"ui_address"], [&"calibration", { done = 5, finished = true }, &"ui_done"],
+		[&"calibration", { done = 0, state = "address" }, &"ui_address"], [&"calibration", { done = 1, state = "missed" }, &"ui_missed"],
+		[&"calibration", { done = 5, finished = true }, &"ui_done"],
 		[&"import_done", { ok = true }, &"ui_done"], [&"joined", { ok = false }, &"ui_missed"], [&"cast", { on = true }, &"ui_done"],
 	]
 	for e: Array in expected:
 		audio.handle_event(e[0], e[1])
+		if e[0] == &"shot":
+			audio.shot_time(4.0)
 		var got := _take()
 		check(e[2] in got, "%s plays %s, got %s" % [e[0], e[2], got])
 	audio.handle_event(&"swing_state", { state = "idle" })
@@ -134,6 +137,47 @@ func test_skip_plays_only_the_ending() -> void:
 	check(_take() == [&"cup"], "skipping leaves out the bounces but not the cup")
 	audio.handle_event(&"outcome", { strokes = 2, penalty = 0, done = true })
 	check(_take() == [&"clap_big"], "an eagle gets a big hand")
+
+
+## On a guest's phone the host's outcome can arrive before the ball has landed.
+func test_early_outcome_waits_for_the_ball() -> void:
+	_start()
+	audio.handle_event(&"turn", _turn().to_dict())
+	audio.handle_event(&"shot", _shot_event(&"7I", _shot(ShotResult.HOLED, 0.0)))
+	_take()
+	audio.shot_time(2.9)
+	audio.handle_event(&"outcome", { strokes = 2, penalty = 0, done = true })
+	check(_take().is_empty(), "no applause while the ball is in the air")
+	audio.shot_time(3.0)
+	audio.shot_time(3.5)
+	audio.shot_time(4.0)
+	check(_take() == [&"land_turf", &"land_turf", &"cup", &"clap_big"], "then every landing, the cup and the applause")
+	audio.shot_time(4.1)
+	check(_take().is_empty(), "applause comes once")
+
+
+func test_new_turn_forgets_the_last_shot() -> void:
+	_start()
+	audio.handle_event(&"turn", _turn().to_dict())
+	audio.handle_event(&"shot", _shot_event(&"7I", _shot(ShotResult.HOLED, 0.0)))
+	audio.handle_event(&"turn", _turn(Surface.FAIRWAY, &"7I", 3).to_dict())
+	_take()
+	audio.shot_time(4.0)
+	audio.handle_event(&"outcome", { strokes = 2, penalty = 0, done = true })
+	check(_take().is_empty(), "nothing left of a shot that was cut short")
+
+
+func test_every_kind_of_hit_has_its_sound() -> void:
+	_start()
+	for kind: String in ["bounce", "tree", "sand", "splash", "cup", "flag"]:
+		audio.handle_event(&"turn", _turn().to_dict())
+		var shot := _shot()
+		shot.hit_kinds = PackedStringArray([kind])
+		shot.hit_times = PackedFloat32Array([3.0])
+		audio.handle_event(&"shot", _shot_event(&"7I", shot))
+		_take()
+		audio.shot_time(3.0)
+		check(_take() == [GameAudio.HIT_SOUNDS.get(kind)], "%s is heard" % kind)
 
 
 func test_atmosphere_follows_weather() -> void:
