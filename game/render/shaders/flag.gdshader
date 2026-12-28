@@ -20,8 +20,8 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = texture(albedo, UV).rgb;
+	ALBEDO = texture(albedo, UV).rgb * 0.4;
 	ROUGHNESS = 0.85;
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
-	BACKLIGHT = ALBEDO * 0.45;
+	BACKLIGHT = ALBEDO * 0.2;
 }

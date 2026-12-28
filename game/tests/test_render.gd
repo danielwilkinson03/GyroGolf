@@ -140,3 +140,38 @@ func test_trees_and_ground_are_there_in_the_first_picture_after_a_cut() -> void:
 	check(trees.process_priority > 0, "the camera moves first")
 	trees.queue_free()
 	camera.queue_free()
+
+
+func test_a_bare_course_in_bad_weather_still_loads() -> void:
+	var bare := _with([]).course
+	var hole := HoleData.new()
+	hole.tees = PackedVector2Array([Vector2(50, 90)])
+	hole.pin = Vector2(50, 10)
+	hole.line = PackedVector2Array([Vector2(50, 90), Vector2(50, 10)])
+	hole.length_m = 80.0
+	bare.holes = [hole]
+	var w := WeatherState.new()
+	w.snow = true
+	w.rain_mm_h = 20.0
+	w.wind_ms = 40.0
+	w.sun_elevation_deg = -80.0
+	var view := CourseView.new()
+	add_child(view)
+	await view.set_weather(w)
+	await view.load_course(bare)
+	view.show_hole(hole)
+	for level: StringName in [&"low", &"medium", &"high"]:
+		view.set_quality(level)
+		await view.set_weather(WeatherState.new())
+	check(view._items._flag != null, "the flag is there")
+	view.queue_free()
+
+
+func test_ponds_can_mirror_every_tree() -> void:
+	var ground := _ground()
+	var image := ground.shade_image(Vector3(0.4, 0.7, 0.4).normalized())
+	for i in range(0, course.tree_count(), 7):
+		var o := i * CourseData.TREE_STRIDE
+		var at := Vector2i(((Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / ground._shade_cell).floor())
+		var top := image.get_pixelv(at).b * 255.0 * GroundData.TOP_UNIT
+		check(top > course.trees[o + 2] * 0.5, "treetop %d is %.1f of %.1f m" % [i, top, course.trees[o + 2]])

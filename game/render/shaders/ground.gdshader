@@ -35,6 +35,25 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
+// What still water mirrors besides the sky: walks along the mirrored line of sight until it meets a bank or a tree.
+// Returns the colour of it, and in a how much of the sky it hides.
+vec4 mirrored(vec3 from, vec3 dir, float jitter) {
+	float t = 3.0 * (1.0 + 0.15 * jitter);
+	for (int i = 0; i < 26; i++) {
+		vec3 q = from + dir * t;
+		float bank = textureLod(course_height, course_uv(q.xz), 0.0).r;
+		float top = bank + textureLod(course_shade, shade_uv(q.xz), 0.0).b * 255.0 * 0.16;
+		float over = (top - q.y) / (0.3 + 0.02 * t);
+		if (over > 0.0) {
+			float leaf = smoothstep(0.0, 1.5, top - bank) * step(bank, q.y);
+			vec3 c = mix(vec3(0.060, 0.092, 0.026), vec3(0.030, 0.048, 0.016), leaf);
+			return vec4(c, min(over, 1.0));
+		}
+		t *= 1.15;
+	}
+	return vec4(0.0);
+}
+
 struct Layer { vec3 color; vec3 normal; float height; };
 
 Layer read_layer(float layer, vec2 uv, vec2 dx, vec2 dy) {
@@ -51,6 +70,9 @@ Layer untiled(float layer, vec2 p, float metres, float pick) {
 	vec2 uv = p / metres;
 	vec2 dx = dFdx(uv);
 	vec2 dy = dFdy(uv);
+	// A little sharper than the default, which blurs turf seen at a low angle.
+	dx *= 0.65;
+	dy *= 0.65;
 	const mat2 R = mat2(vec2(0.819, 0.574), vec2(-0.574, 0.819));
 	float w = smoothstep(0.42, 0.58, pick);
 	Layer a = read_layer(layer, uv, dx, dy);
@@ -136,7 +158,8 @@ void fragment() {
 		float edge = clamp(fwidth(across) * 1.5, 0.02, 0.5);
 		float s = abs(fract(across * 0.5) * 2.0 - 1.0);
 		float stripe = smoothstep(0.5 - edge, 0.5 + edge, s) * 2.0 - 1.0;
-		stripe *= stripes;
+		// The last pass follows the edge, so stripes never end in a point there.
+		stripe = mix(-0.25, stripe, smoothstep(1.7, 2.0, za.r)) * stripes;
 		float in_fairway = smoothstep(-0.1, 0.1, za.r);
 		lean = mow * stripe * in_fairway;
 		f.color = turf_drift(p, f.color, 0.65) * vec3(1.16, 1.14, 1.0);
@@ -163,9 +186,9 @@ void fragment() {
 		float a1 = abs(fract(dot(p, normalize(mow + cross_mow)) / 2.6) * 2.0 - 1.0);
 		float e1 = clamp(fwidth(dot(p, mow)) * 1.2, 0.03, 0.5);
 		float stripe = smoothstep(0.5 - e1, 0.5 + e1, a1) * 2.0 - 1.0;
-		stripe *= stripes;
-		t.color = turf_drift(p, t.color, 0.32) * vec3(1.22, 1.34, 1.22);
-		t.color *= 1.0 + 0.10 * stripe * (0.5 + dot(flat_view, normalize(mow + cross_mow)));
+		stripe = mix(-0.25, stripe, smoothstep(0.9, 1.1, za.g)) * stripes;
+		t.color = turf_drift(p, t.color, 0.32) * vec3(1.10, 1.24, 1.04);
+		t.color *= 1.0 + 0.14 * stripe * (0.5 + dot(flat_view, normalize(mow + cross_mow)));
 		t.normal *= vec3(0.5, 0.5, 1.0);
 		lay(g, t, za.g, max(0.03, px), 0.06);
 		rough = mix(rough, 0.8, smoothstep(0.0, 0.3, za.g));
@@ -178,7 +201,7 @@ void fragment() {
 		vec2 rake = normalize(vec2(0.8, 0.6));
 		float line = (dot(p, rake) + 0.5 * texture(course_noise, p * 0.006).g + 0.012 * wobble) * TAU / 0.085;
 		float near = clamp(1.0 - dist / 16.0, 0.0, 1.0) * smoothstep(0.3, 0.8, za.a);
-		s.normal.xy = s.normal.xy * 0.4 + vec2(rake.x, -rake.y) * cos(line) * 0.15 * near;
+		s.normal.xy = s.normal.xy * 0.4 + vec2(rake.x, -rake.y) * cos(line) * 0.22 * near;
 		s.color *= 1.0 + 0.035 * sin(line) * near;
 		// The face under the lip is in its own shade and darker with damp soil.
 		float lip = smoothstep(0.55, 0.0, za.a);
@@ -189,7 +212,23 @@ void fragment() {
 		lean *= 1.0 - smoothstep(-0.1, 0.1, za.a);
 	}
 
+	// Mown grass is never even: tufts a hand wide, then patches a stride wide. Fades where it would shimmer.
+	float mown = max(smoothstep(-0.1, 0.1, max(za.r, za.b)), 0.6 * smoothstep(-0.05, 0.05, za.g)) * (1.0 - smoothstep(-0.1, 0.1, za.a));
+	if (mown > 0.01) {
+		float tufts = texture(course_noise, p * 0.9).a + texture(course_noise, p * 2.3 + 0.4).b - 1.0;
+		float patches = texture(course_noise, p * 0.19 + 0.7).a - 0.5;
+		g.color *= 1.0 + mown * (tufts * 0.45 * clamp(1.0 - dist / 40.0, 0.0, 1.0) + patches * 0.30 * clamp(1.3 - dist / 90.0, 0.0, 1.0));
+		g.color *= mix(1.0, 0.72 + 0.56 * g.height, mown * clamp(1.0 - dist / 14.0, 0.0, 1.0));
+	}
+
 	vec3 n = up;
+	if (za.a > 0.0) {
+		// The sand rises to the lip on every side. The height grid is too coarse to show it, so lean the light.
+		vec2 step_uv = vec2(1.0) / course_sizes.xy;
+		vec2 inward = vec2(zone_a(zuv + vec2(step_uv.x, 0.0)).a - zone_a(zuv - vec2(step_uv.x, 0.0)).a,
+				zone_a(zuv + vec2(0.0, step_uv.y)).a - zone_a(zuv - vec2(0.0, step_uv.y)).a) * 0.5;
+		n = normalize(n + vec3(inward.x, 0.0, inward.y) * 0.75 * (1.0 - smoothstep(0.2, 2.6, za.a)));
+	}
 	float detail = clamp(1.4 - dist / 45.0, 0.25, 1.0);
 	n = normalize(n + (vec3(g.normal.x, 0.0, -g.normal.y) * 0.55 * detail) + vec3(lean.x, 0.0, lean.y) * 0.10);
 
@@ -219,6 +258,14 @@ void fragment() {
 			n = normalize(mix(n, wn, w));
 			rough = mix(rough, 0.06 + 0.08 * course_wind.z, w);
 			spec = mix(spec, 0.5, w);
+			if (course_look.w > 60.0) {                 // not on low quality
+				vec3 mirror = reflect(-view, normalize(vec3(wn.x, 1.0, wn.z)));
+				float jitter = fract((r1.x + r2.y) * 3.0);       // broken up by the ripples, not by a pattern
+				vec4 seen = mirrored(world, vec3(mirror.x, max(mirror.y, 0.01), mirror.z), jitter);
+				float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(view, wn), 0.0, 1.0), 5.0);
+				spec *= 1.0 - seen.a * 0.92 * w;
+				g.color += seen.rgb * seen.a * w * sqrt(fresnel) * 0.75;
+			}
 		}
 	}
 

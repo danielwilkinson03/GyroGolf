@@ -5,7 +5,7 @@ global uniform sampler2D course_height : repeat_disable, filter_nearest;      //
 global uniform sampler2D course_normal : repeat_disable, filter_linear;       // x, z of the ground normal
 global uniform sampler2D course_zone_a : repeat_disable, filter_linear;       // distance to: fairway+tee, green, fringe, bunker
 global uniform sampler2D course_zone_b : repeat_disable, filter_linear;       // distance to: water, path, deep rough, woods
-global uniform sampler2D course_shade : repeat_disable, filter_linear;        // under trees: open sky, sun
+global uniform sampler2D course_shade : repeat_disable, filter_linear;        // under trees: open sky, sun, height of the treetops
 global uniform sampler2D course_mow : repeat_disable, filter_nearest;         // mowing direction
 global uniform sampler2D course_noise : repeat_enable, filter_linear_mipmap;
 global uniform vec4 course_rect;                                              // min x, min z, size x, size z
