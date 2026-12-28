@@ -7,7 +7,7 @@ uniform vec4 color : source_color = vec4(1.0);
 uniform float screen_width = 0.004;    // smallest width, as a share of the picture's height
 uniform float world_width = 0.0;       // width in metres when close
 uniform float head = 1e9;              // nothing is drawn past this UV.x
-uniform float tail = 0.0;              // fades out this far behind the head; 0 = never
+uniform float fade = 0.0;              // 1 = gone
 uniform float dash = 0.0;              // dash length in UV.x; 0 = solid
 uniform float toward_camera = 0.0;     // share of the distance it is pulled forward, to sit on top of the ground
 uniform float near_fade = 0.0;         // metres from the camera at which it is fully visible
@@ -30,9 +30,7 @@ void fragment() {
 		discard;
 	}
 	float a = color.a * (1.0 - smoothstep(0.45, 1.0, abs(UV.y)));
-	if (tail > 0.0) {
-		a *= clamp(1.0 - (head - UV.x) / tail, 0.0, 1.0);
-	}
+	a *= 1.0 - fade;
 	if (dash > 0.0) {
 		a *= smoothstep(0.42, 0.5, abs(fract(UV.x / dash) - 0.5) + 0.2);
 	}

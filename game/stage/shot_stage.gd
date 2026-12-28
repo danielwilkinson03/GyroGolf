@@ -21,7 +21,6 @@ var _turn: TurnInfo
 var _guide := AimGuide.new()
 var _golfer := StageGolfer.new()
 var _ball: StageBall
-var _ball_owner := ""
 var _others := {}                       ## id -> StageBall
 var _other_spots := {}
 var _tracer := Ribbon.new()
@@ -64,11 +63,8 @@ func _exit_tree() -> void:
 
 
 func set_course(p_course: CourseData) -> void:
-	_finish_planning()
+	stop()
 	course = p_course
-	_mode = Mode.STILL
-	_shot = null
-	_clear_hole()
 
 
 func handle_event(event_name: StringName, data: Dictionary) -> void:
@@ -88,6 +84,15 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 			_play_shot(ShotResult.new().from_dict(data.shot), event_name == &"practice", float(data.aim_deg))
 		&"outcome":
 			_react(data)
+
+
+## Drops whatever is playing without reporting it, when the round ends or moves on.
+func stop() -> void:
+	_finish_planning()
+	_mode = Mode.STILL
+	_shot = null
+	_turn = null
+	_clear_hole()
 
 
 ## Tap during a flyover or a flight.
@@ -127,8 +132,7 @@ func _clear_hole() -> void:
 
 
 func _start_flyover(hole: HoleData) -> void:
-	_clear_hole()
-	_turn = null
+	stop()
 	_take = ShotDirector.flyover(course, hole)
 	_t = 0.0
 	_mode = Mode.FLYOVER
@@ -148,6 +152,7 @@ func _show_turn(turn: TurnInfo) -> void:
 	if not same:
 		_finish_planning()
 		_shot = null
+		_holed = false
 		_tracer.mesh = null
 		_new_ball(turn.player_id, false)
 		_show_others(turn.balls)
@@ -174,7 +179,6 @@ func _set_view(cut: bool) -> void:
 func _new_ball(id: String, ghost: bool) -> void:
 	if _ball:
 		_ball.queue_free()
-	_ball_owner = id
 	_ball = StageBall.new(_player(id).color, "", ghost)
 	add_child(_ball)
 
@@ -254,6 +258,7 @@ func _set_tracer(ghost: bool) -> void:
 	_tracer.set_param(&"near_fade", 14.0)
 	_tracer.set_param(&"toward_camera", 0.002)
 	_tracer.set_param(&"head", 0.0)
+	_tracer.set_param(&"fade", 0.0)
 
 
 func _advance_shot(delta: float) -> void:
@@ -282,7 +287,7 @@ func _advance_shot(delta: float) -> void:
 	_ball.visible = over < 0.17 if holed else not (_shot.outcome == ShotResult.WATER and over > 0.0)
 	_tracer.set_param(&"head", _t)
 	# The tracer lingers, then fades once the ball is down.
-	_tracer.transparency = clampf((_t - _shot.landing_t - 0.5) / 1.0, 0.0, 1.0)
+	_tracer.set_param(&"fade", clampf((_t - _shot.landing_t - 0.5) / 1.0, 0.0, 1.0))
 	while _next_hit < _shot.hit_times.size() and _shot.hit_times[_next_hit] <= _t:
 		_hit_effect(_shot.hit_kinds[_next_hit], _shot.position_at(_shot.hit_times[_next_hit]))
 		_next_hit += 1
@@ -331,7 +336,8 @@ func _burst(kind: String, at: Vector3, strength: float) -> void:
 
 ## Cuts to the golfer after something worth reacting to; otherwise the picture holds.
 func _react(data: Dictionary) -> void:
-	if not _turn:
+	# After a drop or a pick-up there was no shot to react to.
+	if not _turn or _mode != Mode.STILL:
 		return
 	var good: bool = _holed and int(data.strokes) <= _turn.par
 	var bad: bool = int(data.penalty) > 0 or (_holed and int(data.strokes) > _turn.par + 1)

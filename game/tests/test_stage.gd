@@ -166,3 +166,8 @@ func test_events() -> void:
 	check(said.first >= 0.0, "shot time starts at impact")
 	stage.handle_event(&"outcome", { player_id = "a", strokes = 1, penalty = 0, message = "", lie = 3, pos = shot.end, done = false })
 	check(said.shot == 1 and said.flyover == 1, "nothing is said twice")
+	stage.handle_event(&"turn", turn.to_dict())
+	stage.handle_event(&"shot", data)
+	stage.stop()
+	await tree.create_timer(0.3).timeout
+	check(said.shot == 1 and stage._ball == null, "a stopped shot is dropped silently")
