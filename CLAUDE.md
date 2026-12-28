@@ -7,6 +7,7 @@ Golf game that runs entirely in one Android app: the phone is the club, runs the
 Godot is downloaded on first use; nothing else to install.
 - Test: `tools/test.sh`, or `tools/test.sh swing` for the test files whose name contains "swing". Run before every commit.
 - See it working: `tools/screenshots.sh [out-dir]` opens the real app, plays a shot and saves pictures. Look at them.
+- See the cameras: `tools/shots.sh [out-dir] [flyover drive approach bunker putt]` saves pictures and a clip. Look at them after changing `stage/` or models.
 - Run any scene the same way: `xvfb-run -a "$GODOT" --path game res://path/to/scene.tscn` after `source tools/env.sh`.
 - Build: `tools/build.sh arm64` makes `build/gyrogolf-arm64.apk` (the first run downloads about 2 GB).
 - `.github/workflows/app.yml` tests, builds and plays a hole on an emulator, then publishes the download as release `pr-<number>` for a pull request or `latest` for the default branch. Its pictures are in the `emulator` artifact and on the release.

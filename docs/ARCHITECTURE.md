@@ -62,6 +62,12 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 - **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
 - **Outside services** (HTTPS only): `overpass-api.de` and its mirrors and `nominatim.openstreetmap.org` for courses, `s3.amazonaws.com/elevation-tiles-prod` for heights, `api.open-meteo.com` for weather.
 
+## The golfer model
+`stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).
+- `assets/golfer/golfer.glb` clips: `idle`, `celebrate`, `react_bad`, and `address_` and `swing_` for each of `driver`, `iron`, `chip`, `putt`.
+- Every swing clip: 0.0 s address, 1.0 top, 1.25 impact, 2.2 finish, held to 3.0.
+- Bone `club`: origin at the butt of the grip, +Y down the shaft, face toward -Z at address. Club models in `assets/items/club_*.glb` use the same origin and axes.
+
 ## Changing a contract
 Adding a field with a default to a type in `contracts/`, or a new event, is fine in any PR: also add it to the tables here. Never rename, remove or change the meaning of an existing one, and don't change another piece's function signatures, without agreeing it with the rebuild foundation thread first.
 
