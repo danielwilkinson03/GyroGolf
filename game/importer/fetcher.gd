@@ -21,8 +21,10 @@ func fetch(url: String, max_bytes: int, timeout := 30.0, headers := PackedString
 	if cancelled or not url.begins_with("https://") or not url.get_slice("/", 2) in HOSTS:
 		return _nothing()
 	headers = headers.duplicate()
-	headers.append("User-Agent: " + USER_AGENT)
-	headers.append("Accept-Encoding: gzip")
+	# A browser fills these in itself, and may refuse the request when a page tries to.
+	if not OS.has_feature("web"):
+		headers.append("User-Agent: " + USER_AGENT)
+		headers.append("Accept-Encoding: gzip")
 	if post != "":
 		headers.append("Content-Type: application/x-www-form-urlencoded")
 	var http := HTTPClient.new()
@@ -56,7 +58,8 @@ func _ask(http: HTTPClient, host: String, port: int, tls: TLSOptions, path: Stri
 		# Kept now, because a connection that closes forgets its answer.
 		if code == 0 and http.has_response():
 			code = http.get_response_code()
-			length = http.get_response_body_length()
+			# A browser unpacks what it receives but still tells the packed length.
+			length = -1 if OS.has_feature("web") else http.get_response_body_length()
 			for line in http.get_response_headers():
 				fields[line.get_slice(":", 0).to_lower()] = line.substr(line.find(":") + 1).strip_edges()
 		match http.get_status():
@@ -75,7 +78,7 @@ func _ask(http: HTTPClient, host: String, port: int, tls: TLSOptions, path: Stri
 				var complete := body.size() == length if length >= 0 else http.get_status() in [HTTPClient.STATUS_CONNECTED, HTTPClient.STATUS_DISCONNECTED]
 				if code == 0 or not complete:
 					return _nothing()
-				if fields.get("content-encoding") == "gzip":
+				if fields.get("content-encoding") == "gzip" and not OS.has_feature("web"):
 					body = body.decompress_dynamic(max_bytes, FileAccess.COMPRESSION_GZIP)
 					if body.is_empty():
 						return _nothing()

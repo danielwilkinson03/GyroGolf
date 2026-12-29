@@ -32,6 +32,10 @@ func _ready() -> void:
 		if clip == "idle" or clip.begins_with("address_"):
 			_player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	var skeleton: Skeleton3D = _model.find_children("*", "Skeleton3D", true, false)[0]
+	if SoftShadow.needed:
+		var shadow := SoftShadow.new(Vector2(1.1, 1.3), 0.5)
+		shadow.position = Vector3(-0.75, 0.03, 0.0)
+		add_child(shadow)
 	_hand.bone_name = "club"
 	skeleton.add_child(_hand)
 

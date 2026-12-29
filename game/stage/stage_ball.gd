@@ -10,6 +10,7 @@ var _look: Node3D
 var _materials: Array[StandardMaterial3D] = []
 var _name := Label3D.new()
 var _at := Vector3.ZERO
+var _shadow: SoftShadow
 
 
 func _init(color := Color.WHITE, label := "", ghost := false) -> void:
@@ -24,6 +25,9 @@ func _init(color := Color.WHITE, label := "", ghost := false) -> void:
 		mat.emission = Color.WHITE
 		part.material_override = mat
 		_materials.append(mat)
+	if SoftShadow.needed and not ghost:
+		_shadow = SoftShadow.new(Vector2.ONE * RADIUS * 3.4, 0.55)
+		add_child(_shadow)
 	_name.text = label
 	_name.modulate = color.lerp(Color.WHITE, 0.4)
 	_name.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -46,6 +50,12 @@ func place(course: CourseData, camera: Camera3D, at: Vector3, sunk := false) -> 
 	_at = at
 	position = at
 	_look.scale = Vector3.ONE * size
+	if _shadow:
+		var ground := course.height_at(at.x, at.z)
+		_shadow.global_basis = Basis(Quaternion(Vector3.UP, course.normal_at(at.x, at.z))).scaled(Vector3.ONE * size)
+		_shadow.global_position = Vector3(at.x, ground + 0.004 * size, at.z)
+		# Gone at two metres up, and never in the cup.
+		_shadow.set_dark(0.0 if sunk else 0.55 * clampf(1.0 - (at.y - ground - RADIUS * size) / 2.0, 0.0, 1.0))
 	# A distant ball glows a little, or it would be a grey speck in the shade.
 	for mat in _materials:
 		mat.emission_energy_multiplier = clampf((size - 1.0) * 0.25, 0.0, 0.5)

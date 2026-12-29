@@ -22,7 +22,9 @@ func _fill() -> void:
 	elif not ui.settings.profile.calibrated:
 		menu.add_child(_item("Set up your swing (1 minute)", func() -> void: ui.open(CalibrationSheet.new())))
 	menu.add_child(_item("New round" if ui.can_resume else "Play", func() -> void: ui.show_page(SetupScreen.new())))
-	menu.add_child(_item("Play with other phones", func() -> void: ui.show_page(LobbyScreen.new())))
+	# A web page can't listen for other phones.
+	if not Platform.in_browser:
+		menu.add_child(_item("Play with other phones", func() -> void: ui.show_page(LobbyScreen.new())))
 	menu.add_child(_item("Practice and contests", func() -> void: ui.show_page(PracticeMenu.new())))
 	menu.add_child(_item("Tournaments and season", func() -> void: ui.show_page(SeasonScreen.new())))
 

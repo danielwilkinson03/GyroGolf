@@ -26,6 +26,9 @@ progress { width: 100%; height: 10px; accent-color: #ffc72c; }
 [hidden] { display: none !important; }
 #turn { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; padding: 14px 20px 30px; text-align: center; background: #0b1a22ee; display: none; }
 .sideways.playing #turn { display: block; }
+#type { position: fixed; inset: 0; z-index: 3; background: #0b1a22dd; }
+#type form { display: flex; gap: 10px; padding: 14px 20px; background: #0b1a22; }
+#type input { flex: 1; min-width: 0; min-height: 50px; padding: 0 14px; border: 2px solid #ffc72c; border-radius: 6px; font: 19px -apple-system, system-ui, sans-serif; background: #fff; color: #0b1a22; -webkit-user-select: text; user-select: text; }
 #share { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; background: #0b1a22dd; }
 </style>
 </head>
@@ -33,6 +36,7 @@ progress { width: 100%; height: 10px; accent-color: #ffc72c; }
 <canvas id="canvas" tabindex="0"></canvas>
 <div id="turn">Turn your phone sideways to use the buttons.<br>If the picture doesn't turn, swipe down from the top right corner and turn the rotation lock off.</div>
 <div id="share" hidden><button id="share-now">Share the file</button><button id="share-not" class="quiet">Cancel</button></div>
+<div id="type" hidden><form><input id="typed" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button>Done</button><button type="button" id="type-not" class="quiet">Cancel</button></form></div>
 <div id="start"><div>
 	<h1>GyroGolf</h1>
 	<div id="install" hidden>
@@ -49,8 +53,8 @@ progress { width: 100%; height: 10px; accent-color: #ffc72c; }
 const $ = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-// Only WebKit on iPhone and iPad has this. It also measures acceleration the other way round.
-const isIphone = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
+// Only iPhones and iPads have this. They also measure acceleration the other way round.
+const isIphone = 'standalone' in navigator;
 
 // ---- What went wrong last time, for "Send logs". A phone that runs out of memory gives no other sign.
 const notes = {
@@ -78,7 +82,7 @@ function turned() {
 addEventListener('resize', turned);
 turned();
 
-// ---- Motion
+// ---- Motion (tools/web/test_motion.mjs tests everything between this line and the next heading)
 // A slow frame holds events back and then delivers several at once, all stamped late. The phone measures at even
 // steps, so a sample can't be later than any of the next few minus the steps between them. That bound gives back the
 // true times, and lost samples still leave a gap. It costs LOOK_AHEAD samples of delay.
@@ -108,7 +112,7 @@ const motion = {
 	},
 	async ask() {
 		if (typeof DeviceMotionEvent === 'undefined') return 'none';
-		if (isIphone) {
+		if (DeviceMotionEvent.requestPermission) {
 			try { if (await DeviceMotionEvent.requestPermission() !== 'granted') return 'denied'; } catch { return 'denied'; }
 		}
 		addEventListener('devicemotion', motion.heard);
@@ -126,6 +130,17 @@ window.gyrogolf = {
 	takeMotion() { const rows = new Float64Array(motion.ready); motion.ready = []; return rows.buffer; },
 	buzz(ms) { if (navigator.vibrate) navigator.vibrate(ms); },
 	notes: () => navigator.userAgent + '\n' + notes.read().join('\n'),
+	type(hint, text, most, answer) {
+		const sheet = $('type'), field = $('typed');
+		field.placeholder = hint;
+		field.value = text;
+		if (most > 0) field.maxLength = most; else field.removeAttribute('maxlength');
+		const close = (value) => { sheet.hidden = true; field.blur(); scrollTo(0, 0); $('canvas').focus(); answer(value); };
+		sheet.querySelector('form').onsubmit = (e) => { e.preventDefault(); close(field.value); };
+		$('type-not').onclick = () => close(null);
+		sheet.hidden = false;
+		field.focus();      // where this isn't allowed to open the keyboard, a tap on the field does
+	},
 	share(name, base64) {
 		const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 		const file = new File([bytes], name, { type: { txt: 'text/plain', json: 'application/json', png: 'image/png', jpg: 'image/jpeg' }[name.split('.').pop()] || 'application/octet-stream' });

@@ -16,6 +16,8 @@ const LOG_FOLDER := "user://logs"
 const SWING_FOLDER := "user://swings"
 const SHARED_LOG := "user://gyrogolf-log.txt"
 
+## Running as the web version for iPhones: no vibration, no Android casting, no other phones.
+var in_browser := OS.has_feature("web")
 var casting := false
 var has_motion := false
 var haptics_on := true
@@ -35,7 +37,9 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	OS.add_logger(_log)
 	if OS.has_feature("web"):
-		use_phone(WebPhone.new(JavaScriptBridge.get_interface("gyrogolf")))
+		var page := JavaScriptBridge.get_interface("gyrogolf")
+		use_phone(WebPhone.new(page))
+		add_child(WebTyping.new(page))
 	elif Engine.has_singleton("GyroGolfPhone"):
 		use_phone(Engine.get_singleton("GyroGolfPhone"))
 	else:
