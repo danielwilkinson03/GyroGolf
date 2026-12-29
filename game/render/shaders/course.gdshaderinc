@@ -13,6 +13,7 @@ global uniform vec4 course_grid;                                              //
 global uniform vec4 course_sizes;                                             // metres covered by the zone (x, z) and shade (x, z) pictures
 global uniform vec4 course_wind;                                              // direction x, z, strength 0..1, cloud shadow 0..1
 global uniform vec4 course_look;                                              // dryness, wetness, snow, metres that real shadows reach
+global uniform float course_sown;                                             // 1 = mown grass is kept green through the winter
 global uniform vec4 course_season;                                            // leaves turned, leaves fallen, spring green, brown grass (Season.gd)
 global uniform float course_evergreen;                                        // share of broadleaf trees that never change
 global uniform vec3 course_grass_tint;
@@ -90,7 +91,7 @@ vec3 turf_tone(vec2 noise, vec3 color, float amount) {
 	color = mix(color, color * vec3(1.35, 1.10, 0.75), clamp(v * 1.1 + course_look.x * 0.5, 0.0, 0.85));
 	color *= course_grass_tint;
 	// Winter: straw where the grass is left to itself, but greens are kept alive all year.
-	float brown = course_season.w * smoothstep(0.38, 0.62, amount) * clamp(0.85 + noise.y * 0.9 + noise.x * 0.6, 0.0, 1.0);
+	float brown = course_season.w * smoothstep(0.38, 0.62, amount) * (1.0 - course_sown * smoothstep(0.97, 0.93, amount)) * clamp(0.85 + noise.y * 0.9 + noise.x * 0.6, 0.0, 1.0);
 	return mix(color, dot(color, vec3(0.3, 0.6, 0.1)) * vec3(2.20, 1.82, 1.10), brown * 0.85);
 }
 
