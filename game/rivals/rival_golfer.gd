@@ -8,9 +8,9 @@ class_name RivalGolfer
 const LEVELS := {
 	&"beginner": { name = "Beginner", body = &"junior", tee = 2, face = 3.6, path = 3.0, power = 0.13, strike = 0.3, duff = 0.12, putt_face = 2.6, putt_power = 0.2 },
 	&"casual": { name = "Casual", body = &"amateur", tee = 1, face = 2.9, path = 2.4, power = 0.1, strike = 0.22, duff = 0.06, putt_face = 2.15, putt_power = 0.165 },
-	&"club": { name = "Club player", body = &"amateur", tee = 1, face = 2.45, path = 2.0, power = 0.085, strike = 0.18, duff = 0.035, putt_face = 1.75, putt_power = 0.135 },
-	&"expert": { name = "Expert", body = &"pro", tee = 1, face = 2.1, path = 1.7, power = 0.068, strike = 0.15, duff = 0.015, putt_face = 1.5, putt_power = 0.125 },
-	&"tour": { name = "Tour pro", body = &"pro", tee = 0, face = 1.55, path = 1.25, power = 0.05, strike = 0.1, duff = 0.0, putt_face = 1.2, putt_power = 0.1 },
+	&"club": { name = "Club player", body = &"amateur", tee = 1, face = 2.3, path = 1.9, power = 0.08, strike = 0.17, duff = 0.03, putt_face = 1.65, putt_power = 0.125 },
+	&"expert": { name = "Expert", body = &"pro", tee = 1, face = 1.9, path = 1.55, power = 0.061, strike = 0.13, duff = 0.012, putt_face = 1.35, putt_power = 0.11 },
+	&"tour": { name = "Tour pro", body = &"pro", tee = 0, face = 1.42, path = 1.15, power = 0.045, strike = 0.09, duff = 0.0, putt_face = 1.07, putt_power = 0.09 },
 }
 
 ## Average strokes over par for 18 holes in a light wind that each level is tuned to stay within, over
@@ -29,6 +29,7 @@ static func player(id: String, name: String, level: StringName, color: Color) ->
 	p.id = id
 	p.name = name
 	p.color = color
+	p.rival = level
 	p.level = LEVELS[level].body
 	p.tee_index = LEVELS[level].tee
 	p.difficulty = &"easy"

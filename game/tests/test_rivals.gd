@@ -1,7 +1,7 @@
 extends TestCase
 ## Computer golfers, tournaments and the season.
 
-const SAVE := "user://test_rivals.dat"
+const SAVE := "test_season"
 
 
 func _rng(value := 5) -> RandomNumberGenerator:
@@ -55,18 +55,16 @@ func _play_with_rivals(format: StringName, levels: Array[StringName]) -> void:
 	var game := Game.new()
 	add_child(game)
 	var rivals := Rivals.new()
-	rivals.path = SAVE
+	rivals.piece = SAVE
 	add_child(rivals)
 	var players: Array[PlayerInfo] = []
-	var by_id := {}
 	for i in levels.size():
 		players.append(RivalGolfer.player("r%d" % i, GolferNames.short(i + 1), levels[i], Color.WHITE))
-		by_id["r%d" % i] = levels[i]
 	var final := []
 	game.event.connect(func(name: StringName, data: Dictionary) -> void:
 		if name == &"round_over":
 			final.append(data))
-	rivals.watch(game, by_id, "")
+	rivals.game_started(game)
 	Engine.time_scale = 100.0
 	var config := RoundConfig.new()
 	config.format = format
@@ -104,7 +102,7 @@ func test_stableford_by_themselves() -> void:
 func test_a_person_plays_their_own_turn() -> void:
 	var game := Game.new()
 	add_child(game)
-	var driver := RivalDriver.new(game, { "r": &"tour" })
+	var driver := RivalDriver.new(game)
 	add_child(driver)
 	var shots := []
 	game.event.connect(func(name: StringName, data: Dictionary) -> void:
@@ -226,21 +224,21 @@ func test_measured_scores_match_the_courses() -> void:
 
 ## Whole seasons through the same commands the screens send, with a made-up player.
 func _play_season(scope: StringName, over: int, skip_every := 0) -> Season:
-	DirAccess.remove_absolute(SAVE)
+	Store.save_piece(SAVE, {})
 	var r := Rivals.new()
-	r.path = SAVE
+	r.piece = SAVE
 	add_child(r)
 	r.rng = _rng()
-	r.handle(&"new_season", { scope = scope, level = &"tour", rounds = 4, holes = 18 })
+	r.ask(&"new_season", { scope = scope, level = &"tour", rounds = 4, holes = 18 })
 	var asked := []
 	r.command.connect(func(_name: StringName, args: Dictionary) -> void: asked.append(args.config))
 	var steps := 0
 	while not r.season.is_over() and steps < 400:
 		steps += 1
 		if (skip_every and r.season.index % skip_every == 0 and not r.season.tournament) or (not r.season.qualified() and not r.season.tournament):
-			r.handle(&"skip_event", {})
+			r.ask(&"skip_event", {})
 			continue
-		r.handle(&"play_event", { season = true })
+		r.ask(&"play_event", { season = true })
 		var t := r.season.tournament
 		check(asked[-1].holes == t.next_holes() and asked[-1].course_id == t.course_id, "the round asked for is the tournament's")
 		t.finish_round(_mine(t, over), r.rng)
@@ -319,23 +317,23 @@ func test_damaged_saves_are_refused() -> void:
 
 ## A tournament round through the real Game: the scorecard feeds the board and the event moves on.
 func test_round_counts_for_its_tournament() -> void:
-	DirAccess.remove_absolute(SAVE)
+	Store.save_piece(SAVE, {})
 	var r := Rivals.new()
-	r.path = SAVE
-	r.load_course = func(_id: String) -> CourseData: return DemoCourse.build()
+	r.piece = SAVE
 	add_child(r)
 	var asked := []
 	var boards := []
 	r.command.connect(func(_name: StringName, args: Dictionary) -> void: asked.append(args.config))
-	r.event.connect(func(name: StringName, data: Dictionary) -> void:
+	r.told.connect(func(name: StringName, data: Dictionary) -> void:
 		if name == &"leaderboard":
 			boards.append(data))
-	await r.handle(&"new_tournament", { name = "Test Open", course_id = "demo", level = &"club", rounds = 1, holes = 3 })
-	r.handle(&"play_event", {})
+	await r.ask(&"new_tournament", { name = "Test Open", course_id = "demo", level = &"club", rounds = 1, holes = 3 })
+	r.ask(&"play_event", {})
 	var game := Game.new()
 	add_child(game)
 	# The person is played by a driver of their own here.
-	r.watch(game, { "p1": &"tour" }, asked[0].event)
+	r.game_started(game)
+	game.event.connect(r.handle_event)
 	Engine.time_scale = 100.0
 	game.start(DemoCourse.build(), [RivalGolfer.player("p1", "Me", &"tour", Color.WHITE)] as Array[PlayerInfo], RoundConfig.new().from_dict(asked[0]), WeatherState.new())
 	await wait_until(func() -> bool:

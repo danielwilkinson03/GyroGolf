@@ -8,25 +8,27 @@ const BACK_S := 0.9
 const DOWN_S := 0.3
 
 var game: Game
-## player id -> level (RivalGolfer.LEVELS). Everyone else is a person.
-var levels := {}
+var _levels := {}                      ## player id -> level of each computer golfer
 var rng := RandomNumberGenerator.new()
 
 var _turn := 0
 
 
-func _init(p_game: Game, p_levels: Dictionary) -> void:
+func _init(p_game: Game) -> void:
 	game = p_game
-	levels = p_levels
 	rng.randomize()
 	game.event.connect(_on_event)
 
 
 func _on_event(name: StringName, data: Dictionary) -> void:
+	if name == &"round":
+		for p: Dictionary in data.players:
+			if RivalGolfer.is_level(p.rival):
+				_levels[p.id] = p.rival
 	if name in [&"turn", &"hole", &"shot", &"outcome"]:
 		_turn += 1
 	# The second `turn`, with the prediction, says how hard to swing.
-	if name == &"turn" and levels.has(data.player_id) and not data.preview.is_empty():
+	if name == &"turn" and _levels.has(data.player_id) and not data.preview.is_empty():
 		_play(data)
 
 
@@ -38,5 +40,5 @@ func _play(turn: Dictionary) -> void:
 		if mine != _turn or not is_instance_valid(game):
 			return
 		game.command(id, &"swing_state", { state = step[1] })
-	var swing := RivalGolfer.swing(levels[id], turn.putting, turn.target_power, rng)
+	var swing := RivalGolfer.swing(_levels[id], turn.putting, turn.target_power, rng)
 	game.command(id, &"swing", { swing = swing.to_dict() })

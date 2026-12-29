@@ -91,12 +91,17 @@ func _show_people() -> void:
 		var add := Kit.button("Add a player", _add_friend, "Quiet", "plus")
 		add.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_people.add_child(add)
+		var rival := Kit.button("Add a computer golfer", func() -> void: ui.open(RivalSheet.new(_add_rival)), "Quiet", "plus")
+		rival.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_people.add_child(rival)
 	if _friends.is_empty():
 		_people.add_child(Kit.label("Friends can take turns with this phone.", "Small", true))
 
 
 func _editable(p: PlayerInfo, friend: bool) -> Control:
-	var buttons: Array = [Kit.button("", func() -> void: ui.open(PlayerSheet.new(p, _changed)), "Quiet", "pencil")]
+	var buttons: Array = []
+	if p.rival == &"":
+		buttons.append(Kit.button("", func() -> void: ui.open(PlayerSheet.new(p, _changed)), "Quiet", "pencil"))
 	if friend:
 		buttons.append(Kit.button("", func() -> void:
 			_friends.erase(p)
@@ -115,6 +120,11 @@ func _add_friend() -> void:
 	_friends.append(p)
 	_show_people()
 	ui.open(PlayerSheet.new(p, _changed))
+
+
+func _add_rival(p: PlayerInfo) -> void:
+	_friends.append(p)
+	_show_people()
 
 
 func _changed() -> void:

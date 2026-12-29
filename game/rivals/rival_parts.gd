@@ -75,3 +75,15 @@ static func table_row(cells: Array, you: bool) -> Control:
 	row.add_theme_stylebox_override("panel", plate)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return row
+
+
+## Plays the next round of a tournament, or goes on with the one that was left halfway.
+static func play_button(ui: GameUi, board: Dictionary) -> Button:
+	if board.saved_round:
+		return Kit.button("Resume round", func() -> void: ui.command.emit(&"resume_round", {}), "Primary")
+	return Kit.button("Play off" if board.playoff else "Play round %d" % board.round, func() -> void: ui.rivals.ask(&"play_event", { season = board.season }), "Primary")
+
+
+static func withdraw_button(ui: GameUi, board: Dictionary) -> Button:
+	var words := "The others finish without you" + (", and you get no points." if board.season else ".")
+	return Kit.button("Withdraw", func() -> void: ui.open(ConfirmSheet.new("Withdraw?", words, "Withdraw", func() -> void: ui.rivals.ask(&"withdraw", { season = board.season }))), "Quiet")

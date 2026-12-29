@@ -10,12 +10,12 @@ var _side := Kit.column([], 12)
 
 func build() -> void:
 	backing()
-	page("Tournament", Kit.row([Kit.scroll(_content), Kit.scroll(_side)], 48))
-	send(&"show_rivals")
+	page("Single tournament", Kit.row([Kit.scroll(_content), Kit.scroll(_side)], 48))
+	ui.rivals.ask(&"show")
 
 
 func back() -> void:
-	ui.show_page(HomeScreen.new())
+	ui.show_page(SeasonScreen.new())
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
@@ -66,18 +66,18 @@ func _pick(key: String, course_id: String, name: String) -> void:
 func _start() -> void:
 	var args := _choices.duplicate()
 	args.name = _picked
-	send(&"new_tournament", args)
-	send(&"play_event", { season = false })
+	await ui.rivals.ask(&"new_tournament", args)
+	ui.rivals.ask(&"play_event", { season = false })
 
 
 func _show_tournament(board: Dictionary) -> void:
 	_content.add_child(Kit.label(board.title, "Heading", true))
 	_content.add_child(Kit.label(RivalParts.status(board), "Body", true))
 	if board.done:
-		_content.add_child(Kit.button("Play another", func() -> void: send(&"end_tournament"), "Primary"))
+		_content.add_child(Kit.button("Play another", func() -> void: ui.rivals.ask(&"end_tournament"), "Primary"))
 	else:
-		_content.add_child(Kit.button("Play off" if board.playoff else "Play round %d" % board.round, func() -> void: send(&"play_event", { season = false }), "Primary"))
-		_content.add_child(Kit.button("Withdraw", func() -> void: ui.open(ConfirmSheet.new("Withdraw?", "The others finish without you.", "Withdraw", func() -> void: send(&"withdraw", { season = false }))), "Quiet"))
+		_content.add_child(RivalParts.play_button(ui, board))
+		_content.add_child(RivalParts.withdraw_button(ui, board))
 	for b: Node in _content.get_children():
 		if b is Button:
 			b.size_flags_horizontal = SIZE_SHRINK_BEGIN

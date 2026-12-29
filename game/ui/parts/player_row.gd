@@ -20,4 +20,6 @@ func _init(p: PlayerInfo, detail := "", buttons: Array = []) -> void:
 
 
 static func describe(p: PlayerInfo) -> String:
+	if p.rival != &"":
+		return "Computer, %s" % RivalGolfer.LEVELS[p.rival].name.to_lower()
 	return "%s, %s%s" % [PlayerSheet.LEVELS[p.level], PlayerSheet.DIFFICULTIES[p.difficulty], ", left-handed" if p.left_handed else ""]

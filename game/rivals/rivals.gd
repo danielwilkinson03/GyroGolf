@@ -1,49 +1,51 @@
 class_name Rivals
-extends Node
+extends Companion
 ## The computer golfers' side of the app: plays their turns, runs the tournament or season a round
-## belongs to, and remembers both. App passes it the player's commands and every new Game.
-
-## For the screens: `rivals` (what season_view() and the single tournament look like now) and
-## `leaderboard`. App hands both to GameUi.
-signal event(name: StringName, data: Dictionary)
-## Asks App to start a round.
-signal command(name: StringName, args: Dictionary)
+## belongs to, and remembers both. Its screens call ask() and get `rivals` back; `leaderboard` goes
+## out after each hole of a tournament round.
 
 const VERSION := 1
 
-var path := "user://rivals.dat"
-## Reads a course by id, awaitable: CourseLibrary.load_course.
-var load_course: Callable
+var piece := "season"                  ## what Store calls the save
 var season: Season
 var single: Tournament
 var rng := RandomNumberGenerator.new()
 
+## Its own, only to look at the holes of a course before a tournament starts.
+var _library := CourseLibrary.new()
 var _driver: RivalDriver
-var _strokes := PackedInt32Array()
+var _starting := false
+var _event_id := ""                    ## RoundConfig.event of the round being played
 
 
 func _ready() -> void:
 	rng.randomize()
+	add_child(_library)
 	_load()
 
 
-## Call before the game starts or resumes. `levels`: player id -> level of each computer golfer.
-## `event_id` is RoundConfig.event.
-func watch(game: Game, levels: Dictionary, event_id: String) -> void:
+func game_started(game: Game) -> void:
 	if _driver:
 		_driver.queue_free()
-	_driver = RivalDriver.new(game, levels)
+	_driver = RivalDriver.new(game)
 	add_child(_driver)
-	var t := _find(event_id)
+	_starting = true
+
+
+func handle_event(name: StringName, data: Dictionary) -> void:
+	if name == &"round":
+		# Only a round this phone runs can count: `round` also arrives from another host.
+		_event_id = str(data.config.event) if _starting else ""
+		_starting = false
+	var t := _find(_event_id)
 	if t:
-		_strokes.clear()
-		game.event.connect(func(name: StringName, data: Dictionary) -> void: _on_game(t, event_id, name, data))
+		_follow(t, name, data)
 
 
-## What the player asked for. False if it isn't about computer golfers.
-func handle(name: StringName, args: Dictionary) -> bool:
+## What the player asks for on the screens here.
+func ask(name: StringName, args := {}) -> void:
 	match name:
-		&"show_rivals":
+		&"show":
 			_show()
 		&"new_season":
 			season = Season.create(_pick(args.get("scope"), RealEvents.SCOPES.keys(), &"big"), _level(args), _rounds(args), _holes(args), rng)
@@ -62,9 +64,6 @@ func handle(name: StringName, args: Dictionary) -> bool:
 			_skip()
 		&"withdraw":
 			_withdraw(args.get("season") == true)
-		_:
-			return false
-	return true
 
 
 func _new_tournament(args: Dictionary) -> void:
@@ -73,9 +72,9 @@ func _new_tournament(args: Dictionary) -> void:
 		about = { key = "", name = str(args.get("name", "Tournament")).left(60), course_id = str(args.get("course_id", "")), field = 120, cut = 65 }
 	var holes := FieldScores.holes_by_id(about.course_id)
 	if holes.is_empty():
-		var course: CourseData = await load_course.call(about.course_id)
+		var course: CourseData = await _library.load_course(about.course_id)
 		if not course:
-			event.emit(&"notice", { text = "That course could not be opened. Try importing it again." })
+			told.emit(&"notice", { text = "That course could not be opened. Try importing it again." })
 			return
 		holes = FieldScores.holes_of(course)
 	single = Tournament.create(about, _level(args), _rounds(args), _holes(args), holes, Season.make_ratings(about.field, rng))
@@ -108,23 +107,19 @@ func _withdraw(in_season: bool) -> void:
 		_settle(t, in_season)
 
 
-func _on_game(t: Tournament, event_id: String, name: StringName, data: Dictionary) -> void:
-	# The player may have withdrawn or started a new season meanwhile.
-	if _find(event_id) != t:
-		return
+func _follow(t: Tournament, name: StringName, data: Dictionary) -> void:
 	match name:
 		&"hole":
 			t.begin_round(WeatherState.new().from_dict(data.weather).wind_ms, rng)
 			_save()
 		&"scorecard":
-			_strokes = _read_card(t, data)
 			if not data.finished and t.state == Tournament.State.PLAYING:
-				event.emit(&"leaderboard", board(t, _strokes))
+				told.emit(&"leaderboard", board(t, _read_card(t, data)))
 		&"round_over":
-			_strokes = _read_card(t, data)
-			if _strokes.size() == t.next_holes().size():
-				t.finish_round(_strokes, rng)
-				_settle(t, event_id.begins_with("season"))
+			var strokes := _read_card(t, data)
+			if strokes.size() == t.next_holes().size():
+				t.finish_round(strokes, rng)
+				_settle(t, _event_id.begins_with("season"))
 
 
 static func _read_card(t: Tournament, card: Dictionary) -> PackedInt32Array:
@@ -137,24 +132,30 @@ static func _read_card(t: Tournament, card: Dictionary) -> PackedInt32Array:
 
 ## Shows the board after a round, and closes the event if that was the last one.
 func _settle(t: Tournament, in_season: bool) -> void:
-	event.emit(&"leaderboard", board(t))
+	told.emit(&"leaderboard", board(t))
 	if in_season and t.state == Tournament.State.DONE:
 		season.finish_event()
 	_changed()
 
 
-## {title, length: holes in a round, summary, round, rounds, cut, playing, done, season, rows}; see Tournament.leaderboard().
+## {title, length: holes in a round, summary, round, rounds, cut, playing, done, season, saved_round, rows}; see Tournament.leaderboard().
 ## `cut`: the last place that plays on, while that is still open; 0 = no cut to come.
 func board(t: Tournament, mine := PackedInt32Array()) -> Dictionary:
 	return {
 		length = t.round_holes[mini(t.round_index, t.rounds - 1)].size(), title = t.name, summary = "" if mine.size() else t.summary(), round = mini(t.round_index + 1, t.rounds), rounds = t.rounds, playing = mine.size() > 0,
 		cut = t.cut if t.round_index < t.cut_round() else 0, done = t.state == Tournament.State.DONE, playoff = t.state == Tournament.State.PLAYOFF,
-		season = season != null and season.tournament == t, rows = t.leaderboard(mine),
+		season = season != null and season.tournament == t, saved_round = _saved_round(t), rows = t.leaderboard(mine),
 	}
 
 
+## Is the round that "Resume" would open the one this tournament is waiting for?
+func _saved_round(t: Tournament) -> bool:
+	var saved: Variant = Store.read(App.ROUND_PATH).get("config")
+	return saved is Dictionary and _find(str(saved.get("event", ""))) == t
+
+
 func _show() -> void:
-	event.emit(&"rivals", { season = _season_view(), single = board(single) if single else {} })
+	told.emit(&"rivals", { season = _season_view(), single = board(single) if single else {} })
 
 
 func _season_view() -> Dictionary:
@@ -215,22 +216,12 @@ func _changed() -> void:
 
 
 func _save() -> void:
-	# Write beside it, then swap, so a crash can't leave half a file.
-	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
-	if not f:
-		return
-	var ok := f.store_var({ version = VERSION, season = season.to_dict() if season else {}, single = single.to_dict() if single else {} }) and f.get_error() == OK
-	f.close()
-	if ok:
-		DirAccess.rename_absolute(path + ".new", path)
-	else:
-		DirAccess.remove_absolute(path + ".new")
+	Store.save_piece(piece, { version = VERSION, season = season.to_dict() if season else {}, single = single.to_dict() if single else {} })
 
 
 func _load() -> void:
-	var f := FileAccess.open(path, FileAccess.READ)
-	var saved: Variant = f.get_var() if f else null
-	if not saved is Dictionary or saved.get("version") != VERSION:
+	var saved := Store.load_piece(piece)
+	if saved.get("version") != VERSION:
 		return
 	if saved.get("season") is Dictionary:
 		season = Season.from_dict(saved.season)

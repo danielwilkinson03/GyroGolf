@@ -5,6 +5,8 @@ extends UiScreen
 const NAME_WIDTH := 230.0
 
 var _kind: StringName                  ## scorecard, round_over, or look
+var _bar: HBoxContainer
+var _under: Label
 
 
 func _init(kind: StringName) -> void:
@@ -23,11 +25,29 @@ func build() -> void:
 	elif _kind == &"scorecard":
 		action = [Kit.label("The host starts the next hole")]
 	var bar := Kit.row([Kit.grow(Kit.label(_title(card), "Title"))] + action)
+	if _kind != &"look":
+		bar.add_child(Kit.button("Best shot", func() -> void: ui.open(ReplaySheet.new(&"best"))))
+		bar.move_child(bar.get_child(-1), 1)
+	if _kind == &"round_over":
+		bar.add_child(Kit.button("Share", func() -> void: ui.records.share_card(card)))
+		bar.move_child(bar.get_child(-1), 1)
 	if _kind == &"look":
 		bar.add_child(Kit.button("", back, "Quiet", "close"))
 		bar.move_child(bar.get_child(-1), 0)
 	var under := Kit.label("%s, %s%s" % [ui.course_name, Kit.FORMATS[StringName(card.format)], "" if card.summary == "" or _kind == &"round_over" else ". " + card.summary], "Small")
+	_bar = bar
+	_under = under
 	body.add_child(Kit.column([bar, under, Kit.scroll(_table(card))], 16))
+
+
+## In a tournament round the field's scores follow each card.
+func handle_event(name: StringName, data: Dictionary) -> void:
+	if name != &"leaderboard" or _kind == &"look":
+		return
+	_bar.add_child(Kit.button("Leaderboard", func() -> void: ui.open(LeaderboardSheet.new(data))))
+	_bar.move_child(_bar.get_child(-1), 1)
+	var me := RivalParts.mine(data)
+	_under.text = "%s. %s" % [data.title, data.summary if data.summary else "You're %s at %s." % [Tournament.place_text(me), Kit.to_par(me.to_par)]]
 
 
 func back() -> void:
@@ -45,7 +65,10 @@ func _finish() -> void:
 	if ui.hosting:
 		ui.show_page(LobbyScreen.new())
 	else:
+		var event := ui.config.event
 		ui.leave_round()
+		if event != "":
+			ui.show_page(SeasonScreen.new() if event.begins_with("season") else TournamentScreen.new())
 
 
 func _title(card: Dictionary) -> String:
