@@ -35,10 +35,11 @@ static func apply(c: CourseData, fixes: Dictionary) -> void:
 	for h in c.holes:
 		if h.number <= card.size():
 			h.par = int(card[h.number - 1][0])
-			_fit_back_tee(c, h, card[h.number - 1][1] * _YARD)
+			_fit_back_tee(c, h, card[h.number - 1][1] * _YARD, added)
 	_open_tees(c)
 	_clear_trees(c, added)
 	c.prepare()
+	_fringe_banks(c)
 
 
 static func _remove(c: CourseData, surface: int, at: Vector2) -> void:
@@ -111,16 +112,16 @@ static func _shape(c: CourseData, added: Array[Dictionary]) -> void:
 
 
 ## Puts the back markers on whichever part of a tee gives the length on the card.
-static func _fit_back_tee(c: CourseData, h: HoleData, wanted: float) -> void:
+static func _fit_back_tee(c: CourseData, h: HoleData, wanted: float, added: Array[Dictionary]) -> void:
 	var next := h.line[1]
 	var rest := h.length_m - h.line[0].distance_to(next)
 	var back := (h.line[0] - next).normalized()
 	var best := h.line[0]
 	var best_cost := absf(h.length_m - wanted) - 3.0
 	for a in c.areas:
-		# The tee of a par 3 can stand well to the side of the others, if no other hole starts there.
+		# The tee of a par 3, or one that was drawn, can stand well to the side of the others, if no other hole starts there.
 		var widest := 35.0
-		if h.par == 3 and not c.holes.any(func(o: HoleData) -> bool: return o != h and Array(o.tees).any(func(t: Vector2) -> bool: return Shapes.contains(a.rings, t))):
+		if (h.par == 3 or a in added) and not c.holes.any(func(o: HoleData) -> bool: return o != h and Array(o.tees).any(func(t: Vector2) -> bool: return Shapes.contains(a.rings, t))):
 			widest = 90.0
 		if a.surface != Surface.TEE or Shapes.bounds(a.rings[0]).grow(1.0).get_center().distance_to(h.line[0]) > 150.0:
 			continue
@@ -158,6 +159,19 @@ static func _open_tees(c: CourseData) -> void:
 					var i := s.x * c.s_cols + col
 					if c.surfaces[i] == Surface.OUT:
 						c.surfaces[i] = Surface.ROUGH
+
+
+## Where a green runs right up to a stream, the top of the bank is fringe, not putting surface.
+static func _fringe_banks(c: CourseData) -> void:
+	for h in c.holes:
+		for dz in range(-25, 26):
+			for dx in range(-25, 26):
+				var p := h.pin + Vector2(dx, dz)
+				if c.surface_at(p.x, p.y) != Surface.GREEN or c.normal_at(p.x, p.y).angle_to(Vector3.UP) < deg_to_rad(3.2):
+					continue
+				if range(12).any(func(k: int) -> bool: var q := p + Vector2.from_angle(k * TAU / 12.0) * 4.0; return c.surface_at(q.x, q.y) == Surface.WATER):
+					var cell := Vector2i(((p - c.origin) / c.s_cell).floor())
+					c.surfaces[cell.y * c.s_cols + cell.x] = Surface.FRINGE
 
 
 static func _clear_trees(c: CourseData, added: Array[Dictionary]) -> void:
