@@ -31,6 +31,8 @@ const BACK_M := 150.0
 const PUTTS: Array[Vector2] = [Vector2(0, 1.0), Vector2(1, 1.04), Vector2(3, 1.5), Vector2(6, 1.8), Vector2(12, 2.0), Vector2(30, 2.4)]
 ## What a lie costs over the fairway, in strokes.
 const LIE_COST := { Surface.ROUGH: 0.2, Surface.DEEP_ROUGH: 0.4, Surface.BUNKER: 0.4, Surface.WOODS: 0.7 }
+## Longest team name that fits on the card; longer ones use first names.
+const SHORT_NAME := 14
 const DROP_SURFACES: Array[int] = [Surface.ROUGH, Surface.FAIRWAY, Surface.TEE, Surface.FRINGE, Surface.DEEP_ROUGH]
 
 var course: CourseData
@@ -348,6 +350,8 @@ func _team_rows() -> Array[Dictionary]:
 		var name: String = "Team %d" % (team + 1) if by_team.size() > 1 else "Team"
 		if members.size() <= 2:
 			name = " & ".join(members.map(func(p: PlayerInfo) -> String: return p.name))
+			if name.length() > SHORT_NAME:
+				name = " & ".join(members.map(func(p: PlayerInfo) -> String: return p.name.get_slice(" ", 0)))
 		var row := _row(first.id, name, first.color, card, picked_up, 0, taken)
 		row.members = members.map(func(p: PlayerInfo) -> Dictionary: return {
 			id = p.id, name = p.name, color = p.color, scores = scores[p.id].duplicate(), picked_up = pickups[p.id].duplicate() })
