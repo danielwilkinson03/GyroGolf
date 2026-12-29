@@ -97,6 +97,23 @@ log_has "\[cast\] off" "a removed screen was not noticed"
 check cast
 covered_by 5-cast-picker "com.android.settings"
 adb shell input keyevent BACK; sleep 3
+check video
+# Drawn and encoded without a graphics chip, so it takes minutes here.
+for _ in $(seq 100); do adb logcat -d -s godot | grep -q "\[video\] saved\|\[video\] failed" && break; sleep 5; done
+adb logcat -d -s godot | grep -q "\[video\] saved" || fail "no video was saved"
+picture 7-video-saved
+adb pull "/data/data/$APP/files/gyrogolf-replay.mp4" "$OUT/replay.mp4" >/dev/null || fail "the video is missing"
+adb shell content query --uri content://media/external/video/media --projection _display_name:relative_path | grep -q "GyroGolf .*mp4.*Movies/GyroGolf" || fail "the video is not in the gallery"
+# Plays it from start to end on another program, and looks at what is in it.
+pip install --quiet --break-system-packages imageio-ffmpeg || fail "no ffmpeg to check the video with"
+FFMPEG=$(python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
+"$FFMPEG" -hide_banner -xerror -i "$OUT/replay.mp4" -af volumedetect -f null - >"$OUT/replay.txt" 2>&1 || { cat "$OUT/replay.txt"; fail "the video does not play"; }
+grep -E "Stream|frame=|max_volume" "$OUT/replay.txt"
+grep -q "Audio: aac" "$OUT/replay.txt" || fail "the video has no sound"
+grep -E "max_volume: -([0-9]|[1-3][0-9])\." "$OUT/replay.txt" >/dev/null || fail "the video is silent"
+"$FFMPEG" -loglevel error -y -i "$OUT/replay.mp4" -vf "fps=1,scale=480:-1,tile=4x4" -frames:v 1 "$OUT/8-video-frames.png"
+blank "$OUT/8-video-frames.png" && fail "the video is blank"
+
 check logs
 covered_by 6-share-logs "chooser|resolver"
 adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"

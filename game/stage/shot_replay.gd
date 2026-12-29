@@ -25,6 +25,15 @@ static func best_of(replays: Array[ShotReplay]) -> ShotReplay:
 	return best
 
 
+## The words that go with it: {name, color, where, result, credit}.
+func caption(units: StringName) -> Dictionary:
+	return {
+		name = player.name, color = player.color,
+		where = "Hole %d, par %d  ·  %s" % [turn.hole, turn.par, Clubs.display_name(turn.setup.club_id)],
+		course = course_name, result = result(units), credit = course.attribution,
+	}
+
+
 ## "Holed for birdie", "4 ft from the hole", "268 yd".
 func result(units: StringName) -> String:
 	match shot.outcome:

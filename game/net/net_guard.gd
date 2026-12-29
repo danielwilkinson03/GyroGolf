@@ -8,7 +8,7 @@ const NAME_LENGTH := 16
 const MAX_TEXT := 2000
 
 ## What a guest may ask for. Everything else is the host's own business.
-const COMMANDS: Array[StringName] = [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up"]
+const COMMANDS: Array[StringName] = [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up", &"mulligan"]
 const SWING_STATES: Array[StringName] = [&"idle", &"arming", &"address", &"back", &"down", &"missed"]
 
 ## Every event Game sends, with the fields that must be there. Add new Game events here: guests ignore
@@ -54,7 +54,7 @@ static func command(name: StringName, args: Dictionary) -> Variant:
 				s.strike = clampf(s.strike, 0.0, 1.0)
 				s.back_angle_deg = clampf(s.back_angle_deg, -720.0, 720.0)
 				return { swing = s.to_dict(), practice = args.get("practice") is bool and args.practice }
-		&"drop", &"pick_up":
+		&"drop", &"pick_up", &"mulligan":
 			return {}
 	return null
 
@@ -115,6 +115,13 @@ static func player(d: Dictionary, id: String) -> PlayerInfo:
 	if not p.difficulty in [&"easy", &"normal", &"pro"]:
 		p.difficulty = &"normal"
 	p.tee_index = clampi(p.tee_index, 0, 2)
+	# Computer golfers only play where the round runs.
+	p.rival = &""
+	p.bag = Clubs.tidy_bag(p.bag)
+	p.club_power = ClubDistances.tidy(p.club_power)
+	for key: String in p.look.to_dict():
+		if p.look.get(key) is Color:
+			p.look.set(key, Color(p.look.get(key).clamp(), 1.0))
 	return p
 
 

@@ -31,6 +31,15 @@ var weather := WeatherState.new()
 var course_name := ""
 var card := {}                         ## last scorecard, {} before the first
 
+var replays := { last = false, best = false }   ## which shots of this hole there are to watch again
+
+# Set by App before this enters the tree. Their screens find them here.
+var coach: SwingCoach
+var records: Records
+var rivals: Rivals
+var practice_book: PracticeBook
+var updater: Updater
+
 var _root := Control.new()
 var _page: UiScreen
 var _sheets: Array[UiScreen] = []
@@ -72,6 +81,8 @@ func set_course(p_course: CourseData) -> void:
 
 func handle_event(name: StringName, data: Dictionary) -> void:
 	match name:
+		&"replay":
+			replays = { last = data.last, best = data.best }
 		&"back":
 			go_back()
 			return
@@ -133,7 +144,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"scorecard", &"round_over":
 			card = data
 			close_all()
-			open(ScorecardSheet.new(name))
+			var special := Practice.result_sheet(config, name)
+			open(special if special else ScorecardSheet.new(name))
 	if _page:
 		_page.handle_event(name, data)
 	for sheet: UiScreen in _sheets.duplicate():
@@ -224,9 +236,10 @@ func notice(text: String) -> void:
 	t.tween_callback(p.queue_free)
 
 
-## Is this player on this phone? Without a session everyone is.
+## Does this player swing this phone? Without a session everyone does, except computer golfers.
 func is_local(player_id: String) -> bool:
-	return my_id == "" or player_id == my_id
+	var p: PlayerInfo = players.get(player_id)
+	return (my_id == "" or player_id == my_id) and not (p and p.rival != &"")
 
 
 ## May this phone move the round on (next hole, remove a player)?

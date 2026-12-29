@@ -8,10 +8,11 @@ Godot is downloaded on first use; nothing else to install.
 - Test: `tools/test.sh`, or `tools/test.sh swing` for the test files whose name contains "swing". Run before every commit.
 - See it working: `tools/screenshots.sh [out-dir]` opens the real app, plays a shot and saves pictures. Look at them.
 - See the cameras: `tools/shots.sh [out-dir] [flyover drive approach bunker putt]` saves pictures and a clip. Look at them after changing `stage/` or models.
+- See a replay: `tools/replay_pictures.sh out-dir [drive|approach|putt] [angle] [slow|normal]` films one with the game's own video code. Look at the frames after changing `stage/replay_*`.
 - See the golfer: `tools/golfer_pictures.sh [out-dir] [clip]` saves pictures of the poses, looks and lighter models, or a film of every animation. Look at them after changing `art/golfer/`.
 - See the course: `tools/render_views.sh out-dir [views] [weathers] [course file] [hole]` saves pictures from typical spots and prints the drawing cost. Look at them after changing `render/` or `assets/nature/`; the views and weathers are listed in `game/tests/render_views.gd`.
 - Rebuild trees, grass, ground and skies: the scripts in `art/nature/`, with Python 3.13 and `pip install bpy numpy pillow scipy`. Run `fetch.py` first; each script's first lines say what it makes. Change the script, not the model files.
-- See every screen and menu: `tools/ui_pictures.sh [out-dir] [name]` saves each one at phone and TV sizes and reports anything cut off, overlapping or too small to tap.
+- See every screen and menu (add yours in `game/tests/gallery_<piece>.gd`): `tools/ui_pictures.sh [out-dir] [name]` saves each one at phone and TV sizes and reports anything cut off, overlapping or too small to tap.
 - Try a real course import (needs internet): `"$GODOT" --headless --path game -s res://tests/import_tool.gd -- <out-dir> "course name"` after `source tools/env.sh`. It saves the course and a picture from above, and an automated golfer plays every hole. Look at the picture after changing `importer/`.
 - Add a course that the map has only an outline of, or fix one it has wrong: `art/courses/trace.py` traces holes from public laser surveys and aerial photos (its first lines say how), then `game/tests/bake_course.gd` builds the course file. Check hole lengths against the printed scorecard and look at both pictures. Never invent a hole.
 - Run any scene the same way: `xvfb-run -a "$GODOT" --path game res://path/to/scene.tscn` after `source tools/env.sh`.

@@ -49,7 +49,7 @@ func end() -> void:
 
 
 func finished() -> bool:
-	return clock >= plan.length()
+	return clock > plan.length() - 0.001
 
 
 ## Moves on by `seconds` of screen time. `real_seconds` differs only while a video is being made.
@@ -64,7 +64,7 @@ func advance(seconds: float, camera: Camera3D, real_seconds := seconds) -> void:
 	_show.show_at(t, camera)
 	_golfer.pose(t)
 	# The camera that flies after the ball passes right by the golfer.
-	_golfer.visible = camera.global_position.distance_to(_golfer.global_position + Vector3.UP) > 1.8
+	_golfer.visible = camera.global_position.distance_to(_golfer.global_position + Vector3.UP) > 2.4
 	while _next_cue < _cues.size() and _cues[_next_cue].at <= clock:
 		var cue := _cues[_next_cue]
 		_next_cue += 1

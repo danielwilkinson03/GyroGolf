@@ -5,10 +5,11 @@ extends Node3D
 
 signal flyover_finished
 signal shot_finished                    ## the ball has stopped on screen
+signal told(name: StringName, data: Dictionary)   ## `replay` and `video`, for this phone's screen
 signal shot_time(t: float)              ## each frame while a shot plays, 0 = impact
-signal replay_finished                  ## it ended, was stopped, or made way for the live game
 
 const FAR := 2500.0
+const MOST_REPLAYS := 60
 
 enum Mode { STILL, FLYOVER, ADDRESS, SHOT }
 
@@ -41,7 +42,9 @@ var _replays: Array[ShotReplay] = []    ## the shots of this hole, oldest first
 var _weather := WeatherState.new()
 var _course_name := ""
 var _replay := ReplayPlayer.new()
+var _video := ReplayVideo.new()
 var _replaying := 0                     ## goes up with each replay; a plan that comes too late is dropped
+var _filming := false                   ## a video is being prepared or made
 var _before_replay := {}                ## the view to go back to
 var _work := BackgroundWork.new()
 
@@ -53,6 +56,11 @@ func _ready() -> void:
 	add_child(_live)
 	add_child(_replay)
 	add_child(_work)
+	add_child(_video)
+	_video.progress.connect(func(f: float) -> void: told.emit(&"video", { fraction = f, done = false }))
+	_video.finished.connect(func(error: String) -> void:
+		_filming = false
+		told.emit(&"video", { fraction = 1.0, done = true, ok = error == "", error = error }))
 	for node: Node in [_guide, _golfer, _show]:
 		_live.add_child(node)
 	_clear_hole()
@@ -73,7 +81,6 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 		stop_replay()
 	match event_name:
 		&"round":
-			_replays.clear()
 			_weather.from_dict(data.get("weather", {}))
 			_course_name = data.get("course_name", "")
 			_players.clear()
@@ -83,7 +90,12 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 		&"hole":
 			_replays.clear()
 			_weather.from_dict(data.get("weather", {}))
-			_start_flyover(HoleData.new().from_dict(data.hole))
+			if data.get("fly_over", true):
+				_start_flyover(HoleData.new().from_dict(data.hole))
+			else:
+				stop()
+				flyover_finished.emit.call_deferred()
+			_tell_replay()
 		&"turn":
 			_show_turn(TurnInfo.new().from_dict(data))
 		&"swing_state":
@@ -129,44 +141,94 @@ func best_shot() -> ShotReplay:
 	return ShotReplay.best_of(_replays)
 
 
+## Is a replay on the screen? It holds its last picture until it is stopped.
 func replaying() -> bool:
 	return _replay.visible
 
 
-## Shows a shot again. False if the live game needs the picture now.
-func start_replay(replay: ShotReplay, angle := ReplayDirector.HIGHLIGHT, slow := false) -> bool:
+## Replays and videos, on this phone only: `replay` {shot: last or best, angle, slow, units},
+## `stop_replay`, `save_video` (as `replay`), `cancel_video`, `share_video`. Answers with `told`.
+func replay_command(command: StringName, args: Dictionary) -> void:
+	match command:
+		&"replay":
+			_start_replay(args)
+		&"save_video":
+			_start_replay(args, true)
+		&"stop_replay":
+			stop_replay()
+		&"cancel_video":
+			_cancel_video()
+		&"share_video":
+			Platform.share_file(ReplayVideo.PATH)
+
+
+func _start_replay(args: Dictionary, as_video := false) -> void:
+	var replay := best_shot() if args.get("shot") == &"best" else last_shot()
 	if not replay or _mode not in [Mode.STILL, Mode.ADDRESS]:
-		return false
+		_tell_replay({ interrupted = true })
+		return
+	_cancel_video()
 	_replaying += 1
 	var mine := _replaying
+	var angle := StringName(str(args.get("angle", ReplayDirector.HIGHLIGHT)))
+	var slow: bool = args.get("slow", false) == true
 	var made := {}
+	_filming = as_video
 	await _work.run(func() -> void:
 		made.plan = ReplayDirector.plan(replay, angle, slow)
-		made.cues = ReplaySound.cues(replay, made.plan))
+		made.cues = ReplaySound.cues(replay, made.plan)
+		if as_video:
+			made.sound = ReplaySound.mix(made.cues, ReplaySound.atmosphere(replay.weather), made.plan.length()))
 	if mine != _replaying:
-		return false
+		return
 	if not replaying():
 		_before_replay = { pos = camera.global_position, dir = -camera.global_basis.z, fov = camera.fov }
 	_live.visible = false
-	_replay.begin(replay, made.plan, made.cues, camera)
-	return true
+	var silent: Array[Dictionary] = []
+	_replay.begin(replay, made.plan, silent if as_video else made.cues, camera)
+	var caption := replay.caption(StringName(str(args.get("units", "yards"))))
+	if as_video:
+		_video.begin(_replay, camera, caption, made.sound)
+	else:
+		_tell_replay({ playing = true, angle = angle, slow = slow, angles = ReplayDirector.angles(replay.shot), caption = caption, rests_at = made.plan.screen_time(replay.shot.duration()) })
 
 
+func _cancel_video() -> void:
+	if not _filming:
+		return
+	_filming = false
+	_replaying += 1
+	_video.cancel()
+	told.emit(&"video", { fraction = 0.0, done = true, ok = false, error = "The video was not saved." })
+
+
+## Back to the live picture.
 func stop_replay() -> void:
 	_replaying += 1
+	_cancel_video()
 	if not replaying():
 		return
 	_replay.end()
 	_live.visible = true
 	_use(_view if _mode == Mode.ADDRESS else _before_replay)
-	replay_finished.emit()
+	_tell_replay({ interrupted = true })
+
+
+## `playing`, and `rests_at`, the seconds until the ball is still; `interrupted`: the live picture is back; `last` and `best`: which shots there are to show.
+func _tell_replay(data := {}) -> void:
+	data.merge({ playing = false, interrupted = false, last = last_shot() != null, best = best_shot() != null })
+	told.emit(&"replay", data)
 
 
 func _process(delta: float) -> void:
+	if _video.running():
+		_video.film(delta)
+		return
 	if replaying():
-		_replay.advance(delta, camera)
-		if _replay.finished():
-			stop_replay()
+		if not _replay.finished():
+			_replay.advance(delta, camera)
+			if _replay.finished():
+				_tell_replay()
 		return
 	match _mode:
 		Mode.FLYOVER:
@@ -292,6 +354,10 @@ func _keep(shot: ShotResult, data: Dictionary) -> void:
 	r.swing = SwingResult.new().from_dict(data.swing)
 	r.value = ShotValue.of(r.turn, shot)
 	_replays.append(r)
+	# The driving range goes on for as long as the player likes.
+	if _replays.size() > MOST_REPLAYS:
+		_replays.pop_front()
+	_tell_replay()
 
 
 ## Waits for the worker, which needs a few milliseconds and has the whole downswing to finish.

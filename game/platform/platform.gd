@@ -11,6 +11,8 @@ signal device_changed(info: Dictionary)
 signal join_link(text: String)
 ## The QR scanner could not open.
 signal scan_failed
+## The video is saved, or why it isn't; "" is good news.
+signal video_done(error: String)
 
 const LOG_FOLDER := "user://logs"
 const SWING_FOLDER := "user://swings"
@@ -69,6 +71,9 @@ func use_phone(phone: Object) -> void:
 	phone.connect(&"join_link", func(text: String) -> void:
 		log_line("join", "link received")
 		join_link.emit(text))
+	phone.connect(&"video_done", func(error: String) -> void:
+		log_line("video", "saved" if error == "" else "failed: " + error)
+		video_done.emit("" if error == "" else "The video could not be saved."))
 	phone.connect(&"scan_failed", func(reason: String) -> void:
 		log_line("join", "scanner failed: " + reason)
 		scan_failed.emit())
@@ -135,6 +140,32 @@ func share_file(path: String) -> void:
 		return
 	var shared: bool = _phone != null and _phone.shareFile(ProjectSettings.globalize_path(path))
 	log_line("share", "%s, share sheet opened: %s" % [path.get_file(), shared])
+
+
+## Starts an MP4. Then add_video_frame for every picture, finish_video, and wait for `video_done`.
+## `sound` is the whole track. A finished video is also put in the phone's gallery.
+func start_video(path: String, size: Vector2i, fps: int, sound: PackedVector2Array, sound_rate: int) -> bool:
+	var ok: bool = _phone != null and _phone.startVideo(ProjectSettings.globalize_path(path), size.x, size.y, fps, sound.to_byte_array(), sound_rate)
+	log_line("video", "%dx%d, started: %s" % [size.x, size.y, ok])
+	return ok
+
+
+## `pixels`: four bytes each, RGBA, top row first.
+func add_video_frame(pixels: PackedByteArray) -> void:
+	_phone.addVideoFrame(pixels)
+
+
+## Frames handed over but not yet encoded.
+func video_backlog() -> int:
+	return _phone.videoBacklog()
+
+
+func finish_video() -> void:
+	_phone.finishVideo()
+
+
+func cancel_video() -> void:
+	_phone.cancelVideo()
 
 
 ## Keeps raw samples between start and stop; stop returns the saved file's path, or "" if there were none.

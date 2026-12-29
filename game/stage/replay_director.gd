@@ -9,7 +9,7 @@ const SLOWEST := 0.2
 
 const HIGHLIGHT := &"highlight"
 const NAMES: Dictionary[StringName, String] = {
-	HIGHLIGHT: "Highlight", &"tv": "TV", &"ball": "Follow the ball", &"side": "From the side", &"green": "From the green", &"hole": "From the hole",
+	HIGHLIGHT: "Highlight", &"tv": "TV", &"ball": "Ball", &"side": "Side", &"green": "Green", &"hole": "Hole",
 }
 
 
@@ -25,6 +25,9 @@ class Plan:
 		var f := clampf(screen_t / CameraTrack.STEP, 0.0, clock.size() - 1.0)
 		var i := int(f)
 		return lerpf(clock[i], clock[mini(i + 1, clock.size() - 1)], f - i)
+
+	func screen_time(shot_t: float) -> float:
+		return clock.bsearch(shot_t) * CameraTrack.STEP
 
 
 static func is_putt(shot: ShotResult) -> bool:
@@ -50,17 +53,20 @@ static func plan(replay: ShotReplay, angle: StringName, slow: bool) -> Plan:
 	match angle:
 		&"ball" when not is_putt(shot):
 			out.tracks.append(_ride(course, shot, view, last))
+			_close_in(out.tracks[0], shot, turn.pin)
 		&"side":
 			out.tracks.append(ShotDirector.from_address(shot, view, minf(0.5, last)))
 			out.tracks.append(_side(course, shot, 0.5, last))
 		&"green" when not is_putt(shot):
 			out.tracks.append(ShotDirector.from_address(shot, view, 0.5))
 			out.tracks.append(ShotDirector.landing_view(course, shot, 0.5, last, turn.pin))
+			_close_in(out.tracks[1], shot, turn.pin)
 		&"hole" when is_putt(shot):
 			out.tracks.append(ShotDirector.cup_view(course, shot, START, last, turn.pin))
 		_:
 			out.tracks = ShotDirector.plan(course, shot, view, aim, turn.pin)
 			if angle != &"tv":
+				_close_in(out.tracks[-1], shot, turn.pin)
 				out.tracks.push_front(_golfer(course, turn, left))
 	out.clock = _clock(shot, last, slow, slow or angle == HIGHLIGHT)
 	return out
@@ -90,6 +96,20 @@ static func _clock(shot: ShotResult, last: float, slow: bool, linger: bool) -> P
 ## 1 between the two times, easing over a moment outside them.
 static func _within(t: float, from: float, until: float) -> float:
 	return smoothstep(from - 0.15, from, t) * (1.0 - smoothstep(until, until + 0.15, t))
+
+
+## Zooms in on the ball as it settles. The live camera stays wider, because a player wants to see where
+## the ball is. Near the flag the picture stays wide enough for both.
+static func _close_in(track: CameraTrack, shot: ShotResult, pin: Vector3) -> void:
+	if is_putt(shot) or Heading.dist(shot.end, pin) < 25.0:
+		return
+	for i in track.pos.size():
+		var t := track.start + i * CameraTrack.STEP
+		var share := smoothstep(shot.landing_t + 0.4, maxf(shot.duration() - 0.5, shot.landing_t + 1.0), t)
+		var to_ball := shot.position_at(t) - track.pos[i]
+		var close := rad_to_deg(2.0 * atan(1.3 / maxf(to_ball.length(), 1.0)))
+		track.fov[i] = lerpf(track.fov[i], minf(close, track.fov[i]), share)
+		track.dir[i] = CameraTrack.keep_in_frame(track.dir[i].slerp(to_ball.normalized(), share * 0.7).normalized(), to_ball, track.fov[i])
 
 
 ## Facing the golfer across the ball, a little toward the target.

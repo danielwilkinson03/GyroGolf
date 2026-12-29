@@ -4,7 +4,7 @@ extends GameAudio
 ## writes down what they would have played, so a replay and its video sound like the live shot.
 ## Never added to the tree.
 
-const LOOP_FADE := 0.8              ## seconds
+const FADE := 0.8              ## seconds
 
 var _written: Array[Dictionary] = []
 var _screen_t := 0.0
@@ -28,9 +28,9 @@ static func cues(replay: ShotReplay, plan: ReplayDirector.Plan) -> Array[Diction
 		if not struck:
 			struck = true
 			audio._strike(replay.turn.setup.club_id, replay.swing, replay.shot)
+			# Known in advance, so the applause comes as the ball stops.
+			audio._outcome = replay.outcome
 		audio.shot_time(t)
-	if not replay.outcome.is_empty():
-		audio.handle_event(&"outcome", replay.outcome)
 	var out := audio._written
 	audio.free()
 	return out
@@ -59,14 +59,15 @@ static func mix(p_cues: Array[Dictionary], loops: Array[Dictionary], seconds: fl
 		var stream: AudioStreamOggVorbis = loop.stream.duplicate()
 		stream.loop = true
 		_add(out, stream, 0, out.size(), db_to_linear(loop.volume_db), 1.0)
-	for i in mini(roundi(LOOP_FADE * rate), out.size()):
-		var share := i / (LOOP_FADE * rate)
-		out[i] *= share
-		out[-1 - i] *= share
+	var fade := mini(roundi(FADE * rate), out.size())
+	for i in fade:
+		out[i] *= float(i) / fade
 	for cue in p_cues:
 		var from := roundi(cue.at * rate)
 		var length := ceili((cue.stream as AudioStream).get_length() / cue.pitch * rate)
 		_add(out, cue.stream, from, mini(length, out.size() - from), db_to_linear(cue.volume_db), cue.pitch)
+	for i in fade:
+		out[out.size() - 1 - i] *= float(i) / fade
 	return out
 
 

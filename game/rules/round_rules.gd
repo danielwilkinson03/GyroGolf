@@ -57,6 +57,37 @@ func start(p_course: CourseData, p_players: Array[PlayerInfo], p_config: RoundCo
 	_tee_off()
 
 
+## Whether a round like this is kept to resume later.
+func saves() -> bool:
+	return true
+
+
+## Whether the camera flies over each hole before play.
+func flies_over() -> bool:
+	return true
+
+
+## Practice only: a new place to hit from (plain values, from PracticePanel). May change hole_index.
+## False if nothing changes.
+func set_spot(_args: Dictionary) -> bool:
+	return false
+
+
+## Who may take the last shot again now, "" for nobody. STUB: group 7.
+func mulligan_for() -> String:
+	return ""
+
+
+## STUB: group 7.
+func mulligans_left(_player_id: String) -> int:
+	return 0
+
+
+## Takes the last shot back. Returns the same as apply_shot, or {} if it isn't allowed. STUB: group 7.
+func take_mulligan(_player_id: String) -> Dictionary:
+	return {}
+
+
 func hole() -> HoleData:
 	return course.hole(hole_numbers[hole_index])
 
@@ -243,9 +274,10 @@ static func from_dict(p_course: CourseData, d: Dictionary) -> RoundRules:
 	for key: String in blank:
 		if typeof(d.get(key)) != typeof(blank[key]):
 			return null
-	var r := RoundRules.new()
+	var saved: RoundConfig = RoundConfig.new().from_dict(d.config)
+	var r := Practice.rules_for(saved)
 	r.course = p_course
-	r.config = RoundConfig.new().from_dict(d.config)
+	r.config = saved
 	r.hole_numbers = d.hole_numbers.duplicate()
 	r.hole_index = d.hole_index
 	r.balls = d.balls.duplicate(true)

@@ -12,7 +12,7 @@ object Sharing {
     fun share(activity: Activity, path: String): Boolean = try {
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", File(path))
         val send = Intent(Intent.ACTION_SEND)
-            .setType(if (path.endsWith(".json")) "application/json" else "text/plain")
+            .setType(typeOf(path))
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // The share sheet's own preview may read the file only if it is in the clip data too.
@@ -22,5 +22,11 @@ object Sharing {
     } catch (e: Exception) {
         Log.e("GyroGolf", "share failed", e)
         false
+    }
+
+    private fun typeOf(path: String) = when (path.substringAfterLast('.')) {
+        "json" -> "application/json"
+        "mp4" -> "video/mp4"
+        else -> "text/plain"
     }
 }

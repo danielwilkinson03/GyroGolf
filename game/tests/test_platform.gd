@@ -10,6 +10,7 @@ class FakePhone extends Object:
 	signal device_changed(thermal: int, battery: int, charging: bool, power_saver: bool)
 	signal join_link(text: String)
 	signal scan_failed(reason: String)
+	signal video_done(error: String)
 
 	var made := 0
 	var haptics: Array[String] = []
