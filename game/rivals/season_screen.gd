@@ -1,0 +1,118 @@
+class_name SeasonScreen
+extends UiScreen
+## A season of real events: what is next on the left, the calendar or the points table on the right.
+
+var _choices := { scope = &"big", level = &"tour", rounds = 2, holes = 9 }
+var _season := {}
+var _table: StringName = &"calendar"
+var _content := Kit.column()
+var _side := Kit.column([], 12)
+var _list := Kit.column([], 4)
+
+
+func build() -> void:
+	backing()
+	_side.add_child(_list)
+	page("Season", Kit.row([Kit.scroll(_content), Kit.fill(_side)], 48))
+	send(&"show_rivals")
+
+
+func back() -> void:
+	ui.show_page(HomeScreen.new())
+
+
+func handle_event(name: StringName, data: Dictionary) -> void:
+	if name != &"rivals":
+		return
+	_season = data.season
+	Kit.clear(_content)
+	Kit.clear(_side)
+	if _season.is_empty():
+		_show_setup()
+	else:
+		_show_next()
+		_show_side()
+
+
+func _show_setup() -> void:
+	var scopes := {}
+	for scope: StringName in RealEvents.SCOPES:
+		scopes[scope] = "%s (%d)" % [RealEvents.SCOPES[scope][0], RealEvents.list(scope).size()]
+	_content.add_child(Kit.setting("Calendar", Kit.choice(scopes, _choices.scope, func(v: StringName) -> void: _choices.scope = v)))
+	for setting: Control in RivalParts.length_settings(_choices):
+		_content.add_child(setting)
+	var start := Kit.button("Start the %d season" % RealEvents.YEAR, func() -> void: send(&"new_season", _choices), "Primary")
+	start.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	_content.add_child(start)
+	_side.add_child(Kit.label("How it works", "Heading"))
+	_side.add_child(Kit.label("Play the real calendar in order, on the real courses, against 155 computer golfers. Good finishes earn points. The best 70 reach the playoffs, 50 the second event and 30 the final, and whoever wins the final is the champion. A season of majors goes to the most points.", "Body", true))
+	_side.add_child(Kit.label(RivalParts.DISCLAIMER, "Small", true))
+
+
+func _show_next() -> void:
+	if _season.over:
+		var won: bool = _season.champion == Tournament.YOU
+		_content.add_child(Kit.label("You're the %d champion!" % _season.year if won else "%s is the %d champion" % [GolferNames.of(_season.champion), _season.year], "Heading", true))
+		_content.add_child(Kit.label(_standing(), "Body", true))
+		_action("Start a new season", func() -> void: send(&"end_season"), "Primary")
+		return
+	var e: Dictionary = _season.events[_season.index]
+	var board: Dictionary = _season.board
+	var kind: String = RealEvents.KIND_NAMES[e.kind]
+	_content.add_child(Kit.label("%s%s%s" % [e.dates, "  ·  " + kind if kind else "", "  ·  On right now" if e.on_now else ""], "Small", true))
+	_content.add_child(Kit.label(e.name, "Heading", true))
+	_content.add_child(Kit.label(RivalParts.course_name(ui, e.course_id), "Body", true))
+	if board:
+		_content.add_child(Kit.label(RivalParts.status(board), "Body", true))
+		_action("Play off" if board.playoff else "Play round %d" % board.round, func() -> void: send(&"play_event", { season = true }), "Primary")
+		_action("Leaderboard", func() -> void: ui.open(LeaderboardSheet.new(board)))
+		_action("Withdraw", func() -> void: ui.open(ConfirmSheet.new("Withdraw?", "The others finish without you, and you get no points.", "Withdraw", func() -> void: send(&"withdraw", { season = true }))), "Quiet")
+	elif _season.qualified:
+		_content.add_child(Kit.label(_standing(), "Body", true))
+		_action("Play", func() -> void: send(&"play_event", { season = true }), "Primary")
+		_action("Skip this one", func() -> void: send(&"skip_event"), "Quiet")
+	else:
+		_content.add_child(Kit.label("%s The best %d play here, so your season is over." % [_standing(), e.field], "Body", true))
+		_action("See how it ends", func() -> void: send(&"skip_event"), "Primary")
+	_action("End this season", func() -> void: ui.open(ConfirmSheet.new("End this season?", "Its results and points are deleted.", "End season", func() -> void: send(&"end_season"))), "Quiet")
+
+
+func _action(text: String, action: Callable, kind := "") -> void:
+	var b := Kit.button(text, action, kind)
+	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	_content.add_child(b)
+
+
+func _standing() -> String:
+	for row: Dictionary in _season.standings:
+		if row.you:
+			return "You haven't any points yet." if row.points == 0.0 else "You're %s with %d points." % [Tournament.ordinal(row.position), roundi(row.points)]
+	return ""
+
+
+func _show_side() -> void:
+	_side.add_child(Kit.choice({ &"calendar": "Calendar", &"points": "Points" }, _table, func(v: StringName) -> void:
+		_table = v
+		_fill_list()))
+	_list = Kit.column([], 4)
+	_side.add_child(Kit.scroll(_list))
+	_fill_list()
+
+
+func _fill_list() -> void:
+	Kit.clear(_list)
+	if _table == &"points":
+		for row: Dictionary in _season.standings:
+			_list.add_child(RivalParts.table_row([RivalParts.cell(str(row.position), 90, Kit.MIST), RivalParts.trimmed(row.name, "Strong"), RivalParts.cell(str(roundi(row.points)), 140)], row.you))
+		return
+	for i: int in _season.events.size():
+		var e: Dictionary = _season.events[i]
+		var words := Kit.column([RivalParts.trimmed(e.name, "Strong"), RivalParts.trimmed(_about(e), "Small")], 0)
+		var mark := ""
+		if e.has("result") and e.result.position > 0:
+			mark = RivalParts.place(e.result)
+		_list.add_child(RivalParts.table_row([Kit.grow(words), RivalParts.cell(mark, 110)], i == _season.index))
+
+
+func _about(e: Dictionary) -> String:
+	return "%s  ·  %s" % [e.dates, "Won by " + ("you" if e.result.winner == Tournament.YOU else e.result.winner_name) if e.has("result") else RivalParts.course_name(ui, e.course_id)]
