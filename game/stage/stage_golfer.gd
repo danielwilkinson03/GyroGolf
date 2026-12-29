@@ -40,7 +40,7 @@ func _ready() -> void:
 func address(course: CourseData, player: PlayerInfo, look: int, turn: TurnInfo, cut: bool) -> void:
 	visible = true
 	_kind = swing_kind(turn)
-	_model.wear(look, player.color)
+	_model.dress(player, look)
 	_hold_club(turn.setup.club_id)
 	place(course, turn.ball, turn.setup.aim_deg, player.left_handed)
 	_loop("address_" + _kind, 0.0 if cut else 0.25)

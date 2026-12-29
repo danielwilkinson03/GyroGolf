@@ -15,11 +15,26 @@ var weather := WeatherState.new()
 
 func _ready() -> void:
 	ui.command.connect(func(name: StringName, args: Dictionary) -> void: sent.append([name, args]))
+	ui.coach = SwingCoach.new()
+	ui.records = Records.new()
+	ui.rivals = Rivals.new()
+	ui.updater = Updater.new()
+	ui.practice_book = PracticeBook.new()
+	for c: Companion in [ui.coach, ui.records, ui.rivals, ui.practice_book, ui.updater]:
+		add_child(c)
 	add_child(ui)
 
 
 ## name -> what to do. Each starts from a fresh menu.
 func scenes() -> Dictionary:
+	var all := _scenes()
+	for file in DirAccess.get_files_at("res://tests"):
+		if file.begins_with("gallery_") and file.ends_with(".gd"):
+			all.merge(load("res://tests/" + file).scenes(self))
+	return all
+
+
+func _scenes() -> Dictionary:
 	return {
 		"home_first_time": func() -> void: menu(false, false),
 		"home": func() -> void: menu(),
