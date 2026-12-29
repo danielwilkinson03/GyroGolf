@@ -344,9 +344,9 @@ func _paint_canopy(img: Image, canopy: CanopyMap) -> void:
 			img.fill_rect(Rect2i(roundi(from), y, c.s_cols - roundi(from), 1), _code(Surface.WOODS))
 
 
-## The grey that an 8-bit image stores as exactly this number.
+## The grey that an 8-bit image stores as exactly this number, whether Godot rounds it (since 4.8) or cuts it off.
 static func _code(surface: int) -> Color:
-	var v := (surface + 0.5) / 255.0
+	var v := (surface + 0.25) / 255.0
 	return Color(v, v, v)
 
 

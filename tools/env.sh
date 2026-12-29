@@ -1,5 +1,6 @@
 # Sourced by the other tools: downloads the right Godot once and sets GODOT.
-GODOT_VERSION=4.7.2
+# Not older: 4.7 can freeze for good while it loads a course (godotengine/godot#123060).
+GODOT_VERSION=4.8
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 GODOT_DIR=${GODOT_DIR:-$HOME/.cache/gyrogolf-godot}
 GODOT=$GODOT_DIR/Godot_v${GODOT_VERSION}-stable_linux.x86_64

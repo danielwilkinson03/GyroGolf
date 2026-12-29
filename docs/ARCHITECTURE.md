@@ -1,6 +1,6 @@
 # How the game is put together
 
-One Android app made with Godot 4.7 and typed GDScript, plus one small Kotlin plugin for the things only Android can do. All game code is in `game/` (`res://`). There is no server, no web view and no second app.
+One Android app made with Godot 4.8 and typed GDScript, plus one small Kotlin plugin for the things only Android can do. All game code is in `game/` (`res://`). There is no server, no web view and no second app.
 
 ## The pieces
 Each folder belongs to one piece of work. Change only your own folder; if you need something from another piece, use its public functions. Every piece starts as a working stub, so the whole game always runs.
