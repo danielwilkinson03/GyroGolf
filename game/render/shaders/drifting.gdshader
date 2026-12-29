@@ -21,6 +21,7 @@ void vertex() {
 	p = mod(p - cam, vec3(box)) - vec3(box * 0.5);
 	float dist = length(p);
 	float size = mix(0.0045, 0.016, leaves) * (0.7 + 0.6 * seed.z);
+	size *= 1.0 + 0.5 * course_season.x * leaves;
 	size *= smoothstep(3.0, 5.0, dist) * smoothstep(box * 0.5, box * 0.4, dist);
 	float spin = TIME * (2.0 + 3.0 * seed.x) + seed.y * 40.0;
 	vec3 e1 = normalize(vec3(cos(spin), 0.6 * sin(spin * 0.7), sin(spin)));
@@ -35,6 +36,7 @@ void vertex() {
 	NORMAL = cross(e1, e2);
 	shine = glow * pow(clamp(dot(p / max(dist, 0.1), to_sun), 0.0, 1.0), 2.0);
 	COLOR.rgb = mix(vec3(0.24, 0.27, 0.05), vec3(0.42, 0.22, 0.05), seed.y) * leaves;
+	COLOR.rgb = mix(COLOR.rgb, mix(vec3(0.40, 0.23, 0.03), vec3(0.34, 0.10, 0.02), seed.y), course_season.x * leaves);
 }
 
 void fragment() {

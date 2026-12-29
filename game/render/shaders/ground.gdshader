@@ -46,7 +46,7 @@ vec4 mirrored(vec3 from, vec3 dir, float jitter) {
 		float over = (top - q.y) / (0.3 + 0.02 * t);
 		if (over > 0.0) {
 			float leaf = smoothstep(0.0, 1.5, top - bank) * step(bank, q.y);
-			vec3 c = mix(vec3(0.060, 0.092, 0.026), vec3(0.030, 0.048, 0.016), leaf);
+			vec3 c = mix(vec3(0.060, 0.092, 0.026), mix(vec3(0.030, 0.048, 0.016), vec3(0.055, 0.045, 0.032), course_season.y), leaf);
 			return vec4(c, min(over, 1.0));
 		}
 		t *= 1.15;
@@ -144,6 +144,16 @@ void fragment() {
 			float keep = smoothstep(0.35, 0.7, clump + 0.25 * (1.0 - woods));   // grass survives in patches
 			w.color = mix(w.color, g.color * 0.8, keep * 0.75);
 			lay(g, w, (woods - 0.5) * 3.0, 0.8, 0.6);
+		}
+
+		if (course_season.x + course_season.y > 0.05) {
+			// Fallen leaves lie thick under the trees and thin out beside them.
+			float under = 1.0 - textureLod(course_shade, shade_uv(p), 0.0).a;
+			float speck = texture(course_noise, p * 1.7).a * 0.6 + texture(course_noise, p * 0.31 + 0.2).b * 0.4;
+			float lie = max(course_season.x * 0.7, course_season.y) * under * (1.0 - course_look.z);
+			float leaf = smoothstep(1.0 - lie * 0.62, 1.12 - lie * 0.62, speck + 0.22);
+			vec3 fresh = mix(vec3(0.21, 0.115, 0.025), vec3(0.15, 0.055, 0.02), clump);
+			g.color = mix(g.color, mix(fresh, vec3(0.10, 0.068, 0.038), course_season.y * 0.7) * (0.6 + 0.8 * g.height), leaf * 0.85);
 		}
 
 		g.color *= mix(0.62, 1.0, smoothstep(3.0, 26.0, dist));      // shaded by the standing blades drawn near the camera

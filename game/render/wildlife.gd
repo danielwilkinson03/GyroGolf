@@ -7,6 +7,7 @@ const FLOCK := 26
 const SKEIN := 11             ## geese flying in a V
 const SPECKS := 90
 const LEAVES := 40
+const AUTUMN_LEAVES := 110
 
 var course: CourseData
 var _birds: MultiMeshInstance3D
@@ -22,6 +23,8 @@ var _rng := RandomNumberGenerator.new()
 var _day := true
 var _warm := true
 var _sea := false
+var _season := Season.new()
+var _level := 2
 
 
 func _init() -> void:
@@ -32,7 +35,7 @@ func _init() -> void:
 	_hawks = _flyers("hawk", { beat = 0.0, lift = 0.16 })
 	_skein = _flyers("goose_flying", { beat = 0.55 })
 	_butterflies = _flyers("butterfly", { beat = 1.15, lift = 0.35, flutter = 1.0, banks = 0.3 })
-	_leaves = _drifting(1.0, LEAVES)
+	_leaves = _drifting(1.0, AUTUMN_LEAVES)
 	_specks = _drifting(0.0, SPECKS)
 	add_child(_resting)
 
@@ -65,7 +68,7 @@ func apply(w: WeatherState, look: StringName, to_sun: Vector3, sun: Color) -> vo
 	_warm = _day and w.temp_c > 12.0 and w.wind_ms < 8.0 and w.rain_mm_h < 0.05 and look != &"dusk"
 	for node: MultiMeshInstance3D in [_birds, _gulls, _hawks, _skein]:
 		node.visible = _day and w.wind_ms < 16.0
-	_butterflies.visible = _warm
+	_butterflies.visible = _warm and _season.flowers
 	_specks.visible = _warm and look in [&"low_clear", &"low_partly", &"sunset", &"sunset_cloudy"]
 	_specks.material_override.set_shader_parameter(&"to_sun", to_sun)
 	_specks.material_override.set_shader_parameter(&"glow", Vector3(sun.r, sun.g, sun.b) * 1.1)
@@ -75,10 +78,19 @@ func apply(w: WeatherState, look: StringName, to_sun: Vector3, sun: Color) -> vo
 
 ## low, medium, high = 0, 1, 2
 func set_level(level: int) -> void:
+	_level = level
 	_limit(_butterflies, [0, 5, 10][level])
-	_limit(_leaves, [0, 24, LEAVES][level])
+	# The air is full of leaves while they fall, and none are left in winter.
+	var falling := lerpf(lerpf(LEAVES, AUTUMN_LEAVES, _season.autumn), LEAVES * 0.2, _season.bare)
+	_limit(_leaves, int(falling * [0.0, 0.6, 1.0][level]))
 	_limit(_specks, [0, 40, SPECKS][level])
 	_limit(_birds, [12, FLOCK, FLOCK][level])
+
+
+func set_season(season: Season) -> void:
+	_season = season
+	_butterflies.visible = _warm and season.flowers
+	set_level(_level)
 
 
 static func _limit(node: MultiMeshInstance3D, most: int) -> void:

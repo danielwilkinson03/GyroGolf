@@ -5,7 +5,7 @@ global uniform sampler2D course_height : repeat_disable, filter_nearest;      //
 global uniform sampler2D course_normal : repeat_disable, filter_linear;       // x, z of the ground normal
 global uniform sampler2D course_zone_a : repeat_disable, filter_linear;       // distance to: fairway+tee, green, fringe, bunker
 global uniform sampler2D course_zone_b : repeat_disable, filter_linear;       // distance to: water, path, deep rough, woods
-global uniform sampler2D course_shade : repeat_disable, filter_linear;        // under trees: open sky, sun, height of the treetops
+global uniform sampler2D course_shade : repeat_disable, filter_linear;        // under trees: open sky, sun, height of the treetops, fallen leaves (1 = none)
 global uniform sampler2D course_mow : repeat_disable, filter_nearest;         // mowing direction
 global uniform sampler2D course_noise : repeat_enable, filter_linear_mipmap;
 global uniform vec4 course_rect;                                              // min x, min z, size x, size z
@@ -13,6 +13,8 @@ global uniform vec4 course_grid;                                              //
 global uniform vec4 course_sizes;                                             // metres covered by the zone (x, z) and shade (x, z) pictures
 global uniform vec4 course_wind;                                              // direction x, z, strength 0..1, cloud shadow 0..1
 global uniform vec4 course_look;                                              // dryness, wetness, snow, metres that real shadows reach
+global uniform vec4 course_season;                                            // leaves turned, leaves fallen, spring green, brown grass (Season.gd)
+global uniform float course_evergreen;                                        // share of broadleaf trees that never change
 global uniform vec3 course_grass_tint;
 global uniform vec3 course_sand;
 global uniform vec3 course_cup;                                               // x, z, radius
@@ -86,5 +88,32 @@ vec3 turf_tone(vec2 noise, vec3 color, float amount) {
 	float v = (noise.x * 0.9 + noise.y * 0.7) * amount;
 	color *= 1.0 + v * 0.75;
 	color = mix(color, color * vec3(1.35, 1.10, 0.75), clamp(v * 1.1 + course_look.x * 0.5, 0.0, 0.85));
-	return color * course_grass_tint;
+	color *= course_grass_tint;
+	// Winter: straw where the grass is left to itself, but greens are kept alive all year.
+	float brown = course_season.w * smoothstep(0.38, 0.62, amount) * clamp(0.85 + noise.y * 0.9 + noise.x * 0.6, 0.0, 1.0);
+	return mix(color, dot(color, vec3(0.3, 0.6, 0.1)) * vec3(2.05, 1.62, 0.86), brown * 0.88);
+}
+
+// How far this one tree has turned and shed its leaves: neighbours are days apart. `own` is its random number,
+// `share` how many of its kind change at all.
+vec2 tree_season(float own, float share) {
+	float changes = step(1.0 - share * (1.0 - course_evergreen), fract(own * 7.31));
+	return changes * smoothstep(vec2(own * 0.5), vec2(own * 0.5 + 0.5), course_season.xy);
+}
+
+vec3 leaf_color(vec3 c, float own, float turned, float share) {
+	float pick = fract(own * 13.7);
+	float light = dot(c, vec3(0.35, 0.55, 0.1)) / 0.085;
+	vec3 hue = pick < 0.40 ? vec3(0.36, 0.215, 0.022) : pick < 0.66 ? vec3(0.34, 0.125, 0.018) : pick < 0.88 ? vec3(0.19, 0.085, 0.028) : vec3(0.27, 0.040, 0.018);
+	c = mix(c, hue * clamp(light, 0.15, 1.9), turned * 0.94);
+	float fresh = course_season.z * share * (1.0 - turned);
+	c *= mix(vec3(1.0), vec3(1.30, 1.22, 0.80), fresh);
+	return mix(c, mix(vec3(0.62, 0.36, 0.42), vec3(0.66, 0.62, 0.58), step(0.5, fract(pick * 40.0))) * clamp(light, 0.4, 1.3), fresh * step(0.94, pick) * 0.85);      // blossom
+}
+
+const float BARE_CARDS = 0.42;    // share of the leaf pictures that turn into bare twigs; impostors.py has the same number
+
+// What a leafy picture on this tree shows: 0 leaves, 1 bare twigs, 2 nothing.
+float card_state(float tone, float fallen) {
+	return fract(tone * 5.3) >= fallen ? 0.0 : tone <= BARE_CARDS ? 1.0 : 2.0;
 }

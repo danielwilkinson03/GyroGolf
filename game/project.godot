@@ -90,6 +90,14 @@ course_look={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+course_season={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+course_evergreen={
+"type": "float",
+"value": 0.0
+}
 course_grass_tint={
 "type": "vec3",
 "value": Vector3(0.98, 1.2, 1.08)

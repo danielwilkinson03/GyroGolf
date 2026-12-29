@@ -127,6 +127,13 @@ func show_plan(made: Dictionary) -> void:
 		_nodes.append(node)
 
 
+## No flowers in winter.
+func set_season(season: Season) -> void:
+	for node in _nodes:
+		if node.get_meta(&"reach") == REACH.flowers:
+			node.visible = season.flowers
+
+
 func set_reach(share: float) -> void:
 	for node in _nodes:
 		node.visibility_range_end = node.get_meta(&"reach") * share

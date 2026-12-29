@@ -8,6 +8,7 @@ signal progress(fraction: float)
 const AFTER_CAMERA := 100     ## process priority: what follows the camera moves after the stage has placed it
 
 var course: CourseData
+var date := 0.0                ## seconds since 1970, for tests and pictures; 0 = today
 
 var _ground: GroundData
 var _light := SkyLight.new()
@@ -22,6 +23,7 @@ var _wildlife := Wildlife.new()
 var _company := Company.new()
 var _undergrowth: Undergrowth
 var _weather := WeatherState.new()
+var _season := Season.new()
 var _quality := &"high"
 var _loader: Thread
 var _work := BackgroundWork.new()
@@ -63,7 +65,9 @@ func load_course(p_course: CourseData) -> void:
 	for node: Node3D in [_terrain, _grass, _trees, _undergrowth]:
 		add_child(node)
 	progress.emit(0.15)
-	_ground = GroundData.new(course)
+	_season = Season.at(date if date else Time.get_unix_time_from_system(), course.lat, course.lon, course.altitude_m, course.climate)
+	_season.publish()
+	_ground = GroundData.new(course, _season)
 	# One for each job: two threads adding to the same Dictionary can crash.
 	var made := {}
 	var dressed := {}
@@ -93,6 +97,8 @@ func load_course(p_course: CourseData) -> void:
 	_items.course = course
 	_beams.course = course
 	_undergrowth.show_plan(dressed.plants)
+	_undergrowth.set_season(_season)
+	_wildlife.set_season(_season)
 	_wildlife.show_plan(course, dressed.animals)
 	_company.show_plan(course, dressed.house)
 	set_quality(_quality)

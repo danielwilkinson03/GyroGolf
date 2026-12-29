@@ -1,6 +1,7 @@
 """Renders leafy branches in Blender into the picture atlases ("cards") that the trees are built from.
 
-    python art/nature/cards.py [broad_a broad_b spruce pine palm bush]
+    python art/nature/cards.py [broad_a broad_b spruce pine palm bush broad_a_bare broad_b_bare bush_bare]
+The _bare ones are the same branches in winter and need no downloaded sources.
 Each atlas has 2 x 2 branches, stem at the bottom middle: <name>_albedo.png (with alpha), <name>_normal.png.
 """
 import math
@@ -102,6 +103,25 @@ def leafy(rng, sprigs, mat, size: float, density: float, scale: float, side_len=
             put(rng.choice(sprigs), p + Vector((0, 0, rng.uniform(-0.05, 0.05) * size)), d, n, scale * rng.uniform(0.75, 1.15))
 
 
+def twiggy(rng, mat, size: float, thick: float, sides=11, side_len=0.62, spread=0.75) -> None:
+    """The same kind of spray without its leaves: stems that fork twice into ever finer twigs."""
+
+    def grow(start: Vector, angle: float, length: float, radius: float, bend: float, level: int) -> None:
+        pts = curve(rng, start, angle, length, bend)
+        stem(pts, radius, max(radius * 0.45, 0.0026 * thick), mat)
+        if level == 3:
+            return
+        count = [sides, 6, 3][level]
+        for i in range(count):
+            t = 0.1 + 0.86 * (i + rng.uniform(0, 0.6)) / count
+            p = pts[int(t * 8)].lerp(pts[min(int(t * 8) + 1, 8)], t * 8 % 1)
+            sign = 1 if i % 2 else -1
+            reach = length * side_len * (1.0 - 0.5 * t) * rng.uniform(0.7, 1.1)
+            grow(p, angle + bend * t + sign * spread * rng.uniform(0.6, 1.1), reach, radius * 0.62, -sign * 0.45, level + 1)
+
+    grow(Vector((0, 0, 0)), rng.uniform(-0.1, 0.1), size * 0.86, 0.0075 * thick, rng.uniform(-0.3, 0.3), 0)
+
+
 def frond(rng, size: float) -> None:
     """Palm frond, modelled leaflet by leaflet."""
     spine = curve(rng, Vector((0, 0, 0)), 0.0, size * 0.93, rng.uniform(-0.15, 0.15), 24)
@@ -150,6 +170,15 @@ def branch(kind: str, variant: int) -> float:
         s = library("tree_small_02", [f"tree_small_02_leaves_{k}_LOD0" for k in "abcd"], "tree_small_02_leaves", (0.8, 0.8, 0.6))
         leafy(rng, s, plain("w", (0.1, 0.075, 0.05)), 0.8, 44, 0.4, 0.62, 11)
         return 0.96
+    if kind == "broad_a_bare":
+        twiggy(rng, plain("w", (0.175, 0.145, 0.115)), 1.5, 1.5)
+        return 1.75
+    if kind == "broad_b_bare":
+        twiggy(rng, plain("w", (0.20, 0.165, 0.13)), 1.2, 1.2)
+        return 1.42
+    if kind == "bush_bare":
+        twiggy(rng, plain("w", (0.17, 0.12, 0.085)), 0.8, 0.8)
+        return 0.96
     if kind == "spruce":
         names = [f"fir_tree_01_twig_{k}_LOD1" for k in ("main_a", "main_c", "tip_d", "tip_b")]
         s = library("fir_tree_01", names, "fir_tree_01_twig", (1.15, 1.2, 1.1), 0.4)
@@ -197,5 +226,5 @@ def bake(kind: str) -> None:
 
 
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ["broad_a", "broad_b", "bush", "spruce", "pine", "palm"]:
+    for name in sys.argv[1:] or ["broad_a", "broad_b", "bush", "spruce", "pine", "palm", "broad_a_bare", "broad_b_bare", "bush_bare"]:
         bake(name)
