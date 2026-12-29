@@ -26,3 +26,5 @@ var balls := {}
 ## Who may take the last shot again now, "" for nobody, and how many mulligans they have left.
 var mulligan_for := ""
 var mulligans_left := 0
+## Contests only: player id -> [metres, or ContestRules.NO_MARK], one for each try so far.
+var marks := {}

@@ -38,7 +38,7 @@ func build() -> void:
 	if _kind == &"look":
 		bar.add_child(Kit.button("", back, "Quiet", "close"))
 		bar.move_child(bar.get_child(-1), 0)
-	var under := Kit.label("%s, %s%s" % [ui.course_name, Kit.FORMATS[StringName(card.format)], "" if card.summary == "" or _kind == &"round_over" else ". " + card.summary], "Small")
+	var under := Kit.label("%s, %s%s" % [ui.course_name, Kit.FORMATS.get(StringName(card.format), ""), "" if card.summary == "" or _kind == &"round_over" else ". " + card.summary], "Small")
 	_bar = bar
 	_under = under
 	body.add_child(Kit.column([bar, under, Kit.scroll(_table(card))], 16))
