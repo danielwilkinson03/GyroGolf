@@ -29,7 +29,7 @@ func _ready() -> void:
 
 
 ## `cues`: the sounds, played as their time comes; see ReplaySound.
-func begin(p_replay: ShotReplay, p_plan: ReplayDirector.Plan, cues: Array[Dictionary], camera: Camera3D) -> void:
+func begin(p_replay: ShotReplay, p_plan: ReplayDirector.Plan, cues: Array[Dictionary], camera: StageCamera) -> void:
 	replay = p_replay
 	plan = p_plan
 	clock = 0.0
@@ -61,13 +61,12 @@ func finished() -> bool:
 
 
 ## Moves on by `seconds` of screen time. `real_seconds` differs only while a video is being made.
-func advance(seconds: float, camera: Camera3D, real_seconds := seconds) -> void:
+func advance(seconds: float, camera: StageCamera, real_seconds := seconds) -> void:
 	var before := plan.shot_time(clock)
 	clock = minf(clock + seconds, plan.length())
 	var t := plan.shot_time(clock)
 	var view := ShotDirector.track_at(plan.tracks, t).at(t)
-	camera.fov = view.fov
-	camera.look_at_from_position(view.pos, view.pos + view.dir)
+	camera.show_view(view)
 	_show.pace = (t - before) / real_seconds if real_seconds > 0.0 else 1.0
 	_show.show_at(t, camera)
 	_golfer.pose(t)

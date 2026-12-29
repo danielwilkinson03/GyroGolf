@@ -18,5 +18,5 @@ func back() -> void:
 func _item(text: String, action: Callable) -> Button:
 	var b := Kit.button(text, action, "Menu")
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b

@@ -12,8 +12,8 @@ shoot() { # folder size
   timeout 540 xvfb-run -a -s "-screen 0 $2x24" "$GODOT" --path "$ROOT/game" --audio-driver Dummy --resolution "$2" \
     res://tests/ui_pictures.tscn -- "$OUT/$1" "$1" ${3:-}
 }
-# Half the size of a Pixel 9 Pro's screen, and a plain TV with the bigger text.
-shoot phone 1428x640 "${2:-}" & A=$!
+# Half the size of a Pixel 9 Pro, and a plain TV with the bigger text: only the screens that fill it.
+shoot phone 540x1205 "${2:-}" & A=$!
 shoot tv 1280x720 "${2:-}" & B=$!
 wait $A; X=$?
 wait $B; Y=$?

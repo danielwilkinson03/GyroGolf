@@ -2,10 +2,10 @@ class_name ScorecardSheet
 extends UiScreen
 ## The card after each hole, the final result, or a look at it mid-round.
 
-const NAME_WIDTH := 230.0
+const NAME_WIDTH := 200.0
 
 var _kind: StringName                  ## scorecard, round_over, or look
-var _bar: HBoxContainer
+var _actions: HFlowContainer
 var _under: Label
 
 
@@ -28,20 +28,18 @@ func build() -> void:
 		var again := Kit.button("Take a mulligan", func() -> void: ui.open(ConfirmSheet.mulligan(self)))
 		again.name = "Mulligan"
 		action.push_front(again)
-	var bar := Kit.row([Kit.grow(Kit.label(_title(card), "Title"))] + action)
 	if _kind != &"look" and ui.replays.best:
-		bar.add_child(Kit.button("Best shot", func() -> void: ui.open(ReplaySheet.new(&"best"))))
-		bar.move_child(bar.get_child(-1), 1)
+		action.push_front(Kit.button("Best shot", func() -> void: ui.open(ReplaySheet.new(&"best"))))
 	if _kind == &"round_over":
-		bar.add_child(Kit.button("Share", func() -> void: ui.records.share_card(card)))
-		bar.move_child(bar.get_child(-1), 1)
+		action.push_front(Kit.button("Share", func() -> void: ui.records.share_card(card)))
+	var bar := Kit.row([Kit.title(_title(card))])
 	if _kind == &"look":
 		bar.add_child(Kit.button("", back, "Quiet", "close"))
 		bar.move_child(bar.get_child(-1), 0)
-	var under := Kit.label("%s, %s%s" % [ui.course_name, Kit.FORMATS.get(StringName(card.format), ""), "" if card.summary == "" or _kind == &"round_over" else ". " + card.summary], "Small")
-	_bar = bar
+	var under := Kit.label("%s, %s%s" % [ui.course_name, Kit.FORMATS.get(StringName(card.format), ""), "" if card.summary == "" or _kind == &"round_over" else ". " + card.summary], "Small", true)
+	_actions = Kit.actions(action)
 	_under = under
-	body.add_child(Kit.column([bar, under, Kit.scroll(table(card))], 16))
+	body.add_child(Kit.column([bar, under, Kit.scroll(upright_table(card)), _actions], 16))
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
@@ -51,8 +49,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 	# In a tournament round the field's scores follow each card.
 	if name != &"leaderboard" or _kind == &"look":
 		return
-	_bar.add_child(Kit.button("Leaderboard", func() -> void: ui.open(LeaderboardSheet.new(data))))
-	_bar.move_child(_bar.get_child(-1), 1)
+	_actions.add_child(Kit.grow(Kit.button("Leaderboard", func() -> void: ui.open(LeaderboardSheet.new(data)))))
+	_actions.move_child(_actions.get_child(-1), 0)
 	var me := RivalParts.mine(data)
 	_under.text = "%s. %s" % [data.title, data.summary if data.summary else "You're %s at %s." % [Tournament.place_text(me), Kit.to_par(me.to_par)]]
 
@@ -100,60 +98,96 @@ static func result(card: Dictionary) -> String:
 	return "All square"
 
 
-## The whole card, also for saved rounds and for the picture to share.
-static func table(card: Dictionary) -> Control:
-	var points: bool = StringName(card.format) in [&"match", &"skins", &"stableford"]
-	var grid := GridContainer.new()
-	var spans := _spans(card.holes)
-	grid.columns = 1 + card.holes.size() + (spans.size() if spans.size() > 1 else 0) + 2 + int(points)
-	grid.add_theme_constant_override("h_separation", 2)
-	grid.add_theme_constant_override("v_separation", 8)
-
-	_name_cell(grid, "Hole", Kit.MIST)
-	_line(grid, card.holes, spans, func(h: Dictionary) -> Control: return ScoreCell.new(str(h.number), Kit.MIST), func(_part: Array) -> String: return "")
-	_heads(grid, ["Total", "+/-"] + (["Points"] if points else []))
-	_name_cell(grid, "Par", Kit.MIST)
-	_line(grid, card.holes, spans, func(h: Dictionary) -> Control: return ScoreCell.new(str(h.par), Kit.MIST), func(part: Array) -> String: return str(_sum(part, func(h: Dictionary) -> int: return h.par)))
-	_heads(grid, [str(_sum(card.holes, func(h: Dictionary) -> int: return h.par)), ""] + ([""] if points else []))
+## The card on the upright phone: how everyone stands, then nine holes at a time.
+static func upright_table(card: Dictionary) -> Control:
+	var points := _has_points(card)
+	var totals := _grid(3 + int(points))
+	_name_cell(totals, "", Kit.MIST)
+	_heads(totals, ["Total", "+/-"] + (["Points"] if points else []))
 	for row: Dictionary in card.rows:
-		_name_cell(grid, row.name, row.color)
-		_line(grid, card.holes, spans, func(h: Dictionary) -> Control:
-			var strokes: int = row.scores.get(h.number, 0)
-			var up: bool = h.number in row.get("picked_up", [])
-			return ScoreCell.new("–" if up else str(strokes) if strokes else "", Kit.CHALK, strokes - h.par if strokes and not up else 0, 44.0, h.get("winner", "") == row.id),
-			func(part: Array) -> String: return str(_sum(part, func(h: Dictionary) -> int: return row.scores.get(h.number, 0))))
-		grid.add_child(ScoreCell.new(str(row.total), Kit.CHALK, 0, 84.0))
-		grid.add_child(ScoreCell.new(Kit.to_par(row.to_par), Kit.par_color(row.to_par), 0, 84.0))
-		if points:
-			grid.add_child(ScoreCell.new(str(row.points), Kit.FLAG, 0, 124.0))
-		if StringName(card.format) == &"best_ball" and row.get("members", []).size() > 1:
-			for m: Dictionary in row.members:
-				_member_line(grid, card.holes, spans, m)
+		_name_cell(totals, row.name, row.color)
+		_totals(totals, row, points)
+	Kit.grow(totals.get_child(0))
+	var parts: Array = [totals]
+	var spans := _spans(card.holes)
+	for i in spans.size():
+		var nine := _grid(1 + spans[i].size() + int(spans.size() > 1))
+		_lines(nine, card, [spans[i]], ["Out", "In"][i] if spans.size() > 1 else "")
+		parts.append(nine)
+	return Kit.column(parts, 40)
+
+
+## The whole card side by side, for the picture to share.
+static func table(card: Dictionary) -> Control:
+	var points := _has_points(card)
+	var spans := _spans(card.holes)
+	var grid := _grid(1 + card.holes.size() + (spans.size() if spans.size() > 1 else 0) + 2 + int(points))
+
+	_lines(grid, card, spans, "", func(row: Variant) -> void:
+		if row is Dictionary:
+			_totals(grid, row, points)
+		else:
+			_heads(grid, (["Total", "+/-"] if row == "Hole" else [str(_par(card.holes)), ""] if row == "Par" else ["", ""]) + (["Points" if row == "Hole" else ""] if points else [])))
 	return grid
 
 
-## One player's own scores, quieter, under their team.
-static func _member_line(grid: GridContainer, holes: Array, spans: Array, m: Dictionary) -> void:
-	_name_cell(grid, "  " + m.name, Kit.MIST)
-	_line(grid, holes, spans, func(h: Dictionary) -> Control:
-		var strokes: int = m.scores.get(h.number, 0)
-		return ScoreCell.new("–" if h.number in m.picked_up else str(strokes) if strokes else "", Kit.MIST),
-		func(_part: Array) -> String: return " ")
-	_heads(grid, ["", ""])
+static func _has_points(card: Dictionary) -> bool:
+	return StringName(card.format) in [&"match", &"skins", &"stableford"]
+
+
+static func _grid(columns: int) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = columns
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 8)
+	return grid
+
+
+## The hole numbers, the pars, and everyone's scores. `half`: what to call the subtotal of a lone nine.
+## after_line(what) adds to the end of each: "Hole", "Par", a row of the card, or null for a team member.
+static func _lines(grid: GridContainer, card: Dictionary, spans: Array, half := "", after_line := Callable()) -> void:
+	var line := func(name: String, color: Color, what: Variant, cell: Callable, subtotal: Callable) -> void:
+		_name_cell(grid, name, color)
+		for i in spans.size():
+			for h: Dictionary in spans[i]:
+				grid.add_child(Kit.grow(cell.call(h)))
+			if spans.size() > 1 or half != "":
+				grid.add_child(ScoreCell.new(subtotal.call(spans[i], i), Kit.MIST, 0, 60.0))
+		if after_line.is_valid():
+			after_line.call(what)
+	line.call("Hole", Kit.MIST, "Hole", func(h: Dictionary) -> Control: return ScoreCell.new(str(h.number), Kit.MIST), func(_part: Array, i: int) -> String: return half if half != "" else ["Out", "In"][i])
+	line.call("Par", Kit.MIST, "Par", func(h: Dictionary) -> Control: return ScoreCell.new(str(h.par), Kit.MIST), func(part: Array, _i: int) -> String: return str(_par(part)))
+	for row: Dictionary in card.rows:
+		line.call(row.name, row.color, row, func(h: Dictionary) -> Control:
+			var strokes: int = row.scores.get(h.number, 0)
+			var up: bool = h.number in row.get("picked_up", [])
+			return ScoreCell.new("–" if up else str(strokes) if strokes else "", Kit.CHALK, strokes - h.par if strokes and not up else 0, 44.0, h.get("winner", "") == row.id),
+			func(part: Array, _i: int) -> String:
+				var strokes := _sum(part, func(h: Dictionary) -> int: return row.scores.get(h.number, 0))
+				return str(strokes) if strokes else "")
+		# Each player's own scores, quieter, under their team.
+		if StringName(card.format) == &"best_ball" and row.get("members", []).size() > 1:
+			for m: Dictionary in row.members:
+				line.call("  " + m.name, Kit.MIST, null, func(h: Dictionary) -> Control:
+					var strokes: int = m.scores.get(h.number, 0)
+					return ScoreCell.new("–" if h.number in m.picked_up else str(strokes) if strokes else "", Kit.MIST),
+					func(_part: Array, _i: int) -> String: return "")
+
+
+static func _totals(grid: GridContainer, row: Dictionary, points: bool) -> void:
+	grid.add_child(ScoreCell.new(str(row.total), Kit.CHALK, 0, 84.0))
+	grid.add_child(ScoreCell.new(Kit.to_par(row.to_par), Kit.par_color(row.to_par), 0, 84.0))
+	if points:
+		grid.add_child(ScoreCell.new(str(row.points), Kit.FLAG, 0, 124.0))
+
+
+static func _par(holes: Array) -> int:
+	return _sum(holes, func(h: Dictionary) -> int: return h.par)
 
 
 ## Nines, so a long card gets subtotals.
 static func _spans(holes: Array) -> Array:
 	return [holes.slice(0, 9), holes.slice(9)] if holes.size() > 9 else [holes]
-
-
-static func _line(grid: GridContainer, _holes: Array, spans: Array, cell: Callable, subtotal: Callable) -> void:
-	for i in spans.size():
-		for h: Dictionary in spans[i]:
-			grid.add_child(Kit.grow(cell.call(h)))
-		if spans.size() > 1:
-			var text: String = subtotal.call(spans[i])
-			grid.add_child(ScoreCell.new(text if text != "" else ["Out", "In"][i], Kit.MIST, 0, 60.0))
 
 
 static func _heads(grid: GridContainer, texts: Array) -> void:

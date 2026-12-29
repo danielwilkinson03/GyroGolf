@@ -22,9 +22,7 @@ func build() -> void:
 	var tabs := Kit.choice({ Tab.ROUNDS: "Rounds", Tab.STATS: "Averages", Tab.BESTS: "Bests", Tab.ACHIEVEMENTS: "Achievements" }, _tab, func(t: Tab) -> void:
 		_tab = t
 		_fill())
-	tabs.alignment = FlowContainer.ALIGNMENT_END
-	tabs.size_flags_stretch_ratio = 2.6
-	page("Your scores", Kit.fill(_content), [tabs])
+	page("Your scores", Kit.column([tabs, Kit.fill(_content)]))
 	_fill()
 
 
@@ -101,7 +99,7 @@ func _averages() -> Control:
 	]:
 		tiles.add_child(Kit.grow(Kit.panel(Kit.column([Kit.label(t[0], "Small", true), Kit.label(t[1], "Stat")], 0), "Row")))
 	Kit.grow(tiles)
-	return Kit.scroll(Kit.row([Kit.grow(left), tiles], 48))
+	return Kit.scroll(Kit.column([left, tiles], 48))
 
 
 func _handicap() -> Control:
@@ -134,8 +132,7 @@ func _bests() -> Control:
 # --- Achievements ---
 
 func _achievements() -> Control:
-	var grid := GridContainer.new()
-	grid.columns = 2
+	var list := Kit.column([], 12)
 	var earned := ui.records.earned
 	var ids := Achievements.ALL.keys()
 	# Earned ones first, the newest on top.
@@ -157,19 +154,17 @@ func _achievements() -> Control:
 			row.add_child(Kit.column([tick, Kit.label(ScoreWords.date(earned[id]), "Small")], 0))
 		else:
 			title.add_theme_color_override("font_color", Kit.MIST)
-		grid.add_child(Kit.grow(Kit.panel(row, "Row")))
+		list.add_child(Kit.panel(row, "Row"))
 	var count := ids.filter(func(id: String) -> bool: return earned.has(id)).size()
-	return Kit.column([Kit.label("%d of %d earned" % [count, ids.size()], "Body"), Kit.scroll(grid)], 12)
+	return Kit.column([Kit.label("%d of %d earned" % [count, ids.size()], "Body"), Kit.scroll(list)], 12)
 
 
 # --- Pieces ---
 
 func _entry(title: String, detail: String, extras: Array) -> Control:
-	var words := Kit.column([Kit.label(title, "Strong"), Kit.label(detail, "Small")], 0)
+	var words := Kit.column([Kit.grow(Kit.label(title, "Strong")), Kit.label(detail, "Small", true)], 0)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	for l: Label in words.get_children():
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		Kit.grow(l)
+	words.get_child(0).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	return Kit.panel(Kit.row([Kit.grow(words)] + extras), "Row")
 
 

@@ -77,7 +77,8 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - Swing signs: face + is open, path + is in-to-out, already mirrored for left-handers.
 
 ## Main decisions
-- **Casting is Android's own screen casting.** The app opens the system picker, and the TV shows the phone's screen in landscape. It works with any TV that has Google Cast and needs no TV app or fees. The TV picture lags slightly, so timing cues (vibration, sound, meter) happen on the phone.
+- **Casting is Android's own screen casting.** The app opens the system picker, and the TV shows a copy of the phone's screen. It works with any TV that has Google Cast and needs no TV app or fees. The TV picture lags slightly, so timing cues (vibration, sound, meter) happen on the phone.
+- **The phone stays upright.** Every screen is laid out for an upright phone (`GameUi.CANVAS`). While a TV shows the game, the picture turns wide whenever there is nothing to press: the flyover, the swing and the ball's flight (`GameUi._turn_picture`). Only screens marked `to_watch` and those moments need a wide layout. `StageCamera` fits planned views to either shape. A separate wide picture for the TV would need Android to offer the app a second display, which casting may not do; the log's "[cast] screens" line shows it.
 - **The swing is measured on the phone that swings.** Motion samples carry the sensor's own time stamps, are collected on their own thread, and are handed over in batches. A slow frame delays a sample but never changes or drops it. `MotionQueue.kt` is that hand-over.
 - **Multiplayer is several phones on one Wi-Fi or hotspot, or passing one phone around.** The host's phone runs `Game` and is the one that casts. Up to 4 players.
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.

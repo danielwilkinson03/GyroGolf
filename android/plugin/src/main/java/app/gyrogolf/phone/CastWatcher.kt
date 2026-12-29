@@ -57,6 +57,14 @@ class CastWatcher(private val activity: Activity, private val onChange: (Boolean
         }
     }
 
+    /** Every screen Android offers, without their names: size, and whether an app may draw its own picture on it. */
+    fun screens(): String {
+        val ownPicture = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).map { it.displayId }
+        return displays.displays.joinToString {
+            "${it.mode.physicalWidth}x${it.mode.physicalHeight}" + if (it.displayId in ownPicture) " own picture" else ""
+        }
+    }
+
     private fun setCaptured(state: Int) {
         captured = Build.VERSION.SDK_INT >= 35 && state == WindowManager.SCREEN_RECORDING_STATE_VISIBLE
         check()

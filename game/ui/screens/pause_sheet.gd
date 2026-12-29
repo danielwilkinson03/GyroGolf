@@ -34,7 +34,7 @@ func build() -> void:
 		if ui.leads() and ui.players.size() > 1 and not (ui.my_id != "" and id == ui.my_id):
 			buttons.append(Kit.button("", _remove.bind(p), "Quiet", "close"))
 		people.add_child(PlayerRow.new(p, "", buttons))
-	page("Paused", Kit.row([Kit.scroll(left), Kit.scroll(people)], 72))
+	page("Paused", Kit.scroll(Kit.column([left, people], 48)))
 
 
 func _item(text: String, action: Callable) -> Button:

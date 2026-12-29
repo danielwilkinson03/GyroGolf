@@ -109,6 +109,34 @@ func test_address_view() -> void:
 	check(bad.is_empty(), "bad views: %s" % [bad])
 
 
+func test_upright_phone_shows_the_golfer_the_ball_and_the_way() -> void:
+	var bad := []
+	var hidden_flags := 0
+	var turn := TurnInfo.new()
+	for hole in course.holes:
+		turn.pin = course.pin_position(hole)
+		for i in 60:
+			turn.ball = course.ground(turn.pin.x + cos(i * 2.4) * (3.0 + i * 3.0), turn.pin.z + sin(i * 2.4) * (3.0 + i * 3.0))
+			turn.distance_m = Heading.dist(turn.ball, turn.pin)
+			turn.setup.aim_deg = Heading.between(turn.ball, turn.pin)
+			turn.putting = i < 5
+			for left: bool in [false, true]:
+				var v := ShotDirector.turn_view(course, turn, left, 0.45)
+				var right := Heading.to_dir(turn.setup.aim_deg).cross(Vector3.UP)
+				var camera := Transform3D(Basis.looking_at(v.dir), v.pos).affine_inverse()
+				var wide := tan(deg_to_rad(StageCamera.tall_fov(v.fov, 0.45)) * 0.5) * 0.45
+				for at: Vector3 in [turn.ball, turn.ball + right * (0.7 if left else -0.7), turn.pin]:
+					var seen := camera * at
+					if absf(seen.x / (-seen.z * wide)) < 0.9:
+						continue
+					if at == turn.pin:
+						hidden_flags += 1
+					else:
+						bad.append([hole.number, i, left, snappedf(seen.x / (-seen.z * wide), 0.01)])
+	check(bad.is_empty(), "%d out of sight: %s" % [bad.size(), bad.slice(0, 12)])
+	check(hidden_flags < 12, "%d of 360 flags out of sight" % hidden_flags)
+
+
 func test_flyover() -> void:
 	for hole in course.holes:
 		var track := ShotDirector.flyover(course, hole)

@@ -9,13 +9,12 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var view := SubViewport.new()
-	view.size = Vector2i(2400, 1080)
+	view.size = Vector2i(1080, 2400)
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var rect := ColorRect.new()
 	rect.size = view.size
 	rect.material = ShaderMaterial.new()
 	rect.material.shader = load("res://ui/backdrop/backdrop.gdshader")
-	rect.material.set_shader_parameter("aspect", 2400.0 / 1080.0)
 	view.add_child(rect)
 	root.add_child(view)
 	for i in 3:

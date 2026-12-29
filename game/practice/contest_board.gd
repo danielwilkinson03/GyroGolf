@@ -30,18 +30,16 @@ func _fill() -> void:
 	var actions: Array = [Kit.button("Finish", back)]
 	if ui.leads():
 		actions.append(Kit.button("Play again", _again, "Primary"))
-	var bar := Kit.row([Kit.grow(Kit.label(_daily_title(card) if daily else card.summary if card.summary != "" else PracticeMenu.MODES[ui.config.mode], "Title"))] + actions)
+	var title := Kit.title(_daily_title(card) if daily else card.summary if card.summary != "" else PracticeMenu.MODES[ui.config.mode])
 	var hole: Dictionary = card.holes[0]
-	var under := Kit.label("%s, hole %d, par %d" % [ui.course_name, hole.number, hole.par], "Small")
+	var under := Kit.label("%s, hole %d, par %d" % [ui.course_name, hole.number, hole.par], "Small", true)
 	var results := Kit.column([], 12)
 	var records := Kit.column([], 4)
 	if daily:
 		_show_daily(results, records, card, hole)
 	else:
 		_show_contest(results, records, card, hole)
-	var sides := Kit.row([Kit.scroll(results), Kit.scroll(records)], 48)
-	sides.get_child(1).size_flags_stretch_ratio = 0.6
-	body.add_child(Kit.column([bar, under, Kit.fill(sides)], 16))
+	body.add_child(Kit.column([title, under, Kit.scroll(Kit.column([results, records], 48)), Kit.actions(actions)], 16))
 
 
 func back() -> void:

@@ -69,10 +69,10 @@ func _show_choice() -> void:
 	var left := Kit.column([
 		Kit.label("Host", "Heading"),
 		Kit.label("Your phone runs the round and is the one to cast. Up to 4 phones, all on the same Wi-Fi or on one phone's hotspot.", "Body", true),
-		host, Kit.gap(),
+		host,
 	])
 	_code_label = Kit.label("", "Figure")
-	_code_label.add_theme_font_size_override("font_size", 92)
+	_code_label.add_theme_font_size_override("font_size", 84)
 	_join_button = Kit.button("Join", func() -> void: _join(_code), "Primary")
 	var keys := GridContainer.new()
 	keys.columns = 8
@@ -81,15 +81,16 @@ func _show_choice() -> void:
 	for ch in ALPHABET:
 		var b := Kit.button(ch, _type.bind(ch))
 		b.name = "Key" + ch
+		b.custom_minimum_size.x = 88         # eight across, also with bigger text
 		b.add_theme_stylebox_override("normal", Kit.box(Kit.RAISED, 8, 8))
 		b.add_theme_stylebox_override("pressed", Kit.box(Kit.RAISED_DOWN, 8, 8))
 		keys.add_child(Kit.grow(b))
 	var right := Kit.column([
-		Kit.row([Kit.grow(Kit.label("Join with a code", "Heading")), Kit.button("Scan QR code", func() -> void: send(&"scan_code"), "Quiet")]),
+		Kit.row([Kit.grow(Kit.label("Join with a code", "Heading", true)), Kit.button("Scan QR code", func() -> void: send(&"scan_code"), "Quiet")]),
 		Kit.row([Kit.grow(_code_label), Kit.button("Delete", _type.bind(""), "Quiet"), _join_button]),
 		keys,
 	], 14)
-	_content.add_child(Kit.row([Kit.grow(left, 0.6), Kit.grow(right)], 72))
+	_content.add_child(Kit.scroll(Kit.column([left, right], 72)))
 	_type("")
 
 
@@ -126,30 +127,28 @@ func _show_lobby() -> void:
 		people.add_child(PlayerRow.new(p, about, buttons))
 	if ui.hosting:
 		var next := Kit.button("Choose course and start", func() -> void: ui.show_page(SetupScreen.new()), "Primary")
-		var side := Kit.column([Kit.scroll(people), next, Kit.button("Closest to the pin or longest drive", func() -> void: ui.show_page(PracticeMenu.new()))])
+		var side := Kit.column([_invitation(), Kit.scroll(people), next, Kit.button("Closest to the pin or longest drive", func() -> void: ui.show_page(PracticeMenu.new()))])
 		if ui.can_resume:
 			side.add_child(Kit.button("Resume saved round", func() -> void: send(&"resume_round")))
-		_content.add_child(Kit.row([Kit.grow(_invitation(), 1.2), Kit.grow(side)], 72))
+		_content.add_child(side)
 	else:
 		var waiting := Kit.column([Kit.label("You're in", "Title"), Kit.label("The round starts here when the host tees off. Keep the app open.", "Body", true)])
-		_content.add_child(Kit.row([Kit.grow(waiting), Kit.grow(Kit.scroll(people))], 72))
+		_content.add_child(Kit.column([waiting, Kit.scroll(people)], 48))
 
 
 func _invitation() -> Control:
 	var code: String = ui.link.get("code", "")
 	var big := Kit.label(code.left(3) + " " + code.substr(3), "Figure")
-	var words := Kit.column([
-		Kit.label("Code", "Heading"), big,
-		Kit.label("On the other phone, open GyroGolf, tap Play with other phones, and type this code or scan the picture.", "Body", true),
-	])
+	var words := Kit.column([Kit.label("Code", "Heading"), big])
+	var how := Kit.label("On the other phone, open GyroGolf, tap Play with other phones, and type this code or scan the picture.", "Body", true)
 	var img := Qr.image(ui.link.get("link", ""))
 	if not img:
-		return words
+		return Kit.column([words, how])
 	var qr := TextureRect.new()
 	qr.texture = ImageTexture.create_from_image(img)
 	qr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	qr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	qr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	qr.custom_minimum_size = Vector2(420, 420)
+	qr.custom_minimum_size = Vector2(400, 400)
 	qr.size_flags_vertical = SIZE_SHRINK_BEGIN
-	return Kit.row([qr, Kit.grow(words)], 40)
+	return Kit.column([Kit.row([qr, Kit.grow(words)], 40), how])

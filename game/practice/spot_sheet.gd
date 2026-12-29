@@ -43,7 +43,6 @@ func build() -> void:
 	var col := Kit.column([Kit.row([Kit.grow(Kit.label("Next shot", "Heading")), Kit.button("Done", back)]), _options], 12)
 	var box := Kit.panel(col, "Sheet")
 	body.add_child(box)
-	box.size_flags_horizontal = SIZE_SHRINK_CENTER
 	box.size_flags_vertical = SIZE_SHRINK_END
 	_show()
 
@@ -88,14 +87,11 @@ func _lengths(list: Array, unit: String) -> Dictionary:
 
 
 func _add(name: String, options: Dictionary, current: Variant, set_value: Callable) -> void:
-	# A row that wraps would hide the ball, so the choices stay on one line.
-	var line := Kit.setting(name, Kit.choice(options, current, func(v: Variant) -> void:
+	_options.add_child(Kit.setting(name, Kit.choice(options, current, func(v: Variant) -> void:
 		set_value.call(v)
 		_changed.call()
 		send(&"practice_spot", spot(ui.config.mode, ui.settings.units))
-		_show.call_deferred()))
-	line.custom_minimum_size.x = 1330
-	_options.add_child(line)
+		_show.call_deferred())))
 
 
 ## The choices as PracticeRules.set_spot() wants them.

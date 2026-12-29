@@ -10,6 +10,7 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var gallery := UiGallery.new()
 	gallery.tv = "tv" in args
+	gallery.ui.casting = gallery.tv
 	var view := CourseView.new()
 	var stage := ShotStage.new()
 	add_child(view)
@@ -27,6 +28,8 @@ func _run() -> void:
 		# Drawing the course without a graphics chip is slow, so only the saved frames are drawn.
 		RenderingServer.render_loop_enabled = false
 		gallery.show_scene(name)
+		if gallery.tv and not gallery.ui.wide:
+			continue
 		if gallery.ui.page() is PlayScreen and gallery.ui.page().turn:
 			stage.handle_event(&"turn", gallery.ui.page().turn.to_dict())
 		await get_tree().create_timer(0.2).timeout

@@ -40,7 +40,7 @@ func _fill() -> void:
 		top.add_child(Kit.button(_report.name, _next_person, "Hud", "right"))
 	var inside: Control
 	match tab:
-		&"advice": inside = Kit.scroll(Kit.row([_advice("Full swings", _report.full), _advice("Putting", _report.putts)], 32))
+		&"advice": inside = Kit.scroll(Kit.column([_advice("Full swings", _report.full), _advice("Putting", _report.putts)], 32))
 		&"distances": inside = _distances()
 		&"replay": inside = _replay()
 	_content.add_child(Kit.column([top, Kit.fill(inside)]))
@@ -127,10 +127,8 @@ func _replay() -> Control:
 	var side := Kit.column([Kit.label(Clubs.display_name(swing.club), "Heading"), table], 12)
 	if not best:
 		side.add_child(Kit.label("This is your best one of this kind so far.", "Small", true))
-	side.add_child(Kit.gap())
 	side.add_child(angles)
-	side.custom_minimum_size.x = 660
-	return Kit.row([Kit.fill(view), side], 32)
+	return Kit.column([Kit.fill(view), side], 32)
 
 
 func _figures(swing: SwingRecord, best: SwingRecord) -> Array:

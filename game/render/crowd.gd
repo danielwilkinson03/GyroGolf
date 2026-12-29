@@ -333,7 +333,7 @@ func _regroup(camera: Camera3D) -> void:
 	var ahead := Vector2(-camera.global_basis.z.x, -camera.global_basis.z.z)
 	var narrow := ahead.length() > 0.5
 	ahead = ahead.normalized()
-	var limit := cos(minf(deg_to_rad(camera.fov) * 0.95 + 0.25, 2.6))
+	var limit := cos(minf(Trees.half_view(camera) + 0.3, 2.6))
 	var ball := _replay.points[0] if _replay else _ball
 	var pin := _turn.pin if _turn and not _replay else Vector3.INF
 	var target := _replay.end if _replay else _shot.end if _shot else _ball if _ball.is_finite() else from

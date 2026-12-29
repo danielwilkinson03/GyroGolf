@@ -53,9 +53,9 @@ func _tv() -> Control:
 		frame.border_color = Kit.CHALK
 		frame.set_border_width_all(6)
 		c.draw_style_box(frame, Rect2(120, 40, 480, 280))
-		c.draw_line(Vector2(270, 350), Vector2(450, 350), Kit.CHALK, 8.0, true)
-		c.draw_style_box(frame, Rect2(20, 330, 220, 110))
-		for r: Rect2 in [Rect2(120, 40, 480, 280), Rect2(20, 330, 220, 110)]:
+		c.draw_line(Vector2(290, 350), Vector2(470, 350), Kit.CHALK, 8.0, true)
+		c.draw_style_box(frame, Rect2(30, 220, 110, 230))
+		for r: Rect2 in [Rect2(120, 40, 480, 280), Rect2(30, 220, 110, 230)]:
 			var hill := r.grow(-14)
 			c.draw_rect(hill, Color("6fae57"))
 			c.draw_rect(Rect2(hill.position, hill.size * Vector2(1, 0.45)), Color("8fc4e0"))

@@ -1,6 +1,6 @@
 class_name Kit
 ## The look of every screen: colours, type, control styles, number formats, and short ways to build
-## common pieces. Sizes are for a 1080-high canvas. On a phone that is about 2.6 units per dp, so
+## common pieces. Sizes are for a canvas 1080 across on the upright phone. That is about 2.6 units per dp, so
 ## anything to tap is at least TAP high.
 
 const INK := Color("0b1a26")
@@ -282,17 +282,52 @@ static func choice_buttons(items: Array) -> HFlowContainer:
 	return flow
 
 
-## A named setting: words on the left, control on the right.
-static func setting(name: String, control: Control) -> HBoxContainer:
-	var l := label(name, "Strong")
-	l.custom_minimum_size.x = 250
-	l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	l.custom_minimum_size.y = TAP
-	control.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+## A named setting: words above, control below.
+static func setting(name: String, control: Control) -> VBoxContainer:
 	if control.size_flags_horizontal == Control.SIZE_FILL:
 		grow(control)
-	return row([l, control])
+	return column([label(name, "Strong"), control] if name != "" else [control], 8)
+
+
+## Buttons along the bottom of a page, sharing its width. They take a second line if they must.
+static func actions(items: Array) -> HFlowContainer:
+	var flow := HFlowContainer.new()
+	for c: Control in items:
+		if c is Label:
+			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		flow.add_child(grow(c))
+	return flow
+
+
+## A page's name. Long ones take two lines.
+static func title(text: String) -> Label:
+	var l := label(text, "Title", true)
+	l.max_lines_visible = 2
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.add_theme_constant_override("line_spacing", -12)
+	return l
+
+
+## Along the bottom of its parent, only as tall as it needs to be. Without this a strip whose words
+## once wrapped onto more lines would stay that tall.
+static func pin_bottom(c: Control) -> void:
+	c.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	c.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	c.minimum_size_changed.connect(func() -> void: c.offset_top = c.offset_bottom)
+
+
+## Keeps a label on one line if it fits in `width`, and wraps it there if not.
+static func wrap_at(l: Label, width: float) -> void:
+	var needed := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if needed > width else TextServer.AUTOWRAP_OFF
+	l.custom_minimum_size.x = width if needed > width else 0.0
+
+
+## Does the window lie flat? Only while the TV shows a swing: see GameUi.wide.
+static func is_wide(c: CanvasItem) -> bool:
+	var size := c.get_viewport_rect().size
+	return size.x > size.y
 
 
 static func slider(value: float, from: float, to: float, step: float, changed: Callable) -> HSlider:

@@ -6,6 +6,8 @@ var ui: GameUi
 ## A sheet that leaves what is under it showing sets this to false.
 var covers := true
 var body := MarginContainer.new()
+## Nothing to press here, so a TV may have it all: see GameUi.wide.
+var to_watch := false
 
 
 func _init() -> void:
@@ -38,10 +40,10 @@ func send(command: StringName, args: Dictionary = {}) -> void:
 	ui.command.emit(command, args)
 
 
-## Title bar with a back button, then `content` filling the rest.
-func page(title: String, content: Control, extras: Array = []) -> void:
-	var bar := Kit.row([Kit.button("", back, "Quiet", "close" if ui.is_sheet(self) else "back"), Kit.grow(Kit.label(title, "Title"))] + extras)
-	body.add_child(Kit.column([bar, Kit.fill(content)]))
+## Title bar with a back button, then `content` filling the rest, then `actions` in reach of a thumb.
+func page(title: String, content: Control, actions: Array = []) -> void:
+	var bar := Kit.row([Kit.button("", back, "Quiet", "close" if ui.is_sheet(self) else "back"), Kit.title(title)])
+	body.add_child(Kit.column([bar, Kit.fill(content)] + ([Kit.actions(actions)] if actions else [])))
 
 
 ## Plain dark backing, for pages without the course behind them.

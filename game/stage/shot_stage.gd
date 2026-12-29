@@ -15,7 +15,7 @@ const MOST_REPLAYS := 60
 enum Mode { STILL, FLYOVER, ADDRESS, SHOT }
 
 var course: CourseData
-var camera := Camera3D.new()
+var camera := StageCamera.new()
 
 var _mode := Mode.STILL
 var _players := {}                      ## id -> PlayerInfo
@@ -60,6 +60,10 @@ func _ready() -> void:
 	_replay.moved.connect(replay_moved.emit)
 	add_child(_work)
 	add_child(_video)
+	# The picture turns while a TV shows it.
+	get_viewport().size_changed.connect(func() -> void:
+		if _mode == Mode.ADDRESS:
+			_set_view(true))
 	_video.progress.connect(func(f: float) -> void: told.emit(&"video", { fraction = f, done = false }))
 	_video.finished.connect(func(error: String) -> void:
 		_filming = false
@@ -182,10 +186,11 @@ func _start_replay(args: Dictionary, as_video := false) -> void:
 	var angle := StringName(str(args.get("angle", ReplayDirector.HIGHLIGHT)))
 	var slow: bool = args.get("slow", false) == true
 	var made := {}
+	var aspect := 16.0 / 9.0 if as_video else camera.aspect()
 	_filming = as_video
 	_planning_replay = true
 	await _work.run(func() -> void:
-		made.plan = ReplayDirector.plan(replay, angle, slow)
+		made.plan = ReplayDirector.plan(replay, angle, slow, aspect)
 		made.cues = ReplaySound.cues(replay, made.plan)
 		if as_video:
 			made.sound = ReplaySound.mix(made.cues, ReplaySound.atmosphere(replay.weather), made.plan.length()))
@@ -193,7 +198,7 @@ func _start_replay(args: Dictionary, as_video := false) -> void:
 		return
 	_planning_replay = false
 	if not replaying():
-		_before_replay = { pos = camera.global_position, dir = -camera.global_basis.z, fov = camera.fov }
+		_before_replay = camera.now()
 	_live.visible = false
 	var silent: Array[Dictionary] = []
 	_replay.begin(replay, made.plan, silent if as_video else made.cues, camera)
@@ -305,7 +310,7 @@ func _show_turn(turn: TurnInfo) -> void:
 
 
 func _set_view(cut: bool) -> void:
-	_view = ShotDirector.turn_view(course, _turn, _player(_turn.player_id).left_handed)
+	_view = ShotDirector.turn_view(course, _turn, _player(_turn.player_id).left_handed, camera.aspect())
 	# A replay has the camera; it hands it back to this view when it ends.
 	if cut and not replaying():
 		_use(_view)
@@ -347,7 +352,7 @@ func _play_shot(shot: ShotResult, practice: bool, aim_deg: float) -> void:
 	_track = null
 	_tracks = []
 	if not practice:
-		var view := { pos = camera.global_position, dir = -camera.global_basis.z, fov = camera.fov }
+		var view := camera.now()
 		var pin := _turn.pin
 		var out := _tracks
 		var on := course
@@ -434,9 +439,8 @@ func _react(data: Dictionary) -> void:
 func _ease_to_view(delta: float) -> void:
 	var f := 1.0 - exp(-9.0 * delta)
 	var dir := (-camera.global_basis.z).slerp(_view.dir, f)
-	_use({ pos = camera.global_position.lerp(_view.pos, f), dir = dir, fov = lerpf(camera.fov, _view.fov, f) })
+	_use({ pos = camera.global_position.lerp(_view.pos, f), dir = dir, fov = lerpf(camera.view_fov, _view.fov, f) })
 
 
 func _use(view: Dictionary) -> void:
-	camera.fov = view.fov
-	camera.look_at_from_position(view.pos, view.pos + view.dir)
+	camera.show_view(view)

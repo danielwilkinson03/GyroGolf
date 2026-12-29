@@ -29,8 +29,8 @@ func build() -> void:
 		ui.close(self)
 		_action.call(), _kind)
 	var words := Kit.label(_text, "Body", true)
-	words.custom_minimum_size.x = 860
-	var box := Kit.panel(Kit.column([Kit.label(_title, "Heading"), words, Kit.row([Kit.gap(), Kit.button("Cancel", back), yes])]), "Sheet")
+	words.custom_minimum_size.x = 760
+	var box := Kit.panel(Kit.column([Kit.label(_title, "Heading", true), words, Kit.row([Kit.gap(), Kit.button("Cancel", back), yes])]), "Sheet")
 	var middle := CenterContainer.new()
 	middle.add_child(box)
 	body.add_child(middle)

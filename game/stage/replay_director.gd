@@ -41,13 +41,13 @@ static func angles(shot: ShotResult) -> Array[StringName]:
 	return [HIGHLIGHT, &"tv", &"ball", &"side", &"green"]
 
 
-static func plan(replay: ShotReplay, angle: StringName, slow: bool) -> Plan:
+static func plan(replay: ShotReplay, angle: StringName, slow: bool, aspect := 16.0 / 9.0) -> Plan:
 	var course := replay.course
 	var turn := replay.turn
 	var shot := replay.shot
 	var aim := turn.setup.aim_deg
 	var left := replay.player.left_handed
-	var view := ShotDirector.turn_view(course, turn, left)
+	var view := ShotDirector.turn_view(course, turn, left, aspect)
 	var last := shot.duration() + HOLD
 	var out := Plan.new()
 	match angle:

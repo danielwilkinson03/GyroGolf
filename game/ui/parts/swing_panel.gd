@@ -19,6 +19,7 @@ var _hint := Kit.label("", "Body")
 var _meter := SwingMeter.new()
 var _light := ColorRect.new()
 var _cancel := Kit.button("Tap twice to cancel", _on_cancel, "Hud")
+var _strip: BoxContainer
 var _tapped_ms := -DOUBLE_TAP_MS
 
 
@@ -30,11 +31,12 @@ func _init() -> void:
 	var words := Kit.column([_title, _hint], 0)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	# A low strip, so the golfer and the ball stay in view during the swing.
-	var plate := Kit.panel(Kit.column([_light, Kit.row([Kit.grow(words, 0.8), Kit.grow(_meter)], 48)], 8))
+	_strip = Kit._fill(BoxContainer.new(), [Kit.grow(words, 0.8), Kit.grow(_meter)], 32)
+	resized.connect(func() -> void: _strip.vertical = not Kit.is_wide(self))
+	var plate := Kit.panel(Kit.column([_light, _strip], 8))
 	plate.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(plate)
-	plate.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
-	plate.grow_vertical = GROW_DIRECTION_BEGIN
+	Kit.pin_bottom(plate)
 	add_child(_cancel)
 	_cancel.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	_cancel.grow_horizontal = GROW_DIRECTION_BOTH

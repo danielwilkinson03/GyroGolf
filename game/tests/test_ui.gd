@@ -1,11 +1,10 @@
 extends TestCase
 
 
-func _gallery(size := Vector2i(2410, 1080), tv := false) -> UiGallery:
+func _gallery(size := Vector2i(1080, 2410), tv := false) -> UiGallery:
 	# The screen of the test before is gone after a frame. Two would fight over the window's scale.
 	await tree.process_frame
 	tree.root.size = size
-	tree.root.content_scale_size = Vector2i(1920, 1080)
 	tree.root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	tree.root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	var g := UiGallery.new()
@@ -14,10 +13,14 @@ func _gallery(size := Vector2i(2410, 1080), tv := false) -> UiGallery:
 	return g
 
 
-func _layout(size: Vector2i, tv: bool) -> void:
+## lying: only the screens a TV shows across its whole width.
+func _layout(size: Vector2i, tv: bool, lying := false) -> void:
 	var g := await _gallery(size, tv)
+	g.ui.casting = lying
 	for name: String in g.scenes():
 		g.show_scene(name)
+		if lying and not g.ui.wide:
+			continue
 		# This one works out its numbers on a worker thread before it shows them.
 		var top := g.ui.top()
 		if top is ConditionsSheet:
@@ -29,15 +32,54 @@ func _layout(size: Vector2i, tv: bool) -> void:
 
 
 func test_phone_layout() -> void:
-	await _layout(Vector2i(2410, 1080), false)
+	await _layout(Vector2i(1080, 2410), false)
+
+
+func test_short_phone_layout() -> void:
+	await _layout(Vector2i(1080, 1920), false)
 
 
 func test_tv_layout() -> void:
-	await _layout(Vector2i(1920, 1080), true)
+	await _layout(Vector2i(1920, 1080), true, true)
+
+
+func test_phone_lying_flat_while_casting() -> void:
+	await _layout(Vector2i(2410, 1080), true, true)
 
 
 func test_big_text_on_a_phone() -> void:
-	await _layout(Vector2i(2410, 1080), true)
+	await _layout(Vector2i(1080, 2410), true)
+
+
+func test_picture_fills_the_tv_when_there_is_nothing_to_press() -> void:
+	var g := await _gallery()
+	g.show_scene("tee")
+	g.press("Swing")
+	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
+	check(not g.ui.wide, "always upright without a TV")
+	g.show_scene("home")
+	g.ui.handle_event(&"cast", { on = true })
+	check(not g.ui.wide, "menus stay upright")
+	g.start_hole(2)
+	check(g.ui.wide, "the flyover fills the TV")
+	g.turn()
+	check(not g.ui.wide, "choosing the shot is upright")
+	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
+	check(g.ui.wide, "from taking the stance")
+	g.ui.handle_event(&"shot", g.shot())
+	check(g.ui.wide, "through the ball's flight")
+	g.press("SkipShot")
+	g.ui.open(PauseSheet.new())
+	check(not g.ui.wide, "a menu stands up")
+	g.ui.close(g.ui.top())
+	check(g.ui.wide, "and lies down again after it")
+	g.ui.handle_event(&"cast", { on = false })
+	check(not g.ui.wide, "upright when casting ends")
+	g.start_hole()
+	g.ui.handle_event(&"cast", { on = true })
+	check(g.ui.wide, "also when casting starts halfway")
+	g.ui.handle_event(&"scorecard", g.card(3, 1, 1, &"stroke"))
+	check(not g.ui.wide, "the card has buttons")
 
 
 ## Events can arrive late or in any order, above all from another phone. None may break a screen.

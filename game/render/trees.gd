@@ -208,7 +208,7 @@ func _process(_delta: float) -> void:
 		return
 	_last = pos
 	_last_dir = dir
-	var work := _regroup.bind(pos, dir, deg_to_rad(camera.fov), to_sun)
+	var work := _regroup.bind(pos, dir, half_view(camera) + 0.35, to_sun)
 	if cut:                                        # a new camera cannot wait a frame for its trees
 		work.call()
 		_upload()
@@ -236,14 +236,20 @@ func _upload() -> void:
 		mm.visible_instance_count = count
 
 
-func _regroup(pos: Vector3, dir: Vector3, fov: float, sun: Vector3) -> void:
+## The angle from the middle of the picture to its corners, upright or wide.
+static func half_view(camera: Camera3D) -> float:
+	return atan(tan(deg_to_rad(camera.fov) * 0.5) * Vector2(camera.get_viewport().get_visible_rect().size.aspect(), 1.0).length())
+
+
+## `spread`: how far to either side trees are needed, in radians.
+func _regroup(pos: Vector3, dir: Vector3, spread: float, sun: Vector3) -> void:
 	var buffers: Array[PackedFloat32Array] = []
 	buffers.resize(_groups.size())
 	var end := LOD_ENDS[2] * _reach
 	var flat := Vector2(dir.x, dir.z)
 	var narrow := flat.length() > 0.6
 	flat = flat.normalized()
-	var limit := cos(minf(fov * 0.5 * 1.9 + 0.35, 2.6))        # half the width of a wide screen, and some to spare
+	var limit := cos(minf(spread, 2.6))
 	var shade_end := SHADOW_END * _reach
 	var shade := -Vector2(sun.x, sun.z) / maxf(sun.y, 0.1)        # where the shadow of a one metre tree ends
 	var near := []

@@ -5,6 +5,8 @@ extends CanvasLayer
 
 signal command(name: StringName, args: Dictionary)
 
+## The canvas across and down on the upright phone.
+const CANVAS := Vector2i(1080, 1920)
 ## On a TV everything is drawn this much bigger, to read from the sofa.
 const TV_SCALE := 1.15
 const EDGE := 36.0
@@ -14,6 +16,10 @@ var settings := GameSettings.new()
 var courses: Array = []
 var can_resume := false
 var casting := false
+## The phone is always held upright, and casting copies its screen, which would leave a narrow picture
+## on the TV. So while casting, the picture lies flat whenever there is nothing to press: the
+## flyover, the swing (the phone is a club then) and the ball in the air.
+var wide := false
 var course: CourseData
 
 # Playing with other phones. Without a session everyone is on this phone.
@@ -158,6 +164,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		_page.handle_event(name, data)
 	for sheet: UiScreen in _sheets.duplicate():
 		sheet.handle_event(name, data)
+	_turn_picture()
 
 
 func show_page(page: UiScreen) -> void:
@@ -168,6 +175,7 @@ func show_page(page: UiScreen) -> void:
 		_page.queue_free()
 	_page = page
 	_add(page)
+	_turn_picture()
 
 
 func open(sheet: UiScreen) -> void:
@@ -193,6 +201,24 @@ func _show_top() -> void:
 		covered = covered or _sheets[i].covers
 	if _page:
 		_page.visible = not covered
+	_turn_picture()
+
+
+func _turn_picture() -> void:
+	var now := false
+	if casting and not _sheets.is_empty():
+		now = _sheets[-1].to_watch
+	elif casting and _page is PlayScreen:
+		match _page.mode:
+			PlayScreen.Mode.INTRO, PlayScreen.Mode.SWING, PlayScreen.Mode.FLIGHT:
+				now = true
+			PlayScreen.Mode.WAIT:
+				now = wide                 # turning back and forth between a computer golfer's shots would only distract
+	if now != wide:
+		wide = now
+		Platform.turn_picture(wide)
+		# Android can report where the camera hole is a moment after the picture has turned.
+		get_tree().create_timer(0.5).timeout.connect(_place)
 
 
 func close_all() -> void:
@@ -230,13 +256,11 @@ func notice(text: String) -> void:
 	var l := Kit.label(text, "Strong")
 	l.add_theme_color_override("font_color", Kit.INK)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if l.get_minimum_size().x > 1100.0:
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 1100.0
 	var p := Kit.panel(l, "Notice")
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_notices.add_child(p)
+	Kit.wrap_at(l, minf(_root.size.x - EDGE * 2.0 - 80.0, 1100.0))
 	_notices.move_to_front()
 	var t := p.create_tween()
 	t.tween_interval(NOTICE_SECONDS)
@@ -290,9 +314,13 @@ func _read_players(list: Array) -> void:
 ## Text size for phone or TV, and room for the camera hole and rounded corners.
 func _place() -> void:
 	var window := get_window()
-	var tv := settings.tv_layout == &"on" or (settings.tv_layout == &"auto" and casting)
+	var flat := window.size.x > window.size.y
+	var canvas := Vector2i(CANVAS.y, CANVAS.x) if flat else CANVAS
+	var tv := settings.tv_layout == &"on" or (settings.tv_layout == &"auto" and casting and flat)
 	var factor := TV_SCALE if tv else 1.0
-	# Setting it announces a new size, which leads back here.
+	# Setting these announces a new size, which leads back here.
+	if window.content_scale_size != canvas:
+		window.content_scale_size = canvas
 	if not is_equal_approx(window.content_scale_factor, factor):
 		window.content_scale_factor = factor
 	var edges := _edges(window)

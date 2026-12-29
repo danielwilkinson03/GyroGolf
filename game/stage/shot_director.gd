@@ -10,6 +10,9 @@ const PUTT_FOV := 42.0
 const BALL_BELOW_MIDDLE := 0.26
 
 
+const GOLFER_STANDS := 0.7             ## metres from the ball
+
+
 ## The view before a shot: {pos, dir, fov}. Behind the ball, on the open side of the golfer.
 static func address(course: CourseData, ball: Vector3, aim_deg: float, target: Vector3, putting: bool, left_handed: bool) -> Dictionary:
 	var ahead := Heading.to_dir(aim_deg)
@@ -56,13 +59,29 @@ static func address(course: CourseData, ball: Vector3, aim_deg: float, target: V
 	return best
 
 
-## The address view for a turn.
-static func turn_view(course: CourseData, turn: TurnInfo, left_handed: bool) -> Dictionary:
+## The address view for a turn, on a screen `aspect` times as wide as tall.
+static func turn_view(course: CourseData, turn: TurnInfo, left_handed: bool, aspect := 16.0 / 9.0) -> Dictionary:
 	var target := turn.pin
 	if not turn.putting:
 		target = turn.ball + Heading.to_dir(turn.setup.aim_deg) * turn.distance_m
 		target.y = turn.pin.y
-	return address(course, turn.ball, turn.setup.aim_deg, target, turn.putting, left_handed)
+	var view := address(course, turn.ball, turn.setup.aim_deg, target, turn.putting, left_handed)
+	var stands := Heading.to_dir(turn.setup.aim_deg).cross(Vector3.UP) * (GOLFER_STANDS if left_handed else -GOLFER_STANDS)
+	view.dir = _toward(view, turn.ball, turn.ball + stands, aspect)
+	return view
+
+
+## Turns a view sideways just far enough that a narrow screen doesn't cut the golfer off. The target
+## stays in the picture on the other side, unless trees pushed the camera so far out that the ball needs the room.
+static func _toward(view: Dictionary, ball: Vector3, golfer: Vector3, aspect: float) -> Vector3:
+	var dir: Vector3 = view.dir
+	var ahead := Vector2(dir.x, dir.z)
+	var off := ahead.angle_to(Vector2(golfer.x - view.pos.x, golfer.z - view.pos.z))
+	var ball_off := ahead.angle_to(Vector2(ball.x - view.pos.x, ball.z - view.pos.z))
+	var half := atan(tan(deg_to_rad(StageCamera.tall_fov(view.fov, aspect)) * 0.5) * aspect)
+	var turn := clampf(absf(off) - half * 0.6, 0.0, half * 0.55) * signf(off)
+	turn = clampf(turn, ball_off - half * 0.6, ball_off + half * 0.6)
+	return dir.rotated(Vector3.UP, -turn)
 
 
 ## The takes for a shot, in order. `view` is the address view, `pin` may be Vector3.INF.

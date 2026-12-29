@@ -3,7 +3,8 @@ extends Control
 ## What practice and contests add to the play screen: how it is going, how close the last ball came,
 ## and on the practice ground the way to another shot.
 
-const TOP := 156.0                     ## below the hole plate
+const TOP := ShotReadout.TOP
+const ABOVE_SKIP := 140.0
 
 var ui: GameUi
 
@@ -33,13 +34,18 @@ func _init(p_ui: GameUi) -> void:
 	_left.add_child(_change)
 	add_child(_left)
 	_left.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
-	_left.offset_top = TOP
+	# Lying flat, there is no height to spare: beside the hole plate.
+	resized.connect(func() -> void:
+		_left.offset_left = 760.0 if Kit.is_wide(self) else 0.0
+		_left.offset_top = 0.0 if Kit.is_wide(self) else TOP)
 	_mark_text.add_theme_color_override("font_color", Kit.INK)
 	_mark.add_child(_mark_text)
 	add_child(_mark)
 	_mark.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
 	_mark.grow_horizontal = GROW_DIRECTION_BOTH
 	_mark.grow_vertical = GROW_DIRECTION_BEGIN
+	_mark.offset_top -= ABOVE_SKIP
+	_mark.offset_bottom -= ABOVE_SKIP
 	_mark.visible = false
 	_left.visible = false
 	_show_status("")
@@ -61,6 +67,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			if not _contest():
 				_note_try(data)
 			_mark_text.text = mark_text(ui.config.mode, mark, ui.settings.units) + ("" if _contest() else " away") + ("  Best so far" if data.get("new_best", false) and not _marks.get(data.player_id, []).is_empty() else "")
+			Kit.wrap_at(_mark_text, get_viewport_rect().size.x - GameUi.EDGE * 2.0 - 110.0)
 			# The play screen already shows a message about a ball that didn't count, or went in.
 			_mark.visible = mark >= 0.0 and data.get("message", "") == ""
 

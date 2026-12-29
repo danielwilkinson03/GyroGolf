@@ -49,12 +49,9 @@ func build() -> void:
 	if _config.course_id != ui.settings.last_round.course_id:
 		_config.holes = PackedInt32Array()
 	var start := Kit.button("Tee off", _start, "Primary")
-	start.custom_minimum_size.x = 340
 	start.disabled = _course.is_empty()
-	page("Set up your round", Kit.row([Kit.scroll(_options), Kit.scroll(_people)], 48), [start])
-	_people.get_parent().get_parent().size_flags_stretch_ratio = 0.62
+	page("Set up your round", Kit.scroll(_options), [start])
 	_show_options()
-	_show_people()
 
 
 func back() -> void:
@@ -66,8 +63,20 @@ func handle_event(name: StringName, _data: Dictionary) -> void:
 		_show_people()
 
 
-func _show_options() -> void:
+## The list of players outlives the settings around it, which are made anew after some choices.
+func _clear_options() -> void:
+	if _people.get_parent():
+		_people.get_parent().remove_child(_people)
 	Kit.clear(_options)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_people) and not _people.get_parent():
+		_people.free()
+
+
+func _show_options() -> void:
+	_clear_options()
 	var course := Kit.button(_course.get("name", "Choose a course"), func() -> void: ui.show_page(CoursesScreen.new()))
 	course.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	course.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -77,6 +86,7 @@ func _show_options() -> void:
 	_format_hint = Kit.label("", "Small", true)
 	_options.add_child(Kit.setting("Format", Kit.column([Kit.choice(Kit.FORMATS, _config.format, _pick_format), _format_hint], 8)))
 	_pick_format(_config.format)
+	_options.add_child(_people)
 	_options.add_child(Kit.setting("Weather", _weather_picker()))
 	_options.add_child(Kit.setting("Time of day", Kit.choice(TIMES, _config.time_of_day, func(v: StringName) -> void: _config.time_of_day = v)))
 	_options.add_child(Kit.setting("Flags", Kit.choice({ false: "The usual spots", true: "New every round" }, _config.pin_seed != 0, func(v: bool) -> void: _config.pin_seed = int(v))))

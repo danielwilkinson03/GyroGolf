@@ -29,17 +29,17 @@ func _fill() -> void:
 	# The first line is the thing to do next.
 	menu.get_child(0).theme_type_variation = "Primary"
 	menu.get_child(0).add_theme_font_size_override("font_size", 76)
-	var left := Kit.column([logo_plate, Kit.gap(), menu, Kit.gap()])
-	var top := Kit.row([
-		Kit.button("On your TV" if ui.casting else "Cast to TV", func() -> void: send(&"cast"), "Hud", "cast"),
-		Kit.button("Settings", func() -> void: ui.open(SettingsSheet.new()), "Hud", "settings"),
-	])
+	var others := [
+		Kit.button("Your game", func() -> void: ui.show_page(YourGameScreen.new()), "Hud"),
+		Kit.button("Find a course", func() -> void: ui.show_page(CoursesScreen.new()), "Hud"),
+		Kit.button("How to play", func() -> void: ui.open(HelpSheet.new(0)), "Hud"),
+		Kit.button("On your TV" if ui.casting else "Cast to TV", func() -> void: send(&"cast"), "Hud"),
+		Kit.button("Settings", func() -> void: ui.open(SettingsSheet.new()), "Hud"),
+	]
 	if ui.updater.newer != "":
-		top.add_child(Kit.button("Update", func() -> void: ui.open(UpdateSheet.new(ui.updater.newer)), "Hud"))
-		top.move_child(top.get_child(-1), 0)
-	var corner := Kit.column([top, _aside("Your game", func() -> void: ui.show_page(YourGameScreen.new())), _aside("Find a course", func() -> void: ui.show_page(CoursesScreen.new())), _aside("How to play", func() -> void: ui.open(HelpSheet.new(0)))])
-	corner.size_flags_vertical = SIZE_SHRINK_BEGIN
-	body.add_child(Kit.row([Kit.grow(left), corner]))
+		others.append(Kit.button("Update", func() -> void: ui.open(UpdateSheet.new(ui.updater.newer)), "Hud"))
+	# Everything to press is in the lower half, in reach of a thumb.
+	body.add_child(Kit.column([logo_plate, Kit.gap(), menu, Kit.actions(others)], 48))
 
 
 func back() -> void:
@@ -49,12 +49,6 @@ func back() -> void:
 func handle_event(name: StringName, _data: Dictionary) -> void:
 	if name in [&"cast", &"update"] or (name == &"calibration" and _data.finished):
 		_fill()
-
-
-func _aside(text: String, action: Callable) -> Button:
-	var b := Kit.button(text, action, "Hud")
-	b.size_flags_horizontal = SIZE_SHRINK_END
-	return b
 
 
 func _item(text: String, action: Callable) -> Button:

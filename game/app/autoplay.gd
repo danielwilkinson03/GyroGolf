@@ -56,6 +56,8 @@ func _on_link(text: String) -> void:
 			Platform.stop_motion()
 		"video":
 			_film()
+		"stance":
+			_stand()
 		"update-latest", "update-pr-2":
 			_app.ui.command.emit(&"leave_round", {})
 			_app.updater.set_wanted(false) # its own search must not undo this one
@@ -76,6 +78,17 @@ func _on_link(text: String) -> void:
 		"restore":
 			_app.ui.command.emit(&"leave_round", {})
 			_app.ui.command.emit(&"restore", {})
+
+
+## Takes a stance for a while, as a player does before a swing. On a TV the picture turns for it.
+func _stand() -> void:
+	_filming = true
+	while _app.game.phase != Game.Phase.AIMING:
+		await get_tree().process_frame
+	_app.ui.command.emit(&"arm", {})
+	await get_tree().create_timer(30.0).timeout
+	_app.ui.command.emit(&"disarm", {})
+	_filming = false
 
 
 ## Saves the last shot as a video, the way the replay screen does it. Platform logs how it went.

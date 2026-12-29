@@ -14,22 +14,21 @@ var _conditions := ConditionsBar.new()
 func _init() -> void:
 	_number.add_theme_color_override("font_color", Kit.INK)
 	_number.add_theme_font_size_override("font_size", 210)
+	for l: Label in [_title, _facts, _where]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var words := Kit.column([_title, _facts, _where], 4)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	var plate := Kit.row([Pennant.with(_number), Kit.panel(words)], 0)
+	var skip := Kit.button("Skip", skipped.emit, "Hud")
+	skip.name = "SkipIntro"
+	skip.size_flags_horizontal = SIZE_SHRINK_END
+	var plate := Kit.column([skip, Kit.row([Pennant.with(_number), Kit.grow(Kit.panel(words))], 0)])
 	add_child(plate)
-	plate.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT)
-	plate.grow_vertical = GROW_DIRECTION_BEGIN
+	Kit.pin_bottom(plate)
+	resized.connect(func() -> void: plate.anchor_right = 0.62 if Kit.is_wide(self) else 1.0)
 	_conditions.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_conditions)
 	_conditions.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	_conditions.grow_horizontal = GROW_DIRECTION_BEGIN
-	var skip := Kit.button("Skip", skipped.emit, "Hud")
-	skip.name = "SkipIntro"
-	add_child(skip)
-	skip.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
-	skip.grow_horizontal = GROW_DIRECTION_BEGIN
-	skip.grow_vertical = GROW_DIRECTION_BEGIN
 
 
 func show_hole(ui: GameUi, hole: HoleData, index: int, count: int) -> void:
