@@ -57,7 +57,7 @@ func reload() -> void:
 
 ## Puts how strong the player's usual full swings are into `player`, for the caddie.
 func fill(player: PlayerInfo) -> void:
-	player.club_power = book.club_power(player.name, player.level, calibration_id(_settings.profile))
+	player.club_power = {} if SwingBook.is_guest(player.name) else book.club_power(player.name, player.level, calibration_id(_settings.profile))
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
@@ -65,9 +65,14 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"round":
 			_turn = null
 			_players.clear()
+			book.forget_guests()
+			var taken := {}
 			for d: Dictionary in data.players:
-				if d.id in local_ids:
-					_players[d.id] = PlayerInfo.new().from_dict(d)
+				var p: PlayerInfo = PlayerInfo.new().from_dict(d)
+				# Two people with one name can't be told apart later: only the first is remembered.
+				if p.id in local_ids and not taken.has(SwingBook.key(p.name)):
+					taken[SwingBook.key(p.name)] = true
+					_players[p.id] = p
 		&"turn":
 			_turn = TurnInfo.new().from_dict(data)
 		&"practice":
@@ -91,10 +96,17 @@ func describe(name: String) -> Dictionary:
 	names.reverse()
 	var person: Dictionary = book.people.get(SwingBook.key(name), SwingBook._new_person(name))
 	var swings: Array[SwingRecord] = person.swings
+	# As they play now, or as they last played.
+	var level: StringName = person.level
+	var left_handed: bool = person.left_handed
+	for p: PlayerInfo in [_settings.player] + _players.values():
+		if SwingBook.key(p.name) == SwingBook.key(name):
+			level = p.level
+			left_handed = p.left_handed
 	var id := calibration_id(_settings.profile)
-	var out := { name = person.name, names = names, left_handed = person.left_handed,
-		clubs = book.distances(name, person.level, id), caddie = not book.club_power(name, person.level, id).is_empty(),
-		full = SwingAdvice.look(swings, false, person.left_handed, id), putts = SwingAdvice.look(swings, true, person.left_handed, id),
+	var out := { name = person.name, names = names, left_handed = left_handed,
+		clubs = book.distances(name, level, id), caddie = not SwingBook.is_guest(name) and not book.club_power(name, level, id).is_empty(),
+		full = SwingAdvice.look(swings, false, left_handed, id), putts = SwingAdvice.look(swings, true, left_handed, id),
 		last = {}, best = {} }
 	if person.last:
 		out.last = person.last.to_dict()

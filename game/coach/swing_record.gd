@@ -2,8 +2,10 @@ class_name SwingRecord
 extends Dto
 ## One swing that counted, as the coach remembers it.
 
+const FULL := 0.99
+
 var club: StringName = &"DR"
-## What it is compared with: wood, iron, short (any swing meant to be less than full) or putt.
+## What it is compared with: wood, iron, short (a chip or pitch) or putt.
 var kind: StringName = &"iron"
 var level: StringName = &"amateur"
 ## Which swing set-up it was measured with; 0 = none. Swings from different set-ups don't compare.
@@ -41,14 +43,15 @@ static func from_swing(swing: SwingResult, turn: TurnInfo, player: PlayerInfo, p
 static func kind_of(p_club: StringName, p_target: float) -> StringName:
 	if Clubs.is_putter(p_club):
 		return &"putt"
-	if p_target < 0.9:
+	if p_target < 0.5:
 		return &"short"
 	return &"wood" if p_club == &"DR" or (str(p_club).ends_with("W") and str(p_club)[0].is_valid_int()) else &"iron"
 
 
-## Meant as a full swing and really made, so it says how far this club goes.
+## Meant as a full swing and really made, so it says how far this club goes. Hitting an asked-for 90%
+## exactly is not a weak full swing.
 func is_full() -> bool:
-	return kind in [&"wood", &"iron"] and power > 0.6
+	return kind in [&"wood", &"iron"] and target >= FULL and power > 0.6
 
 
 ## Fills in the distances. Slow: call from a worker thread.

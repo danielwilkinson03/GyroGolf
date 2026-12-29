@@ -38,7 +38,7 @@ static func suggest(course: CourseData, hole: HoleData, ball: Vector3, lie: int,
 		if id == &"DR" and lie != Surface.TEE:
 			continue
 		s.club_id = id
-		var shot := _play(course, ball, lie, s, 1.0, air, player)
+		var shot := _play(course, ball, lie, s, _full(id, player), air, player)
 		full[id] = shot
 		if _reach(shot, s.aim_deg) < distance * 1.02:
 			continue
@@ -75,15 +75,17 @@ static func predict(course: CourseData, hole: HoleData, ball: Vector3, lie: int,
 			line = _play(course, ball, lie, setup, omega, air, player).points
 		return { preview = line, carry_m = distance, target_power = omega / SwingProfile.new().putt_omega }
 
-	var shot := _play(course, ball, lie, setup, 1.0, _calm(weather), player)
-	var power := 1.0
+	var full := _full(setup.club_id, player)
+	var shot := _play(course, ball, lie, setup, full, _calm(weather), player)
+	var power := full
 	# Aimed well away from the pin, the player is laying up or going round a corner: a full swing.
 	if absf(off_line) < deg_to_rad(20.0):
 		power = _power_to(course, ball, lie, setup, _pin_reach(ball, pin, setup), air, player)
 		# Trees or water in the way of that swing: the full one, if it clears them.
-		if _spoiled(course, ball, _play(course, ball, lie, setup, power, air, player)) and not _spoiled(course, ball, _play(course, ball, lie, setup, 1.0, air, player)):
-			power = 1.0
-	return { preview = shot.points, carry_m = shot.carry_m, target_power = power }
+		if _spoiled(course, ball, _play(course, ball, lie, setup, power, air, player)) and not _spoiled(course, ball, _play(course, ball, lie, setup, full, air, player)):
+			power = full
+	# Anything that takes all they have is simply "a full swing", 100%.
+	return { preview = shot.points, carry_m = shot.carry_m, target_power = 1.0 if power >= full else power }
 
 
 static func _known_weather(weather: WeatherState, player: PlayerInfo) -> WeatherState:
@@ -101,17 +103,15 @@ static func _calm(weather: WeatherState) -> WeatherState:
 static func _play(course: CourseData, ball: Vector3, lie: int, setup: ShotSetup, power: float, weather: WeatherState, player: PlayerInfo) -> ShotResult:
 	var swing := SwingResult.new()
 	swing.putt = Clubs.is_putter(setup.club_id)
-	swing.power = power if swing.putt else _usual(power, setup.club_id, player)
+	swing.power = power
 	swing.omega = power
 	return BallPhysics.simulate(course, ball, BallPhysics.launch(swing, setup, lie, player), setup.aim_deg, weather, Vector3.INF, 0, true)
 
 
-## The strength that gives the ball what this player's own swings do. `power` is on their meter: 1.0 is
-## their usual full swing, which may be a bit short of the club's book distance. Most of that shortfall
-## comes from swinging all out, so softer swings are taken more at their word.
-static func _usual(power: float, club: StringName, player: PlayerInfo) -> float:
-	var strength := power * lerpf(1.0, player.club_power.get(club, 1.0), clampf(power, 0.0, 1.0))
-	# Beyond full, BallPhysics counts only half of the extra.
+## The strength of this player's own full swing with this club: often a bit short of the book distance.
+static func _full(club: StringName, player: PlayerInfo) -> float:
+	var strength: float = player.club_power.get(club, 1.0)
+	# Beyond the book distance BallPhysics counts only half of the extra.
 	return strength if strength <= 1.0 else 1.0 + (strength - 1.0) * 2.0
 
 
@@ -126,7 +126,7 @@ static func _power_to(course: CourseData, ball: Vector3, lie: int, setup: ShotSe
 	var putt := Clubs.is_putter(setup.club_id)
 	var low := 0.0
 	var low_reach := 0.0
-	var high := 1.0
+	var high := _full(setup.club_id, player)
 	if putt:
 		# Start near the answer: a long putt at full speed takes far longer to work out.
 		high = minf(_flat_putt_omega(course, ball, setup.aim_deg, weather, distance) * 1.5, MAX_PUTT_OMEGA)
@@ -252,7 +252,7 @@ static func _best_advance(course: CourseData, hole: HoleData, ball: Vector3, lie
 		var s := ShotSetup.new()
 		s.club_id = id
 		s.aim_deg = aim_deg
-		var shot: ShotResult = full[id] if full.has(id) else _play(course, ball, lie, s, 1.0, weather, player)
+		var shot: ShotResult = full[id] if full.has(id) else _play(course, ball, lie, s, _full(id, player), weather, player)
 		# Only easy allows for the wind pushing the ball sideways.
 		var drift := 0.0
 		if player.difficulty != &"easy":
@@ -270,7 +270,7 @@ static func _best_advance(course: CourseData, hole: HoleData, ball: Vector3, lie
 	for option in options.slice(0, 20):
 		best.club_id = option.club
 		best.aim_deg = option.aim
-		if not _spoiled(course, ball, _play(course, ball, lie, best, 1.0, weather, player)):
+		if not _spoiled(course, ball, _play(course, ball, lie, best, _full(best.club_id, player), weather, player)):
 			return best
 	best.club_id = options[0].club
 	best.aim_deg = options[0].aim

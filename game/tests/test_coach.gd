@@ -272,7 +272,7 @@ func test_the_best_swing_is_kept() -> void:
 	check(book.swings("Alex").size() == SwingBook.PER_CLUB + 1, "old swings make room")
 	check(person.best[&"iron"].swing == good, "but the best stays")
 	for i in 30:
-		book.add(_player(&"amateur", "Player %d" % i), bad, null)
+		book.add(_player(&"amateur", "Friend %d" % i), bad, null)
 	check(book.people.size() == SwingBook.MAX_PEOPLE, "and so do people long gone")
 
 
@@ -405,10 +405,52 @@ func test_the_caddie_knows_your_distances() -> void:
 		var told := Caddie.predict(course, hole, ball, Surface.FAIRWAY, full, weather, short)
 		check_near(told.carry_m, real.carry_m, 1.0, "the aim line shows your own carry")
 	check(longer >= 3, "a longer club for a shorter hitter: %d of 4" % longer)
-	var hard := _player()
-	hard.club_power = { &"7I": 1.05 }
-	check_near(Caddie._usual(1.0, &"7I", hard), 1.1, 0.001, "a long hitter gets the whole 5% extra")
-	check_near(Caddie._usual(0.5, &"7I", short), 0.4625, 0.001, "half a swing is taken more at its word")
+	# The strength asked for must be the one that gets there, or part swings fly over the green.
+	var ball := course.ground(hole.pin.x, hole.pin.y + 70.0)
+	var setup := ShotSetup.new()
+	setup.club_id = &"9I"
+	setup.aim_deg = Heading.between(ball, course.pin_position(hole))
+	var a := Caddie.predict(course, hole, ball, Surface.FAIRWAY, setup, weather, short)
+	var b := Caddie.predict(course, hole, ball, Surface.FAIRWAY, setup, weather, book_player)
+	check(a.target_power < 0.85, "within reach: %.2f" % a.target_power)
+	check_near(a.target_power, b.target_power, 0.01, "a part swing needs the same strength from everyone")
+	setup.club_id = &"LW"
+	check(Caddie.predict(course, hole, ball, Surface.FAIRWAY, setup, weather, short).target_power == 1.0, "out of reach is a full swing")
+
+
+func test_names_the_game_gave_are_not_people() -> void:
+	var book := SwingBook.new()
+	for name: String in ["Player 2", "Player", "Alex"]:
+		book.add(_player(&"amateur", name), _history(1)[0], _path())
+	check(book.snapshot().people.keys() == ["player", "alex"], "guests aren't saved: %s" % [book.snapshot().people.keys()])
+	book.forget_guests()
+	check(book.people.size() == 2, "and are gone by the next round")
+	var coach := SwingCoach.new()
+	coach.book = book
+	coach.local_ids = ["p1", "p2"]
+	var one := _player()
+	one.id = "p1"
+	var two := _player()
+	two.id = "p2"
+	coach.handle_event(&"round", { players = [one.to_dict(), two.to_dict()] })
+	check(coach._players.keys() == ["p1"], "two people with one name don't share a history")
+	coach.free()
+
+
+func test_chips_do_not_push_out_full_swings() -> void:
+	var book := SwingBook.new()
+	var chip := _history(1)[0]
+	chip.target = 0.4
+	for s in _history(10):
+		book.add(_player(), s, null)
+	for i in 50:
+		book.add(_player(), chip, null)
+	check(book.distances("Alex", &"amateur", 1)[0].count == 10, "the distances stay")
+	check(book.swings("Alex").size() == 10 + SwingBook.PER_CLUB, "and old chips make room")
+	var asked := _history(1)[0]
+	asked.target = 0.91
+	asked.power = 0.91
+	check(not asked.is_full(), "hitting an asked-for 91% is not a weak full swing")
 
 
 ## The real app: a measured swing on the first tee, then the coach from the pause menu.

@@ -1,11 +1,12 @@
 class_name SwingBook
 extends RefCounted
 ## Everything the coach remembers, for each person who swings this phone, saved with Store.
-## People are told apart by name, because players sharing a phone have no other identity.
+## People are told apart by name, because players sharing a phone have no other identity. A guest who
+## kept the name the game gave them could be anyone next time, so their swings are never saved.
 
 const PIECE := "swings"
 const VERSION := 1
-## The newest swings kept with each club: distances and advice should be about today's swing.
+## The newest swings kept with each club, full ones and others apart: distances and advice should be about today's swing.
 const PER_CLUB := 20
 const MAX_PEOPLE := 12
 ## Swings with one club before its average is worth trusting.
@@ -40,6 +41,17 @@ static func key(name: String) -> String:
 	return name.strip_edges().to_lower()
 
 
+## "Player 2" and so on: a name nobody chose.
+static func is_guest(name: String) -> bool:
+	return key(name).begins_with("player ") and key(name).trim_prefix("player ").is_valid_int()
+
+
+func forget_guests() -> void:
+	for k: String in people.keys():
+		if is_guest(k):
+			people.erase(k)
+
+
 ## `path` may be null when the movement wasn't recorded.
 func add(player: PlayerInfo, swing: SwingRecord, path: SwingPath) -> void:
 	var k := key(player.name)
@@ -52,7 +64,7 @@ func add(player: PlayerInfo, swing: SwingRecord, path: SwingPath) -> void:
 	person.level = player.level
 	person.left_handed = player.left_handed
 	person.swings.append(swing)
-	_trim(person.swings, swing.club)
+	_trim(person.swings, swing)
 	if not path or not path.usable():
 		return
 	person.last = Replay.new(swing, path)
@@ -109,6 +121,8 @@ func club_power(name: String, level: StringName, calibration: int) -> Dictionary
 func snapshot() -> SwingBook:
 	var copy := SwingBook.new()
 	for k: String in people:
+		if is_guest(k):
+			continue
 		var p: Dictionary = people[k].duplicate()
 		p.swings = p.swings.duplicate()
 		p.best = p.best.duplicate()
@@ -142,11 +156,11 @@ static func from_dict(d: Dictionary) -> SwingBook:
 			continue
 		var name: String = p.name.left(40)
 		var person := _new_person(name)
-		for s: Variant in p.swings.slice(-PER_CLUB * Clubs.ORDER.size()):
+		for s: Variant in p.swings.slice(-2 * PER_CLUB * Clubs.ORDER.size()):
 			var swing: SwingRecord = SwingRecord.new().from_dict(s) if s is Dictionary else null
 			if swing and swing.usable():
 				person.swings.append(swing)
-				_trim(person.swings, swing.club)
+				_trim(person.swings, swing)
 		if p.get("level") in BallPhysics.LEVEL_SPEED:
 			person.level = StringName(p.level)
 		person.left_handed = p.get("left_handed") is bool and p.left_handed
@@ -174,8 +188,8 @@ static func _new_person(name: String) -> Dictionary:
 	return { name = name, level = &"amateur", left_handed = false, swings = none, last = null, best = {} }
 
 
-static func _trim(list: Array[SwingRecord], club: StringName) -> void:
-	var same := list.filter(func(s: SwingRecord) -> bool: return s.club == club)
+static func _trim(list: Array[SwingRecord], added: SwingRecord) -> void:
+	var same := list.filter(func(s: SwingRecord) -> bool: return s.club == added.club and s.is_full() == added.is_full())
 	if same.size() > PER_CLUB:
 		list.erase(same[0])
 

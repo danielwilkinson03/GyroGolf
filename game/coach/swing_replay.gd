@@ -10,6 +10,8 @@ const MODEL := preload("res://assets/golfer/golfer.glb")
 const NOW := Color("ffc928")           ## Kit.FLAG
 const BEST := Color("5cc8ff")
 const CLIPS := { &"wood": "driver", &"iron": "iron", &"short": "chip", &"putt": "putt" }
+## A longer backswing than this (degrees) doesn't fit in the chip's clip.
+const CHIP_BACK := 80.0
 const REST_S := 0.8                    ## stands still at the finish before starting again
 const CLIP_STEP := 1.0 / 60.0
 
@@ -51,13 +53,15 @@ func _init() -> void:
 
 
 ## `best` may be null. Call when this is in the tree.
-func show_swings(swing: SwingRecord, path: SwingPath, best: SwingPath, left_handed: bool) -> void:
+func show_swings(swing: SwingRecord, path: SwingPath, best: SwingPath, left_handed: bool, best_back_deg := 0.0) -> void:
 	for old in _swings:
 		old.club.queue_free()
 		old.trail.queue_free()
 	_swings.clear()
 	scale.x = -1.0 if left_handed else 1.0
 	_kind = CLIPS[swing.kind]
+	if _kind == "chip" and maxf(swing.back_angle_deg, best_back_deg) > CHIP_BACK:
+		_kind = "iron"
 	var hands := _read_clip()
 	_swings.append(_drawn(path, hands, swing.club, NOW))
 	if best:
