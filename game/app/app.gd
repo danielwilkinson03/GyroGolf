@@ -57,7 +57,11 @@ func _ready() -> void:
 	stage.shot_finished.connect(func() -> void: _to_game(&"shot_shown", {}))
 	stage.shot_time.connect(audio.shot_time)
 	stage.shot_time.connect(view.shot_time)
-	stage.told.connect(_tell)
+	stage.told.connect(func(name: StringName, data: Dictionary) -> void:
+		# Filming is slow and says nothing about playing.
+		if name == &"video":
+			performance.ignore_until_now()
+		_tell(name, data))
 	view.progress.connect(func(f: float) -> void:
 		if _loading:
 			_tell(&"loading", { text = "Building the course", fraction = f }))

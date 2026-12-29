@@ -11,10 +11,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Makes one MP4 from pictures handed over one by one and a finished sound track, on its own thread.
- * `sound` is stereo, 32-bit float, little-endian. `done` gets "" or what went wrong, unless cancelled.
+ * `sound` is stereo, 32-bit float, little-endian. `publish` puts the finished file in the gallery; it
+ * shows it only if the function it is given says yes, so a cancelled video never turns up there.
+ * `done` gets "" or what went wrong, unless cancelled.
  */
 class VideoWriter(
     private val file: File,
@@ -23,13 +26,16 @@ class VideoWriter(
     private val fps: Int,
     private val sound: ByteArray,
     private val soundRate: Int,
+    private val publish: (File, () -> Boolean) -> Unit,
     private val done: (String) -> Unit,
 ) {
     private class Sample(val bytes: ByteArray, val info: MediaCodec.BufferInfo)
 
     private val frames = LinkedBlockingQueue<ByteArray>()
     private val waiting = AtomicInteger()
-    @Volatile private var cancelled = false
+    private enum class State { WORKING, SAVED, CANCELLED }
+
+    private val state = AtomicReference(State.WORKING)
     private val thread = Thread({ run() }, "video")
 
     val backlog get() = waiting.get()
@@ -43,27 +49,32 @@ class VideoWriter(
 
     fun finish() = frames.put(END)
 
-    /** Returns when the thread has let go of the file. */
+    /** The thread winds down by itself: the game must not wait for it, as a swing may be the reason. */
     fun cancel() {
-        cancelled = true
-        thread.interrupt()
-        thread.join()
+        if (state.compareAndSet(State.WORKING, State.CANCELLED)) thread.interrupt()
     }
 
     private fun run() {
-        // Written beside it, then renamed, so a half-made file is never shared.
-        val part = File(file.path + ".part")
         val error = try {
-            write(part)
-            if (!part.renameTo(file)) "could not rename" else ""
-        } catch (e: InterruptedException) {
-            "cancelled"
+            val folder = checkNotNull(file.parentFile)
+            // Left behind by a video that was cancelled or cut off.
+            folder.listFiles { f -> f.extension == "part" }?.forEach { it.delete() }
+            // Written beside it, then renamed, so a half-made file is never shared. A cancelled video may
+            // still be winding down when the next one starts, so each has a file of its own.
+            val part = File.createTempFile("video", ".part", folder)
+            try {
+                write(part)
+                publish(part) { state.compareAndSet(State.WORKING, State.SAVED) }
+                check(state.get() == State.CANCELLED || part.renameTo(file)) { "could not rename" }
+            } finally {
+                part.delete()
+            }
+            ""
         } catch (e: Exception) {
-            Log.e("GyroGolf", "video failed", e)
+            if (state.get() != State.CANCELLED) Log.e("GyroGolf", "video failed", e)
             e.toString()
         }
-        part.delete()
-        if (!cancelled) done(error)
+        if (state.get() != State.CANCELLED) done(error)
     }
 
     private fun write(part: File) {
@@ -91,6 +102,7 @@ class VideoWriter(
             var fed = false
             var played = 0L
             while (true) {
+                if (state.get() == State.CANCELLED) throw InterruptedException()
                 if (!fed) {
                     val i = codec.dequeueInputBuffer(WAIT_US)
                     if (i >= 0) {

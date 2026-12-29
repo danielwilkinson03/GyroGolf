@@ -44,6 +44,7 @@ var _course_name := ""
 var _replay := ReplayPlayer.new()
 var _video := ReplayVideo.new()
 var _replaying := 0                     ## goes up with each replay; a plan that comes too late is dropped
+var _planning_replay := false
 var _filming := false                   ## a video is being prepared or made
 var _before_replay := {}                ## the view to go back to
 var _work := BackgroundWork.new()
@@ -174,6 +175,7 @@ func _start_replay(args: Dictionary, as_video := false) -> void:
 	var slow: bool = args.get("slow", false) == true
 	var made := {}
 	_filming = as_video
+	_planning_replay = true
 	await _work.run(func() -> void:
 		made.plan = ReplayDirector.plan(replay, angle, slow)
 		made.cues = ReplaySound.cues(replay, made.plan)
@@ -181,6 +183,7 @@ func _start_replay(args: Dictionary, as_video := false) -> void:
 			made.sound = ReplaySound.mix(made.cues, ReplaySound.atmosphere(replay.weather), made.plan.length()))
 	if mine != _replaying:
 		return
+	_planning_replay = false
 	if not replaying():
 		_before_replay = { pos = camera.global_position, dir = -camera.global_basis.z, fov = camera.fov }
 	_live.visible = false
@@ -206,11 +209,13 @@ func _cancel_video() -> void:
 func stop_replay() -> void:
 	_replaying += 1
 	_cancel_video()
-	if not replaying():
+	if not replaying() and not _planning_replay:
 		return
-	_replay.end()
-	_live.visible = true
-	_use(_view if _mode == Mode.ADDRESS else _before_replay)
+	_planning_replay = false
+	if replaying():
+		_replay.end()
+		_live.visible = true
+		_use(_view if _mode == Mode.ADDRESS else _before_replay)
 	_tell_replay({ interrupted = true })
 
 

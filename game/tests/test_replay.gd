@@ -223,7 +223,9 @@ func test_the_live_game_comes_first() -> void:
 	check(stage.camera.global_position.distance_to(stage._view.pos) < 0.01, "the camera is back behind the ball")
 	# Stopped while the cameras are still being planned.
 	stage.replay_command(&"replay", { shot = &"last" })
+	told.clear()
 	stage.handle_event(&"hole", { hole = course.holes[1].to_dict() })
+	check(told.any(func(t: Array) -> bool: return t[0] == &"replay" and t[1].interrupted), "the replay screen hears that it won't come")
 	await tree.create_timer(0.5).timeout
 	check(not stage.replaying(), "a late plan is dropped")
 	check(stage.last_shot() == null, "a new hole starts without replays")
@@ -326,3 +328,36 @@ func test_sounds_match_the_shot() -> void:
 		return most
 	check(loud.call(strike, strike + 0.1) > 4.0 * loud.call(0.2, 0.6), "the strike stands out: %.3f, before %.3f" % [loud.call(strike, strike + 0.1), loud.call(0.2, 0.6)])
 	check(loud.call(0.5, 1.0) > 0.0005, "the course can be heard")
+
+
+## The whole app: the shot of the hole plays over the scorecard, gives way to it, and can be left early.
+func test_shot_of_the_hole_in_the_app() -> void:
+	var app: App = load("res://app/app.tscn").instantiate()
+	add_child(app)
+	await app._prepare_course(course)
+	app.settings.best_replay = true
+	var r := _replay(course.tee_position(course.holes[0], 0), &"DR", -15.0, 0.9)
+	var play := func(hole: int) -> void:
+		app._show(&"hole", { hole = course.holes[hole].to_dict(), index = hole, count = 3, fly_over = false })
+		app._show(&"turn", r.turn.to_dict())
+		app._show(&"shot", { player_id = "a", club_id = &"DR", aim_deg = r.turn.setup.aim_deg, swing = r.swing.to_dict(), shot = r.shot.to_dict() })
+		app.stage._replays[0].value = 1.0
+		app.stage.skip()
+		await wait_until(func() -> bool: return app.stage._mode == ShotStage.Mode.STILL, 10.0)
+		app._show(&"scorecard", { format = &"stroke", holes = [], rows = [], leader = "", summary = "", finished = false })
+	app._show(&"round", { course_id = "demo", course_name = "Test", config = RoundConfig.new().to_dict(), weather = weather.to_dict(), players = [r.player.to_dict()] })
+	await play.call(0)
+	check(app.ui.top() is ReplaySheet, "it opens over the scorecard")
+	await wait_until(func() -> bool: return app.stage.replaying(), 10.0)
+	Engine.time_scale = 20.0
+	check(await wait_until(func() -> bool: return app.ui.top() is ScorecardSheet, 20.0), "then makes way for the scorecard")
+	Engine.time_scale = 1.0
+	check(not app.stage.replaying(), "and the stage is free")
+	await play.call(1)
+	await wait_until(func() -> bool: return app.stage.replaying(), 10.0)
+	app._show(&"hole", { hole = course.holes[2].to_dict(), index = 2, count = 3, fly_over = false })
+	check(not app.stage.replaying() and app.ui.top() is PlayScreen, "the host moves on: a guest moves on too")
+	app.settings.best_replay = false
+	await play.call(2)
+	check(app.ui.top() is ScorecardSheet, "switched off")
+	app.queue_free()

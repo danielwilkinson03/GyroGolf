@@ -127,11 +127,8 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
     fun startVideo(path: String, width: Int, height: Int, fps: Int, sound: ByteArray, soundRate: Int): Boolean {
         val context = activity?.applicationContext ?: return false
         cancelVideo()
-        val file = File(path)
-        video = VideoWriter(file, width, height, fps, sound, soundRate) { error ->
-            val problem = error.ifEmpty { runCatching { Gallery.addVideo(context, file) }.exceptionOrNull()?.toString() ?: "" }
-            send(VIDEO_DONE, problem)
-        }.also { it.start() }
+        val publish = { file: File, confirm: () -> Boolean -> Gallery.addVideo(context, file, confirm) }
+        video = VideoWriter(File(path), width, height, fps, sound, soundRate, publish) { send(VIDEO_DONE, it) }.also { it.start() }
         return true
     }
 
