@@ -101,6 +101,40 @@ check logs
 covered_by 6-share-logs "chooser|resolver"
 adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"
 grep -qF "$MOTION" "$OUT/gyrogolf-log.txt" || fail "the shared log is incomplete"
+adb shell input keyevent BACK; sleep 3
+check card
+covered_by 7-share-card "chooser|resolver"
+adb exec-out cat "/data/data/$APP/files/share/GyroGolf scorecard.png" >"$OUT/8-scorecard.png"
+blank "$OUT/8-scorecard.png" && fail "the scorecard picture is blank"
+adb shell input keyevent BACK; sleep 3
+# A backup goes out through Android's own file picker and comes back the same way.
+tap() { # what it says. Presses it once it is on the screen.
+  local at
+  for _ in $(seq 20); do
+    adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1
+    at=$(adb exec-out cat /sdcard/window.xml | python3 -c '
+import re, sys
+for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    text = re.search(r" text=\"([^\"]*)\"", node)
+    box = re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", node)
+    if text and box and re.fullmatch(sys.argv[1], text[1], re.I):
+        a, b, c, d = map(int, box.groups())
+        print((a + c) // 2, (b + d) // 2)
+        break' "$1")
+    [ -n "$at" ] && { adb shell input tap $at; return; }
+    sleep 1
+  done
+  fail "nothing on the screen says '$1'"
+}
+check save
+covered_by 9-save-backup "documentsui"
+tap "save"
+log_has "\[backup\] saved: true" "the backup was not saved"
+check restore
+covered_by 10-pick-backup "documentsui"
+tap "GyroGolf backup.*"
+log_has "\[backup\] restored: [0-9]+ rounds" "the backup did not come back"
+sleep 3; picture 11-restored
 if adb logcat -d -s godot | grep -E "SCRIPT ERROR"; then fail "script errors"; fi
 adb logcat -d >"$OUT/logcat.txt"
 echo "EMULATOR CHECK OK"

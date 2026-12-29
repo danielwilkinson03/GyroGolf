@@ -274,7 +274,9 @@ func test_backup_restores_into_a_fresh_install() -> void:
 	settings.units = &"metres"
 	settings.profile.calibrated = true
 	settings.profile.full_omega = 17.5
+	App._save("user://practice.dat", { best = 12.5 })
 	var made := await records.make_backup(settings.to_dict())
+	DirAccess.remove_absolute("user://practice.dat")
 	check(made.error == "", made.error)
 	var kept := "user://test_backup.gyrogolf"
 	check(await records.copy_backup(made.path, kept), "copied")
@@ -288,6 +290,8 @@ func test_backup_restores_into_a_fresh_install() -> void:
 	check(got.error == "" and got.rounds == 3 and got.courses == 1 and got.skipped == 0, "%s" % got)
 	check(GameSettings.new().from_dict(got.settings).to_dict() == settings.to_dict(), "settings and the measured swing")
 	check(fresh.rounds.map(func(r: RoundRecord) -> Dictionary: return r.to_dict()) == before, "the same rounds in the same order")
+	check(App._load("user://practice.dat") == { best = 12.5 }, "what other pieces saved")
+	DirAccess.remove_absolute("user://practice.dat")
 	check(CourseLibrary.read_file(fresh.courses_folder.path_join("w123.course")) != null, "the course opens")
 	got = await fresh.restore(kept)
 	check(got.rounds == 0 and got.courses == 0 and fresh.rounds.size() == 3, "a second time adds nothing")
@@ -319,6 +323,7 @@ func test_damaged_and_hostile_backups_change_nothing() -> void:
 	files["not a dictionary"] = _forged({ "earned": var_to_bytes("x") })
 	files["odd settings"] = _forged({ "settings": var_to_bytes({ effects_volume = NAN }) })
 	files["round without a card"] = _forged({ "rounds/1-00ab": var_to_bytes({ version = 1, id = "1-00ab" }) })
+	files["odd practice"] = _forged({ "others/practice.dat": var_to_bytes({ best = INF }) })
 	var climbing := records.rounds[0].to_dict()
 	climbing.id = "../../settings"
 	files["round that climbs out"] = _forged({ "rounds/1-00ab": var_to_bytes(climbing) })

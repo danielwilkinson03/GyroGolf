@@ -15,6 +15,7 @@ var library := CourseLibrary.new()
 var weather := WeatherService.new()
 var session := Session.new()
 var performance := PerformanceGuard.new()
+var records := Records.new()
 var detector := SwingDetector.new()
 var calibration: Calibration
 var game: Game
@@ -33,9 +34,10 @@ var _building := false
 
 func _ready() -> void:
 	_load_settings()
-	for node: Node in [view, stage, audio, library, weather, session, performance, ui]:
+	for node: Node in [view, stage, audio, library, weather, session, performance, records, ui]:
 		node.name = node.get_script().get_global_name()
 		add_child(node)
+	ui.records = records
 	ui.command.connect(_on_command)
 	stage.flyover_finished.connect(func() -> void: _to_game(&"intro_done", {}))
 	stage.shot_finished.connect(func() -> void: _to_game(&"shot_shown", {}))
@@ -68,6 +70,10 @@ func _ready() -> void:
 		performance.device_changed(info)
 		_tell(&"device", info))
 	performance.quality_changed.connect(view.set_quality)
+	records.achieved.connect(func(ids: Array[String]) -> void: _tell(&"notice", { text = ScoreWords.achievement(ids) }))
+	records.round_saved.connect(func(r: RoundRecord, new_bests: Array[String]) -> void:
+		if new_bests.size():
+			_tell(&"notice", { text = ScoreWords.news(new_bests, r, settings.units) }))
 	# Any web page can open a join link, so the player confirms first.
 	Platform.join_link.connect(func(text: String) -> void: _tell(&"join_request", { code = text, in_round = _in_round() }))
 	detector.address_set.connect(func() -> void:
@@ -159,12 +165,56 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			_tell(&"joined", await session.join(str(args.get("code", "")), settings.player))
 		&"leave_lobby":
 			session.leave()
+		&"backup":
+			_back_up(args.get("to") == "file")
+		&"restore":
+			Platform.choose_open(_restore)
+		&"share_card":
+			var saved := records.round_by_id(str(args.get("id", "")))
+			if saved:
+				Platform.share_file(await ScorecardPicture.save(self, saved, settings.units))
 		&"skip":
 			stage.skip()
 		&"remove_player" when session.hosting:
 			session.remove_player(str(args.get("id", "")))
 		_:
 			_to_game(name, args)
+
+
+func _back_up(to_file: bool) -> void:
+	_tell(&"backup", { busy = true, text = "Making the backup…" })
+	var made := await records.make_backup(settings.to_dict())
+	if made.error != "":
+		_tell(&"backup", { busy = false, text = made.error })
+	elif not to_file:
+		_tell(&"backup", { busy = false, text = "The backup is ready to send." })
+		Platform.share_file(made.path)
+	else:
+		_tell(&"backup", { busy = false, text = "" })
+		Platform.choose_save(made.path.get_file(), func(to: String) -> void:
+			if to != "":
+				var ok := await records.copy_backup(made.path, to)
+				Platform.log_line("backup", "saved: %s" % ok)
+				_tell(&"backup", { busy = false, text = "Backup saved." if ok else "The backup couldn't be saved there. Try another folder." }))
+
+
+func _restore(from: String) -> void:
+	if from == "" or _in_round() or _loading:
+		return
+	_tell(&"backup", { busy = true, text = "Reading the backup…" })
+	var got := await records.restore(from)
+	Platform.log_line("backup", "restored: %s" % (got.error if got.error != "" else "%d rounds, %d courses" % [got.rounds, got.courses]))
+	if got.error != "":
+		_tell(&"backup", { busy = false, text = got.error })
+		return
+	settings.from_dict(got.settings)
+	_apply_settings()
+	_save(SETTINGS_PATH, settings.to_dict())
+	library.reload()
+	# The menu again, with the restored name, settings and courses.
+	if not _in_round() and not _loading:
+		_show_menu()
+	_tell(&"notice", { text = ScoreWords.restored(got) })
 
 
 func _to_game(name: StringName, args: Dictionary) -> void:
@@ -276,6 +326,7 @@ func _show(name: StringName, data: Dictionary) -> void:
 		&"round":
 			_loading = false
 			view.set_weather(WeatherState.new().from_dict(data.weather))
+			records.follow(session.my_id if session.connected else "p1")
 			_left_handed.clear()
 			for p: Dictionary in data.players:
 				_left_handed[p.id] = p.left_handed
@@ -296,6 +347,7 @@ func _show(name: StringName, data: Dictionary) -> void:
 				DirAccess.remove_absolute(ROUND_PATH)
 	if game and name in [&"hole", &"outcome"]:
 		_save(ROUND_PATH, game.save_state())
+	records.handle_event(name, data)
 	# The screen first: the stage may answer at once.
 	_tell(name, data)
 	if name == &"turn" and not detector.armed:

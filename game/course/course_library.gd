@@ -108,6 +108,11 @@ func store(course: CourseData) -> bool:
 	return write_file(course, _path(course.id))
 
 
+## Course files were added by something else.
+func reload() -> void:
+	_list.clear()
+
+
 func remove(id: String) -> void:
 	if is_valid_id(id) and FileAccess.file_exists(_path(id)):
 		DirAccess.remove_absolute(_path(id))

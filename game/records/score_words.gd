@@ -52,3 +52,13 @@ static func achievement(ids: Array[String]) -> String:
 	if ids.size() == 1:
 		return "Achievement: %s. %s." % [Achievements.ALL[ids[0]][0], Achievements.ALL[ids[0]][1]]
 	return "%d achievements: %s" % [ids.size(), ", ".join(ids.slice(0, 4).map(func(id: String) -> String: return Achievements.ALL[id][0]))]
+
+
+## What Records.restore() brought back.
+static func restored(got: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for pair: Array in [[got.rounds, "round"], [got.courses, "course"]]:
+		if pair[0]:
+			parts.append(Kit.plural(pair[0], pair[1]))
+	var text := "Restored your settings and swing setup%s." % (", and " + " and ".join(parts) if parts.size() else "")
+	return text + (" %s couldn't be used." % Kit.plural(got.skipped, "course") if got.skipped else "")

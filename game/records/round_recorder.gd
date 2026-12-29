@@ -139,7 +139,7 @@ func _begin(data: Dictionary) -> void:
 		if p.id == me:
 			mine = p
 	var weather: WeatherState = WeatherState.new().from_dict(data.weather)
-	var same: bool = _round.get("course_id") == data.course_id and _round.get("config") == data.config
+	var same: bool = _round.get("course_id") == data.get("course_id", "") and _round.get("config") == data.config
 	if not same:
 		_lengths = {}
 		_holes = {}
@@ -147,7 +147,7 @@ func _begin(data: Dictionary) -> void:
 		_round = {}
 		return
 	_round = {
-		course_id = data.course_id, course_name = data.course_name, config = data.config,
+		course_id = data.get("course_id", ""), course_name = data.course_name, config = data.config,
 		wind_ms = weather.wind_ms, temp_c = weather.temp_c, rain = weather.rain_mm_h > 0.0, difficulty = mine.difficulty, level = mine.level, tee_index = mine.tee_index,
 	}
 

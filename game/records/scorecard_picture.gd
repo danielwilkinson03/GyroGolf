@@ -27,7 +27,9 @@ static func layout(r: RoundRecord, units: StringName) -> Control:
 		margin.add_theme_constant_override("margin_" + side, 64)
 	margin.add_child(Kit.column([Kit.row([Kit.grow(Kit.column([course, under], 4)), plate], 48), result, ScorecardSheet.table(card)], 32))
 	var back := PanelContainer.new()
-	back.add_theme_stylebox_override("panel", Kit.box(Kit.INK, 0, 0))
+	var ink := StyleBoxFlat.new()
+	ink.bg_color = Kit.INK
+	back.add_theme_stylebox_override("panel", ink)
 	back.theme = Kit.theme()
 	back.custom_minimum_size.x = WIDTH
 	back.add_child(margin)

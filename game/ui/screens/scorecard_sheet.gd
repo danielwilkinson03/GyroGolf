@@ -18,6 +18,8 @@ func build() -> void:
 	var action: Array = []
 	if _kind == &"round_over":
 		action = [Kit.button("Finish", _finish, "Primary")]
+		if ui.records and ui.records.latest:
+			action.push_front(Kit.button("Share", func() -> void: send(&"share_card", { id = ui.records.latest.id })))
 	elif _kind == &"scorecard" and ui.leads():
 		action = [Kit.button("See the result" if card.finished else "Next hole", func() -> void: send(&"next"), "Primary")]
 	elif _kind == &"scorecard":

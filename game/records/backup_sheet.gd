@@ -15,12 +15,15 @@ func build() -> void:
 	var save := Kit.row([_buttons[1], _buttons[0]])
 	for b in _buttons:
 		b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	# It replaces the settings a round is being played with.
+	var in_round := not ui.page() is HomeScreen
+	_buttons[2].visible = not in_round
 	page("Back up and restore", Kit.scroll(Kit.column([
 		Kit.label("Back up", "Heading"),
 		Kit.label("One file with your rounds, achievements, settings, swing setup and the courses you added. Send a copy to Drive or your email, so you still have it if you lose this phone. It holds the players' names from your scorecards.", "Body", true),
 		save, _status,
 		Kit.label("Restore", "Heading"),
-		Kit.label("Pick a backup file on this phone. If it is in Drive or an email, download it first.", "Body", true),
+		Kit.label("Leave your round first. You can resume it afterwards." if in_round else "Pick a backup file on this phone. If it is in Drive or an email, download it first.", "Body", true),
 		_buttons[2],
 	])))
 

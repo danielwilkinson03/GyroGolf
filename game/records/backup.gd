@@ -7,6 +7,10 @@ class_name Backup
 ## about who made the file, so every part is also checked like a stranger's. Nothing on the phone
 ## changes until all of it has been read. All functions here are slow: call them from a worker thread.
 
+## Files other pieces keep in user://. Each is one saved Dictionary, and its owner must cope with odd
+## values in it. A restore replaces them.
+const OTHERS: Array[String] = ["practice.dat"]
+
 const EXTENSION := "gyrogolf"
 const VERSION := 1
 const _MAGIC := "GYROGOLF"
@@ -24,6 +28,10 @@ static func write(path: String, settings: Dictionary, rounds: Array[RoundRecord]
 	var small := { "settings": var_to_bytes(settings), "earned": var_to_bytes(earned) }
 	for r in rounds:
 		small["rounds/" + r.id] = var_to_bytes(r.to_dict())
+	for other in OTHERS:
+		var saved := App._load("user://" + other)
+		if not saved.is_empty():
+			small["others/" + other] = var_to_bytes(saved)
 	var index := []
 	for name: String in small:
 		index.append([name, small[name].size()])
@@ -66,8 +74,8 @@ static func copy(from: String, to: String) -> bool:
 	return _is_undamaged(to)
 
 
-## {error, settings, rounds: Array[RoundRecord], earned, courses: paths in `staging`, skipped: courses
-## that can't be used}. With an error there is nothing else to use.
+## {error, settings, rounds: Array[RoundRecord], earned, courses: paths in `staging`, others: file
+## name -> what is in it, skipped: courses that can't be used}. With an error there is nothing else to use.
 static func read(path: String, staging: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if not f:
@@ -86,7 +94,7 @@ static func read(path: String, staging: String) -> Dictionary:
 	if not (head is Dictionary and head.get("files") is Array) or head.files.size() > _MAX_FILES:
 		return ODD
 	var end := length - _HASH_SIZE
-	var out := { error = "", settings = {}, rounds = [] as Array[RoundRecord], earned = {}, courses = PackedStringArray(), skipped = 0 }
+	var out := { error = "", settings = {}, rounds = [] as Array[RoundRecord], earned = {}, courses = PackedStringArray(), others = {}, skipped = 0 }
 	for entry: Variant in head.files:
 		if not (entry is Array and entry.size() == 2 and entry[0] is String and entry[1] is int):
 			return ODD
@@ -114,6 +122,10 @@ static func read(path: String, staging: String) -> Dictionary:
 			for id: Variant in value:
 				if Achievements.ALL.has(id) and value[id] is int:
 					out.earned[id] = value[id]
+		elif name.trim_prefix("others/") in OTHERS:
+			if not NetGuard._sane(value):
+				return ODD
+			out.others[name.trim_prefix("others/")] = value
 		elif name.begins_with("rounds/"):
 			var r := RoundRecord.read(value)
 			if not r:

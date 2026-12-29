@@ -55,3 +55,15 @@ func _on_link(text: String) -> void:
 			_app.ui.command.emit(&"cast", {})
 		"logs":
 			_app.ui.command.emit(&"share_logs", {})
+		"card":
+			var row := { id = "p1", name = "Alex", color = Color.WHITE, scores = { 1: 4, 2: 5, 3: 3 } }
+			var r := RoundRecord.read({ version = 1, id = "1-00ab", at = 1, me = "p1", course_name = "GyroGolf Links",
+				card = { format = &"stroke", holes = [{ number = 1, par = 4 }, { number = 2, par = 4 }, { number = 3, par = 4 }], rows = [row] } })
+			if not _app.records.round_by_id(r.id):
+				_app.records.rounds.append(r)
+			_app.ui.command.emit(&"share_card", { id = r.id })
+		"save":
+			_app.ui.command.emit(&"backup", { to = "file" })
+		"restore":
+			_app.ui.command.emit(&"leave_round", {})
+			_app.ui.command.emit(&"restore", {})

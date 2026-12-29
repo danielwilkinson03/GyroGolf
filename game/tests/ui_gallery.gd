@@ -237,7 +237,6 @@ func history(count := 24) -> void:
 	for i in count:
 		var n := 9 if i % 5 == 3 else 18
 		var c := card(n, n, 1 + i % 4, &"stroke" if i % 4 != 2 else &"match")
-		c.summary = "Alex wins 3 & 2" if c.rows.size() > 1 else ""
 		var row: Dictionary = c.rows[0]
 		row.picked_up = []
 		var stats := {}
@@ -246,6 +245,9 @@ func history(count := 24) -> void:
 			row.scores[h.number] = h.par + [0, 1, 0, 1, 2, 0, -1, 1][rng.randi_range(0, 7)] + int(rng.randf() < i * 0.02)
 			stats[h.number] = { strokes = row.scores[h.number], holed = true, putts = rng.randi_range(1, 3), fairway = -1 if h.par == 3 else rng.randi_range(0, 1), green = rng.randf() < 0.4,
 				penalties = int(rng.randf() < 0.06), sand = rng.randf() < 0.15, drive_m = 0.0 if h.par == 3 else rng.randf_range(180.0, 250.0), putt_m = rng.randf_range(0.3, 9.0), chip_m = 0.0, near_m = rng.randf_range(1.0, 15.0) if h.par == 3 else -1.0 }
+		var totals: Array = c.rows.map(func(other: Dictionary) -> int: return other.scores.values().reduce(func(a: int, b: int) -> int: return a + b))
+		c.leader = c.rows[totals.find(totals.min())].id
+		c.summary = "%s wins" % c.rows[totals.find(totals.min())].name if c.rows.size() > 1 else ""
 		var at := 1766000000 - i * 260000
 		ui.records.rounds.append(RoundRecord.read({ version = 1, id = "%d-00ab" % at, at = at, me = "a", course_id = "demo", difficulty = &"normal", stats = stats, card = c, wind_ms = 3.6, temp_c = 19.0,
 			course_name = "The Royal and Ancient Championship Links at Example Head" if long_names else ["GyroGolf Links", "Pinewood Muni", "Lakeside Nine"][i % 3] }))

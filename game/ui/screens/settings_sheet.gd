@@ -19,6 +19,7 @@ func build() -> void:
 		Kit.setting("Game sounds", _volume("effects_volume")),
 		Kit.setting("Course sounds", _volume("ambience_volume")),
 		Kit.setting("Vibration", Kit.choice({ true: "On", false: "Off" }, s.haptics, _change.bind("haptics"))),
+		Kit.setting("Backup", _left(Kit.button("Back up and restore", func() -> void: ui.open(BackupSheet.new())))),
 		Kit.setting("Problems", Kit.column([
 			Kit.choice_buttons([["Send logs", func() -> void: send(&"share_logs")], ["Record swings", func() -> void: ui.open(RecordSheet.new())]]),
 			Kit.label("Logs say what the app did. They hold no names or places.", "Small", true)], 8)),

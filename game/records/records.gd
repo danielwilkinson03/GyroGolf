@@ -20,6 +20,9 @@ var rounds: Array[RoundRecord] = []
 ## Achievement id -> when it was earned, in seconds since 1970.
 var earned := {}
 
+## The round that has just ended, until the next one starts. Null if it wasn't kept.
+var latest: RoundRecord
+
 var _recorder := RoundRecorder.new()
 var _par := 4
 var _work := BackgroundWork.new()
@@ -38,6 +41,7 @@ func follow(player_id: String) -> void:
 ## Every round event, from our own game or the host's.
 func handle_event(name: StringName, data: Dictionary) -> void:
 	if name == &"round":
+		latest = null
 		var me := _recorder.me
 		_recorder = RoundRecorder.new()
 		var saved := _load(folder.path_join(PROGRESS))
@@ -94,7 +98,8 @@ func copy_backup(from: String, to: String) -> bool:
 
 
 ## Awaitable. {error, settings, rounds: how many were new, courses: how many were new, skipped}. Adds
-## to what is on the phone: no round, achievement or course is lost. The caller takes over the settings.
+## to what is on the phone: no round, achievement or course is lost. The caller takes over the settings,
+## and has the owners of Backup.OTHERS read their files again.
 func restore(path: String) -> Dictionary:
 	const STAGING := "user://restore"
 	var out: Array[Dictionary] = [{}]
@@ -112,6 +117,8 @@ func restore(path: String) -> Dictionary:
 		if not FileAccess.file_exists(place) and DirAccess.rename_absolute(staged, place) == OK:
 			new_courses += 1
 	_empty(STAGING)
+	for other: String in found.others:
+		App._save("user://" + other, found.others[other])
 	var new_rounds := 0
 	for r: RoundRecord in found.rounds:
 		if not round_by_id(r.id):
@@ -129,9 +136,13 @@ func _finish(card: Dictionary) -> void:
 	var r := _recorder.finish(card, int(Time.get_unix_time_from_system()))
 	_recorder = RoundRecorder.new()
 	DirAccess.remove_absolute(folder.path_join(PROGRESS))
-	# A phone that reconnects while the result is showing is told about it again.
-	if not r or (rounds.size() and r.at - rounds[0].at < REPEAT_S and r.course_id == rounds[0].course_id and _scores(r) == _scores(rounds[0])):
+	if not r:
 		return
+	# A phone that reconnects while the result is showing is told about it again.
+	if rounds.size() and r.at - rounds[0].at < REPEAT_S and r.course_id == rounds[0].course_id and _scores(r) == _scores(rounds[0]):
+		latest = rounds[0]
+		return
+	latest = r
 	var before := GolfStats.bests(rounds)
 	rounds.push_front(r)
 	_save(_round_path(r.id), r.to_dict())

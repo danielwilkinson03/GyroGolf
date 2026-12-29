@@ -23,6 +23,7 @@ func _fill() -> void:
 		menu.add_child(_item("Set up your swing (1 minute)", func() -> void: ui.open(CalibrationSheet.new())))
 	menu.add_child(_item("New round" if ui.can_resume else "Play", func() -> void: ui.show_page(SetupScreen.new())))
 	menu.add_child(_item("Play with other phones", func() -> void: ui.show_page(LobbyScreen.new())))
+	menu.add_child(_item("Your scores", func() -> void: ui.show_page(HistoryScreen.new())))
 	menu.add_child(_item("Find a course", func() -> void: ui.show_page(CoursesScreen.new())))
 	menu.add_child(_item("How to play", func() -> void: ui.open(HelpSheet.new(0))))
 
