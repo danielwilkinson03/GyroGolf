@@ -116,7 +116,7 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
-	performance.watch(delta, ui.hides_course(), detector.armed or stage.moving())
+	performance.watch(delta, ui.hides_course() and not stage.moving(), detector.armed or stage.moving())
 	if detector.armed:
 		ui.set_meter(detector.progress())
 

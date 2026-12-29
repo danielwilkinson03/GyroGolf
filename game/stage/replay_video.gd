@@ -70,7 +70,7 @@ func begin(player: ReplayPlayer, main: StageCamera, caption: Dictionary, sound: 
 	_drawn = 0
 	_delivered = 0
 	_warm = WARM_UP
-	var root := main.get_viewport()
+	var root := main.get_window()
 	_screen.size = _pick_size(root)
 	_screen.msaa_3d = root.msaa_3d
 	_screen.anisotropic_filtering_level = root.anisotropic_filtering_level
@@ -170,7 +170,8 @@ func _close() -> void:
 
 
 ## Full HD, or less where the game itself already draws less to keep up.
-func _pick_size(root: Viewport) -> Vector2i:
+static func _pick_size(root: Window) -> Vector2i:
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		return Vector2i(640, 360)      # an emulator
-	return Vector2i(1920, 1080) if root.scaling_3d_scale > 0.81 else Vector2i(1280, 720)
+	var lines := root.scaling_3d_scale * mini(root.size.x, root.size.y)
+	return Vector2i(1920, 1080) if lines > 0.81 * minf(CourseView.MOST_LINES, mini(root.size.x, root.size.y)) else Vector2i(1280, 720)

@@ -72,3 +72,34 @@ func test_a_course_behind_a_menu_is_not_drawn() -> void:
 	check(levels.is_empty(), "an easy menu doesn't raise the quality")
 	guard.watch(0.02, false, false)
 	check(not get_viewport().disable_3d and not OS.low_processor_usage_mode, "back when the menu closes")
+
+
+func test_a_hot_phone_gets_simpler_pictures_at_rest_too() -> void:
+	_begin()
+	guard.device_changed({ thermal = 3, power_saver = false })
+	guard.watch(20.0, false, false)
+	_play(33.4, 1)
+	check(levels == [&"low"], "while aiming: %s" % [levels])
+	guard._set_level(2)
+	levels.clear()
+	guard.watch(0.02, true, false)
+	_play(16.7, 1)
+	check(levels == [&"medium"], "and in a menu: %s" % [levels])
+	guard.device_changed({ thermal = 0, power_saver = false })
+	guard.watch(0.02, false, false)
+
+
+func test_videos_are_full_hd_on_sharper_screens() -> void:
+	var root := Window.new()
+	for short: int in [720, 1080, 1344, 1440]:
+		root.size = Vector2i(short, short * 2)
+		var most := minf(1.0, CourseView.MOST_LINES / short)
+		root.scaling_3d_scale = most
+		check(ReplayVideo._pick_size(root).x == 1920 or _emulator(), "high at %d" % short)
+		root.scaling_3d_scale = most * 0.8
+		check(ReplayVideo._pick_size(root).x == 1280 or _emulator(), "medium at %d" % short)
+	root.free()
+
+
+func _emulator() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"

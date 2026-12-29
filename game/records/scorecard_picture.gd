@@ -50,7 +50,9 @@ static func save(under: Node, r: RoundRecord, units: StringName) -> String:
 		await under.get_tree().process_frame
 	port.size.y = ceili(picture.get_combined_minimum_size().y)
 	for i in 2:
-		await RenderingServer.frame_post_draw
+		await under.get_tree().process_frame
+	# A menu where nothing changes isn't redrawn by itself, so waiting for the next picture could take forever.
+	RenderingServer.force_draw(false)
 	var image := port.get_texture().get_image()
 	port.queue_free()
 	if not image:
