@@ -60,7 +60,7 @@ carries its own credit line, which the app must show.
   photos served by the U.S. Geological Survey, public domain (https://imagery.nationalmap.gov/).
   Some fairways and tall grass at Wabaunsee Pines come from the same photos. Hole lengths and pars
   checked against scorecards.
-- **Corrections to the season's courses** (`art/courses/fixes/`): tees, bunkers, a fairway and a pond drawn from U.S.
+- **Corrections to the season's and other famous courses** (`art/courses/fixes/`): tees, bunkers, a fairway and a pond drawn from U.S.
   Department of Agriculture NAIP aerial photos, public domain
   (https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer). Pars and yardages are facts
   from published scorecards; no scorecard or course guide drawing was copied.

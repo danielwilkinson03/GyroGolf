@@ -138,9 +138,8 @@ static func _fit_back_tee(c: CourseData, h: HoleData, wanted: float, added: Arra
 	var best_cost := absf(h.length_m - wanted) - 3.0
 	for a in c.areas:
 		# The tee of a par 3, or one that was drawn, can stand well to the side of the others, if no other hole starts there.
-		var widest := 35.0
-		if (h.par == 3 or a in added) and not c.holes.any(func(o: HoleData) -> bool: return o != h and Array(o.tees).any(func(t: Vector2) -> bool: return Shapes.contains(a.rings, t))):
-			widest = 90.0
+		var shared := c.holes.any(func(o: HoleData) -> bool: return o != h and Array(o.tees).any(func(t: Vector2) -> bool: return Shapes.contains(a.rings, t)))
+		var widest := 90.0 if (h.par == 3 or a in added) and not shared else 35.0
 		if a.surface != Surface.TEE or Shapes.bounds(a.rings[0]).grow(1.0).get_center().distance_to(h.line[0]) > 150.0:
 			continue
 		for s in Shapes.spans(a.rings, Vector2.ZERO + c.origin, 1.0, int(c.size_m().x), int(c.size_m().y)):
@@ -150,8 +149,8 @@ static func _fit_back_tee(c: CourseData, h: HoleData, wanted: float, added: Arra
 				if Shapes.edge_distance(a.rings[0], p) < 1.7 or aside > widest or (p - next).dot(back) < 0.0:
 					continue
 				var length := p.distance_to(next) + rest
-				# Far behind the card is another hole's tee.
-				if length > wanted + 30.0 and length > h.length_m:
+				# Well behind the card is another hole's tee.
+				if length > wanted + (15.0 if shared else 30.0) and length > h.length_m:
 					continue
 				var cost := absf(length - wanted) + aside * 0.12 - minf(Shapes.edge_distance(a.rings[0], p), 3.0) * 0.5
 				if cost < best_cost:
