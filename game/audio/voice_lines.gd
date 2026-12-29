@@ -612,6 +612,7 @@ const TAKES: Dictionary[StringName, int] = {
 	&"tv_out": 5,
 	&"tv_picked_up": 3,
 	&"tv_drop": 3,
+	&"tv_gimme": 5,
 	&"tv_putt_short": 6,
 	&"tv_putt_past": 6,
 	&"tv_putt_near": 9,

@@ -53,15 +53,14 @@ var _caddie := CaddieVoice.new(_booth)
 var _tv := Commentary.new(_booth)
 var _music := Music.new()
 var _switches := { caddie = true, tv = true, music = true }
-var _difficulty: Dictionary[String, StringName] = {}   ## player id -> difficulty
+var _difficulty: Dictionary[String, StringName] = {}   ## player id -> difficulty, computer golfers left out
+var _mode: StringName = &"round"       ## see RoundConfig.mode
 ## This phone's player when several phones play together, else "".
 var _me := ""
 var _hosting := false
 
 var _outcome := {}                     ## what the ending sounds need, held until the ball is at rest
 
-## yards or metres, for what the caddie says.
-var units: StringName = &"yards"
 
 func _ready() -> void:
 	_make_bus(EFFECTS)
@@ -101,12 +100,16 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			_weather = WeatherState.new().from_dict(data.weather)
 			_turn = null
 			_difficulty.clear()
-			for p: Dictionary in data.get("players", []):
-				_difficulty[str(p.get("id", ""))] = StringName(str(p.get("difficulty", "")))
+			for d: Dictionary in data.get("players", []):
+				var p: PlayerInfo = PlayerInfo.new().from_dict(d)
+				if p.rival == &"":
+					_difficulty[p.id] = p.difficulty
+			_mode = RoundConfig.new().from_dict(data.get("config", {})).mode
 			_booth.stop()
 			_booth.unhush()
 			_caddie.new_round()
-			_tv.new_round(_weather)
+			if _full_round():
+				_tv.new_round(_weather)
 			_music.place = Music.BETWEEN
 			_next_bird = _clock + randf_range(1.0, 3.0)
 			_next_thunder = _clock + randf_range(6.0, 20.0)
@@ -119,7 +122,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			_booth.unhush()
 			_booth.next_hole()
 			_music.place = Music.BETWEEN
-			if data.has("hole"):
+			if _full_round() and data.get("fly_over", true) and data.has("hole"):
 				var hole: HoleData = HoleData.new().from_dict(data.hole)
 				_tv.hole(hole.number, hole.par, data.get("index", 0), data.get("count", 1))
 		&"turn":
@@ -140,12 +143,14 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"scorecard":
 			_play(&"ui_scorecard", -13.0)
 			_music.place = Music.BETWEEN
-			_tv.scorecard(data)
+			if _full_round():
+				_tv.scorecard(data)
 		&"round_over":
 			_play(&"ui_round_over", -9.0)
 			_play(&"clap_big", -13.0)
 			_music.place = Music.BETWEEN
-			_tv.round_over(data)
+			if _full_round():
+				_tv.round_over(data)
 		&"menu":
 			_booth.stop()
 			_booth.unhush()
@@ -190,11 +195,6 @@ func shot_time(t: float) -> void:
 		_at_rest = true
 		if not _outcome.is_empty():
 			_finish_shot()
-
-
-## Three separate switches from the settings. STUB: group 5.
-func set_switches(_caddie: bool, _commentary: bool, _music: bool) -> void:
-	pass
 
 
 func set_volume(effects: float, ambience: float) -> void:
@@ -272,8 +272,8 @@ func _on_turn(turn: TurnInfo) -> void:
 	var before := _turn
 	_turn = turn
 	_end_shot() # The stage drops its shot too.
-	if _me == "" or turn.player_id == _me:
-		_caddie.turn(turn, _weather, _difficulty.get(turn.player_id, &"normal"))
+	if _has_caddie(turn.player_id):
+		_caddie.turn(turn, _weather, _difficulty[turn.player_id])
 	if not before or before.player_id != turn.player_id or before.stroke != turn.stroke or before.hole != turn.hole:
 		_after_swing()
 		_play(&"ui_turn", -15.0)
@@ -324,7 +324,7 @@ func _strike(club: StringName, swing: SwingResult, shot: ShotResult, aim_deg: fl
 	_shot = shot
 	_next_hit = 0
 	_after_swing()
-	if _turn:
+	if _turn and not _just_hitting_balls():
 		_tv.strike(_turn, shot, aim_deg, swing.strike)
 	_finish_hits(shot)
 	if Clubs.is_putter(club):
@@ -404,11 +404,11 @@ func _finish_shot() -> void:
 	_end_shot()
 	if data.get("penalty", 0) > 0:
 		_play(&"ui_penalty", -13.0)
-	if _turn:
+	if _turn and not _just_hitting_balls():
 		var moment := _moment(data, shot)
 		if _booth.on[Booth.TV]:
 			_tv.result(moment)
-		elif _me == "" or _turn.player_id == _me:
+		elif _has_caddie(_turn.player_id):
 			_caddie.react(moment)
 	if not shot or not _turn:
 		return
@@ -421,13 +421,28 @@ func _finish_shot() -> void:
 		_play(&"clap_small", -10.0)
 
 
+## A round with holes and a score, not a contest for one shot.
+func _full_round() -> bool:
+	return _mode in [&"round", &"daily"]
+
+
+## On the range and the practice green, ball after ball, talk would only get in the way.
+func _just_hitting_balls() -> bool:
+	return _mode in [&"range", &"green"]
+
+
+## People get advice, on their own phone.
+func _has_caddie(player_id: String) -> bool:
+	return not _just_hitting_balls() and _difficulty.has(player_id) and (_me == "" or player_id == _me)
+
+
 ## What just happened, for the people who talk about it. `shot` is false for a drop or a pick-up.
 func _moment(data: Dictionary, shot: ShotResult) -> Dictionary:
 	var strokes: int = data.get("strokes", 0)
 	var out := {
 		strokes = strokes, to_par = strokes - _turn.par, penalty = data.get("penalty", 0), done = data.get("done", false),
 		stroke = _turn.stroke, lie = _turn.lie, putting = _turn.putting, from_m = _turn.distance_m,
-		shot = shot != null, holed = false, outcome = ShotResult.REST, end_surface = _turn.lie, left_m = _turn.distance_m, travelled_m = 0.0,
+		shot = shot != null, holed = false, gimme = bool(data.get("gimme", false)), outcome = ShotResult.REST, end_surface = _turn.lie, left_m = _turn.distance_m, travelled_m = 0.0,
 	}
 	if shot:
 		out.holed = shot.outcome == ShotResult.HOLED

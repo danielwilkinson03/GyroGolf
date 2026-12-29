@@ -25,11 +25,16 @@ func _listen() -> Array[StringName]:
 func _round(difficulty := &"normal", weather := {}, players := 1) -> void:
 	var list := []
 	for i in players:
-		var p := PlayerInfo.new()
-		p.id = "p%d" % (i + 1)
+		var p := _player("p%d" % (i + 1))
 		p.difficulty = difficulty
 		list.append(p.to_dict())
 	audio.handle_event(&"round", { weather = WeatherState.new().from_dict(weather).to_dict(), players = list })
+
+
+func _player(id: String) -> PlayerInfo:
+	var p := PlayerInfo.new()
+	p.id = id
+	return p
 
 
 func _hole(number := 1, par := 4, index := 0) -> void:
@@ -162,6 +167,7 @@ func test_commentary_follows_the_shot() -> void:
 	var tee := { stroke = 1, lie = Surface.TEE, par = 4, distance_m = 380.0, pin = Vector3(0, 0, -380) }
 	var approach := { distance_m = 140.0, pin = Vector3(0, 0, -140) }
 	var putt := { putting = true, lie = Surface.GREEN, distance_m = 4.0, pin = Vector3(0, 0, -4), stroke = 3 }
+	var chip := { distance_m = 25.0, pin = Vector3(0, 0, -25), lie = Surface.BUNKER }
 	for c: Array in [
 		[tee, _shot(Vector3(0, 0, -230), Surface.FAIRWAY), {}, [&"tv_air_drive", &"tv_fairway"]],
 		[tee, _shot(Vector3(0, 0, -280), Surface.FAIRWAY), {}, [&"tv_air_drive", &"tv_big_drive"]],
@@ -171,6 +177,10 @@ func test_commentary_follows_the_shot() -> void:
 		[approach, _shot(Vector3(0, 0, -139), Surface.GREEN), {}, [&"tv_air_flag", &"tv_stiff"]],
 		[approach, _shot(Vector3(0, 0, -128), Surface.GREEN), {}, [&"tv_green"]],
 		[approach, _shot(Vector3(0, 0, -140), Surface.GREEN, ShotResult.HOLED), {}, [&"tv_air_flag", &"tv_holed_out", &"tv_eagle"]],
+		[chip, _shot(Vector3(0, 0, -24), Surface.GREEN), {}, [&"tv_chip_close"]],
+		[chip, _shot(Vector3(0, 0, -15), Surface.GREEN), {}, [&"tv_sand_out"]],
+		[putt, _shot(Vector3(0, 0, -4.4), Surface.GREEN), { gimme = true, done = true }, [&"tv_gimme"]],
+		[putt, _shot(Vector3(0, 0, -4.4), Surface.GREEN), { done = true }, [&"tv_picked_up"]],
 		[putt, _shot(Vector3(0, 0, -4), Surface.GREEN, ShotResult.HOLED), {}, [&"tv_birdie"]],
 		[putt, _shot(Vector3(0, 0, -1), Surface.GREEN), {}, [&"tv_putt_short"]],
 		[putt, _shot(Vector3(0, 0, -7), Surface.GREEN), {}, [&"tv_putt_past"]],
@@ -308,6 +318,31 @@ func test_guests_leave_the_show_to_the_host() -> void:
 	check(&"tv_hole_2_4" in _listen(), "the host hears the commentator")
 	audio.handle_event(&"lobby", { players = [], hosting = false, you = "" })
 	check(audio._music.on, "and after leaving, everyone has their own again")
+
+
+func test_practice_and_contests() -> void:
+	_start()
+	var play := func(mode: StringName) -> Array[StringName]:
+		var c := RoundConfig.new()
+		c.mode = mode
+		audio.handle_event(&"round", { weather = WeatherState.new().to_dict(), players = [_player("p1").to_dict()], config = c.to_dict() })
+		_hole()
+		_play_shot(_turn(), _shot(Vector3(0, 0, -129), Surface.GREEN))
+		return _listen()
+	check(play.call(&"range").is_empty() and play.call(&"green").is_empty(), "peace and quiet for practice")
+	var contest: Array[StringName] = play.call(&"closest")
+	check(&"tv_stiff" in contest and not contest.any(func(l: StringName) -> bool: return l.begins_with("tv_hole") or l.begins_with("tv_welcome")), "a contest gets the shot, not the round: %s" % [contest])
+	check(&"tv_welcome" in play.call(&"daily"), "the daily challenge is a round")
+
+
+func test_no_advice_for_computer_golfers() -> void:
+	_start()
+	var bot := _player("p1")
+	bot.rival = &"tour"
+	audio.handle_event(&"round", { weather = WeatherState.new().to_dict(), players = [bot.to_dict()] })
+	_listen()
+	audio.handle_event(&"turn", _turn().to_dict())
+	check(_listen().is_empty(), "computer golfers know what they're doing")
 
 
 func test_music_makes_room() -> void:

@@ -141,6 +141,7 @@ TV = {
     "out": ["That's out of bounds.", "Oh dear, that's gone off the property.", "Out of bounds, and that will hurt.", "That one's left the course altogether.", "Beyond the boundary. A real setback."],
     "picked_up": ["And that's a pick-up. On to the next.", "Sometimes that's the wise decision.", "That ball's going in the pocket."],
     "drop": ["Taking the penalty, and dropping out of trouble.", "That's unplayable, so there's a drop to come.", "A sensible drop."],
+    "gimme": ["That's good. Pick it up.", "Close enough. That one's given.", "No need to putt that.", "And that will be conceded.", "Nobody will ask for that one to be holed."],
     # Putts.
     "putt_short": ["Never got there.", "Short. It needed a bit more.", "That's come up shy.", "Oh, hit it! Just didn't have the legs.", "Left out in front.", "A little timid, that one."],
     "putt_past": ["That's run on past the hole.", "Too much on that one.", "There's still some work to do coming back.", "Oh, that's got away a little.", "Good pace it was not.", "That's gone racing by."],

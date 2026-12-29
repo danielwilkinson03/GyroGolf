@@ -18,7 +18,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | `render/`, `assets/`, `/art/` | `CourseView` | Ground, grass, trees, water, sky, rain, and all models and materials, including the golfer |
 | `stage/` | `ShotStage` | Cameras, balls, tracer, aim line, flyover, placing and animating the golfer |
 | `ui/` | `GameUi` | Every menu, read-out and screen |
-| `audio/` | `GameAudio` | Sound |
+| `audio/` | `GameAudio` | Sound effects, the talking caddie, the commentator and the music |
 | `net/` | `Session` | Several phones in one round |
 | `practice/` | `Practice`, `PracticeBook`, `PracticePanel`, `PracticeScenery` | Driving range, putting green, contests, daily challenge: everything played with a `RoundConfig.mode` other than `round` |
 | `coach/` | `SwingCoach`, `ClubDistances` | The player's own distances, advice, swing replay |
@@ -84,6 +84,12 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - `Golfer.wear(look, shirt)` on the model's root picks skin, hair, cap and trousers from 8 looks (any whole number, such as the player's place) and dyes the shirt in the player's colour.
 - Three detail levels swap by distance from the camera (`Golfer.DETAIL_ENDS`). Everything is at most 35,000 triangles up close.
 - Bone `club`: origin at the butt of the grip, +Y down the shaft, face toward -Z at address. Club models in `assets/items/club_*.glb` use the same origin and axes.
+
+## Voices and music
+- Every line is a recording in the app (`audio/voice/`), so nothing is synthesised on the phone and it works offline. `source/make_voices.py` holds the words and makes the recordings and `voice_lines.gd`.
+- `Booth` is the one microphone: the caddie and the commentator queue there, so they can't overlap. It starts nothing new once a player gets ready to swing, is silent from the address on, and doesn't reuse a recording within 4 holes. Facts, such as distances, are exempt.
+- `CaddieVoice` speaks before a shot and `Commentary` after it. Both only read events. The caddie tells no more than the screen: on pro difficulty nothing about wind or slope.
+- With several phones, only the host's phone, the one on the TV, has commentary and music, and each phone's caddie talks to its own player.
 
 ## Several phones in one round
 The guide to the messages is at the top of `game/net/session.gd`. What the other pieces need to know:

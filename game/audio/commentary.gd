@@ -56,8 +56,10 @@ func shot_time(t: float) -> void:
 ## The ball is at rest. `moment` is described in GameAudio._moment().
 func result(moment: Dictionary) -> void:
 	_air.clear()
-	var lines := _score(moment) if moment.holed else _place(moment)
-	_booth.say(Booth.TV, lines, 3.0)
+	if moment.holed:
+		_booth.say(Booth.TV, _score(moment), 3.0)
+	else:
+		_booth.say(Booth.TV, [_place(moment)], 3.0)
 
 
 func scorecard(card: Dictionary) -> void:
@@ -127,40 +129,42 @@ static func _score(m: Dictionary) -> Array[StringName]:
 	return out
 
 
-static func _place(m: Dictionary) -> Array[StringName]:
+static func _place(m: Dictionary) -> StringName:
 	if not m.shot:
-		return [&"picked_up" if m.done else &"drop"]
+		return &"picked_up" if m.done else &"drop"
 	if m.outcome == ShotResult.WATER:
-		return [&"water"]
+		return &"water"
 	if m.outcome == ShotResult.OUT:
-		return [&"out"]
+		return &"out"
+	if m.gimme:
+		return &"gimme"
 	if m.done:
-		return [&"picked_up"]
+		return &"picked_up"
 	if m.putting:
 		if m.left_m < 0.7:
-			return [&"putt_near"]
+			return &"putt_near"
 		if m.left_m > 1.5:
-			return [&"putt_past" if m.travelled_m > m.from_m else &"putt_short"]
-		return []
+			return &"putt_past" if m.travelled_m > m.from_m else &"putt_short"
+		return &""
 	match int(m.end_surface):
 		Surface.GREEN:
 			if m.from_m < 45.0:
-				return [&"chip_close"] if m.left_m < 2.5 else [&"sand_out"] if m.lie == Surface.BUNKER else []
-			return [&"stiff" if m.left_m < 1.5 else &"close" if m.left_m < 5.0 else &"green"]
+				return &"chip_close" if m.left_m < 2.5 else &"sand_out" if m.lie == Surface.BUNKER else &""
+			return &"stiff" if m.left_m < 1.5 else &"close" if m.left_m < 5.0 else &"green"
 		Surface.FAIRWAY:
 			if m.lie == Surface.TEE:
-				return [&"big_drive" if m.travelled_m > BIG_DRIVE else &"fairway"]
-			return [&"advance"] if m.travelled_m > 60.0 else []
+				return &"big_drive" if m.travelled_m > BIG_DRIVE else &"fairway"
+			return &"advance" if m.travelled_m > 60.0 else &""
 		Surface.FRINGE:
-			return [&"fringe"]
+			return &"fringe"
 		Surface.BUNKER:
-			return [&"bunker"]
+			return &"bunker"
 		Surface.ROUGH:
-			return [&"rough"] if m.lie != Surface.ROUGH else []
+			return &"rough" if m.lie != Surface.ROUGH else &""
 		Surface.DEEP_ROUGH:
-			return [&"deep"]
+			return &"deep"
 		Surface.WOODS:
-			return [&"trees"]
+			return &"trees"
 		Surface.PATH:
-			return [&"path"]
-	return []
+			return &"path"
+	return &""
