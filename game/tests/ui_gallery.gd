@@ -11,6 +11,7 @@ var sent: Array = []                   ## [name, args] of every command
 var tv := false
 var long_names := false
 var weather := WeatherState.new()
+var mulligans := 0                     ## how many the first player has left
 
 
 func _ready() -> void:
@@ -204,6 +205,7 @@ func _scenes() -> Dictionary:
 
 func show_scene(name: String) -> void:
 	long_names = false
+	mulligans = 0
 	weather = WeatherState.new()
 	weather.live = true
 	ui.leave_lobby()
@@ -282,6 +284,8 @@ func turn(player := 0, back := 0.0, lie := Surface.TEE) -> TurnInfo:
 	t.target_power = 0.62 if t.putting else 1.0
 	t.preview_carry_m = minf(t.distance_m, 226.0)
 	t.preview = PackedVector3Array([t.ball, t.ball + Heading.to_dir(t.setup.aim_deg) * t.preview_carry_m])
+	t.mulligan_for = "a" if mulligans else ""
+	t.mulligans_left = mulligans
 	for i in ui.players.size():
 		var id: String = ui.players.keys()[i]
 		if id != t.player_id:

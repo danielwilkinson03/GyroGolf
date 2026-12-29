@@ -7,6 +7,7 @@ Golf game that runs entirely in one Android app: the phone is the club, runs the
 Godot is downloaded on first use; nothing else to install.
 - Test: `tools/test.sh`, or `tools/test.sh swing` for the test files whose name contains "swing". Run before every commit.
 - See it working: `tools/screenshots.sh [out-dir]` opens the real app, plays a shot and saves pictures. Look at them.
+- See round options in the real app: run the scene `res://tests/options_pictures.tscn -- <existing out-dir>`. It plays a sunset scramble with moved flags and takes a mulligan.
 - See the cameras: `tools/shots.sh [out-dir] [flyover drive approach bunker putt]` saves pictures and a clip. Look at them after changing `stage/` or models.
 - See the golfer: `tools/golfer_pictures.sh [out-dir] [clip]` saves pictures of the poses, looks and lighter models, or a film of every animation. Look at them after changing `art/golfer/`.
 - See the course: `tools/render_views.sh out-dir [views] [weathers] [course file] [hole]` saves pictures from typical spots and prints the drawing cost. Look at them after changing `render/` or `assets/nature/`; the views and weathers are listed in `game/tests/render_views.gd`.

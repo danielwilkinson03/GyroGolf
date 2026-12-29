@@ -24,8 +24,9 @@ const TEXT_BOLD := preload("fonts/barlow_semibold.ttf")
 const NARROW := preload("fonts/condensed_semibold.ttf")
 const NARROW_BOLD := preload("fonts/condensed_bold.ttf")
 
-const FORMATS := { &"stroke": "Stroke play", &"match": "Match play", &"skins": "Skins", &"stableford": "Stableford" }
-const WEATHERS := { &"live": "Live", &"calm": "Calm", &"windy": "Windy", &"wet": "Wet" }
+const FORMATS := { &"stroke": "Stroke play", &"match": "Match play", &"skins": "Skins", &"stableford": "Stableford", &"scramble": "Scramble", &"best_ball": "Best ball" }
+const TEAM_FORMATS: Array[StringName] = [&"scramble", &"best_ball"]
+const WEATHERS := { &"live": "Live", &"calm": "Calm", &"windy": "Windy", &"wet": "Wet", &"own": "Your own" }
 
 
 static func theme() -> Theme:

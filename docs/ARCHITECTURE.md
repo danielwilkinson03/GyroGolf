@@ -40,7 +40,7 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 | `swing_state` | player_id, state: idle, arming, address, back, down, missed. text: a short tip after missed |
 | `practice` | like `shot`, for a ghost ball; nothing is recorded |
 | `shot` | player_id, club_id, aim_deg, swing (SwingResult), shot (ShotResult). The stage plays it, then says `shot_finished` |
-| `outcome` | player_id, strokes, penalty, message, lie, pos, done; optional gimme. Shown 1.8 s |
+| `outcome` | player_id, strokes, penalty, message, lie, pos, done; optional gimme, and mulligan when the last shot was taken back. Shown 1.8 s |
 | `scorecard`, `round_over` | see `RoundRules.scorecard()` |
 
 `App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `update` (version: a newer one is ready, or "" for none), `coach` (the swing coach's report), `replay` (playing, angles, angle, slow), `video` (fraction, done, ok, error), `leaderboard` (title, round, rounds, cut, rows [{position, name, to_par, thru, today, you}]), `device` (thermal, battery, charging, power_saver).
@@ -57,6 +57,9 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 
 - **Other things than a round** (`RoundConfig.mode`) run in the same `Game`. `Practice.rules_for` gives rules that extend `RoundRules` and override what differs; `saves()` false keeps them away from the saved round, `flies_over()` false skips the flyover.
 - **Computer golfers** are players with `PlayerInfo.rival` set. `Rivals` sends their swings to `Game.command` with their id. Nobody else can play for them, and players from other phones never have it set.
+- **Mulligans**: `RoundRules` keeps how things stood before the last shot and goes back to it. Allowed until the next player starts a swing, and after the hole's last shot from the scorecard.
+- **Team formats** (scramble, best ball): `RoundRules.teams` says who plays with whom, from `RoundConfig.teams`. A scorecard row is then a team, with each player's own card in `members`. In a scramble every team mate's entry in `balls` moves to the best ball once all have played.
+- **Chosen weather and light**: `WeatherService.for_round` puts the sun where it is at that time of day, today, at the course.
 - **The flag** may stand somewhere else than on the course's own spot. Use the hole from the `hole` event or `RoundRules.hole()`, never `course.hole(n).pin`.
 - **Clubs**: `Clubs.ORDER` is every club there is; `Clubs.bag(player)` is what this player carries.
 - **Saved files**: `Store.save_piece("name", {…})` for anything the player would miss. A backup takes that whole folder and the settings.
