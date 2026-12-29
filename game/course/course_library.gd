@@ -26,7 +26,7 @@ func _ready() -> void:
 	_importer.progress.connect(func(f: float, message: String) -> void: import_progress.emit(f, message))
 
 
-## [{id, name, place, holes: int, par: int, builtin: bool}], the player's own courses first.
+## [{id, name, place, holes: int, numbers: PackedInt32Array, par: int, builtin: bool}], the player's own courses first.
 func list() -> Array[Dictionary]:
 	if _list.is_empty():
 		for own: bool in [true, false]:
@@ -39,7 +39,7 @@ func list() -> Array[Dictionary]:
 					part.append(about)
 			part.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.name.naturalnocasecmp_to(b.name) < 0)
 			_list.append_array(part)
-		_list.append({ id = "demo", name = "GyroGolf Links", place = "Practice course", holes = 3, par = 12, builtin = true })
+		_list.append({ id = "demo", name = "GyroGolf Links", place = "Practice course", holes = 3, numbers = PackedInt32Array([1, 2, 3]), par = 12, builtin = true })
 	return _list.duplicate(true)
 
 
@@ -137,7 +137,8 @@ static func write_file(course: CourseData, path: String) -> bool:
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if not f:
 		return false
-	f.store_var({ version = _FILE_VERSION, id = course.id, name = course.name, place = course.place, holes = course.holes.size(), par = par, bytes = raw.size() })
+	f.store_var({ version = _FILE_VERSION, id = course.id, name = course.name, place = course.place, holes = course.holes.size(), par = par,
+		numbers = PackedInt32Array(course.holes.map(func(h: HoleData) -> int: return h.number)), bytes = raw.size() })
 	f.store_buffer(raw.compress(FileAccess.COMPRESSION_ZSTD))
 	var ok := f.get_error() == OK
 	f.close()
@@ -175,4 +176,7 @@ static func _read_about(path: String) -> Dictionary:
 		if typeof(about.get(key)) != (TYPE_INT if key in ["holes", "par"] else TYPE_STRING):
 			return {}
 		out[key] = about[key]
+	# The map may lack some holes. Files from before 0.84 don't say which.
+	var numbers: Variant = about.get("numbers")
+	out.numbers = numbers if numbers is PackedInt32Array and numbers.size() == out.holes else PackedInt32Array(range(1, clampi(out.holes, 0, 72) + 1))
 	return out

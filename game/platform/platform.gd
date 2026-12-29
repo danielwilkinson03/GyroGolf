@@ -144,6 +144,11 @@ func share_file(path: String) -> void:
 	log_line("share", "%s, share sheet opened: %s" % [path.get_file(), shared])
 
 
+## Grows with every published build.
+func app_build() -> int:
+	return _phone.appBuild() if _phone else 0
+
+
 ## Keeps raw samples between start and stop; stop returns the saved file's path, or "" if there were none.
 func start_recording() -> void:
 	_recorded.clear()

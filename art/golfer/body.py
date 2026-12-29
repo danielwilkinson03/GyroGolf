@@ -3,6 +3,8 @@
 Space: metres, +Y up, facing +X with the target at -Z, standing on y = 0. This is the
 space of the finished file, with the ball at the origin.
 """
+import os
+
 import numpy as np
 
 from sources import Body, Proxy
@@ -54,24 +56,34 @@ def _bones() -> dict:
 BONES = _bones()
 NAMES = list(BONES)
 
-LOOK = {
+# The people to choose from. GOLFER_BODY picks the one the scripts work on.
+PEOPLE = {
+  "a": {
     "shape": dict(gender=1.0, old=0.22, muscle=0.66, weight=0.5, height=0.556, proportions=0.75,
         race={"caucasian": 0.5, "african": 0.25, "asian": 0.25}),
     # Small changes that give an open, friendly face and a slightly stronger neck and jaw.
     "targets": {"head/head-oval": 0.35, "chin/chin-width-incr": 0.2, "nose/nose-scale-horiz-decr": 0.15,
         "mouth/mouth-angles-up": 0.25, "eyebrows/eyebrows-trans-up": 0.2, "neck/neck-scale-horiz-incr": 0.2},
-    "shoes": "shoes_shoes01",
+  },
+  "b": {
+    "shape": dict(gender=0.0, old=0.2, muscle=0.62, weight=0.48, height=0.60, proportions=0.75,
+        race={"caucasian": 0.4, "african": 0.3, "asian": 0.3}),
+    "targets": {"head/head-oval": 0.3, "mouth/mouth-angles-up": 0.25, "eyebrows/eyebrows-trans-up": 0.15,
+        "nose/nose-scale-horiz-decr": 0.1},
+  },
 }
+BODY = os.environ.get("GOLFER_BODY", "a")
+SUFFIX = "" if BODY == "a" else "_" + BODY      # on this person's folder and files
+SHOES = "shoes_shoes01"
 
 
 class Golfer:
-    def __init__(self, look: dict = LOOK) -> None:
-        self.look = look
+    def __init__(self, look: dict = PEOPLE[BODY]) -> None:
         self.mh = Body()
         self.mh.shape(**look["shape"])
         for name, amount in look["targets"].items():
             self.mh.target(name, amount)
-        self.shoes = Proxy(look["shoes"])
+        self.shoes = Proxy(SHOES)
         self._ground = self.shoes.fit(self.mh.verts)[:, 1].min()
         self.verts = self.place(self.mh.verts)
         self._rig()

@@ -67,3 +67,8 @@ func crashReports() -> String:
 
 func appVersion() -> String:
 	return "%s (web)" % _page.version
+
+
+## The page itself fetches newer versions, so none ever looks newer to the game.
+func appBuild() -> int:
+	return 0x7fffffff

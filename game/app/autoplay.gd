@@ -51,6 +51,12 @@ func _on_link(text: String) -> void:
 				OS.delay_msec(500)
 				await get_tree().create_timer(0.1).timeout
 			Platform.stop_motion()
+		"update-latest", "update-pr-2":
+			_app.ui.command.emit(&"leave_round", {})
+			_app.updater.set_wanted(false) # its own search must not undo this one
+			_app.updater._set_newer((await _app.updater.look(1, text.get_slice("check=update-", 1))).found)
+		"get-update":
+			_app.ui.command.emit(&"get_update", {})
 		"cast":
 			_app.ui.command.emit(&"cast", {})
 		"logs":

@@ -37,7 +37,7 @@ func _fill() -> void:
 		Kit.button("Settings", func() -> void: ui.open(SettingsSheet.new()), "Hud", "settings"),
 	])
 	if ui.updater.newer != "":
-		top.add_child(Kit.button("Update", func() -> void: send(&"get_update"), "Hud"))
+		top.add_child(Kit.button("Update", func() -> void: ui.open(UpdateSheet.new(ui.updater.newer)), "Hud"))
 		top.move_child(top.get_child(-1), 0)
 	var corner := Kit.column([top, _aside("Your game", func() -> void: ui.show_page(YourGameScreen.new())), _aside("Find a course", func() -> void: ui.show_page(CoursesScreen.new())), _aside("How to play", func() -> void: ui.open(HelpSheet.new(0)))])
 	corner.size_flags_vertical = SIZE_SHRINK_BEGIN

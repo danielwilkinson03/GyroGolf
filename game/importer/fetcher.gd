@@ -1,10 +1,10 @@
 class_name Fetcher
 extends Node
-## Downloads over HTTPS from the fixed list of services the importer uses, several at a time.
+## Downloads over HTTPS from a fixed list of services, several at a time.
 
-const HOSTS: Array[String] = ["overpass.private.coffee", "overpass-api.de", "nominatim.openstreetmap.org", "s3.amazonaws.com", "dataforgood-fb-data.s3.amazonaws.com"]
-## Map services ask every app to say what it is.
-const USER_AGENT := "GyroGolf/1.0 (Android golf game; course import)"
+const HOSTS: Array[String] = ["overpass.private.coffee", "overpass-api.de", "nominatim.openstreetmap.org", "s3.amazonaws.com", "dataforgood-fb-data.s3.amazonaws.com", "api.github.com"]
+## These services ask every app to say what it is.
+const USER_AGENT := "GyroGolf/1.0 (Android golf game)"
 const _PARALLEL := 8
 
 var cancelled := false
