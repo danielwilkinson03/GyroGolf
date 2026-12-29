@@ -219,6 +219,7 @@ func _apply_switches() -> void:
 
 func _process(delta: float) -> void:
 	_music.under_voice = _booth.talking()
+	_music.swinging = _booth.hushed()
 	_clock += delta
 	var wanted := _atmosphere()
 	for layer in LOOPS:
@@ -289,7 +290,6 @@ func _on_turn(turn: TurnInfo) -> void:
 func _on_swing_state(state: StringName) -> void:
 	if state in [&"arming", &"address", &"back", &"down"]:
 		_booth.hush(state != &"arming")
-		_music.place = 0.0
 	elif state in [&"missed", &"idle"]:
 		_after_swing()
 	match state:
@@ -440,7 +440,7 @@ func _has_caddie(player_id: String) -> bool:
 func _moment(data: Dictionary, shot: ShotResult) -> Dictionary:
 	var strokes: int = data.get("strokes", 0)
 	var out := {
-		strokes = strokes, to_par = strokes - _turn.par, penalty = data.get("penalty", 0), done = data.get("done", false),
+		strokes = strokes, par = _turn.par, to_par = strokes - _turn.par, penalty = data.get("penalty", 0), done = data.get("done", false),
 		stroke = _turn.stroke, lie = _turn.lie, putting = _turn.putting, from_m = _turn.distance_m,
 		shot = shot != null, holed = false, gimme = bool(data.get("gimme", false)), outcome = ShotResult.REST, end_surface = _turn.lie, left_m = _turn.distance_m, travelled_m = 0.0,
 	}

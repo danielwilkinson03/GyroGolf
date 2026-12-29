@@ -39,9 +39,10 @@ func _ready() -> void:
 
 
 ## Says one take of each line, in order, starting within `patience` seconds or not at all.
-## Lines with no unused take are left out: silence is better than the same joke twice.
+## Lines with no unused take are left out: silence is better than the same joke twice. During a swing
+## nothing is kept for later: by then its moment has passed.
 func say(speaker: StringName, lines: Array[StringName], patience: float) -> void:
-	if not on[speaker]:
+	if not on[speaker] or hushed():
 		return
 	for line in lines:
 		_queue.append({ line = line, speaker = speaker, until = clock + patience })
@@ -56,6 +57,10 @@ func talking() -> bool:
 	return _player.playing
 
 
+func hushed() -> bool:
+	return clock < _quiet_until
+
+
 ## Nobody starts a new line until the swing is over. `now` also cuts off the line being said.
 func hush(now: bool) -> void:
 	_queue.clear()
@@ -66,11 +71,6 @@ func hush(now: bool) -> void:
 
 func unhush() -> void:
 	_quiet_until = 0.0
-
-
-## Drops waiting lines, but lets the one being said finish.
-func forget_waiting() -> void:
-	_queue.clear()
 
 
 func stop() -> void:
@@ -102,7 +102,7 @@ func _process(delta: float) -> void:
 	if _player.playing:
 		_ends = clock
 		return
-	if clock < _quiet_until or clock - _ends < GAP:
+	if hushed() or clock - _ends < GAP:
 		return
 	while not _queue.is_empty():
 		var next: Dictionary = _queue.pop_front()

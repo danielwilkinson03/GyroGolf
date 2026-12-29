@@ -134,7 +134,7 @@ No credit is required; the authors are listed with thanks. A clip's page is `htt
 
 The caddie and the commentator (`game/audio/voice/`) are not recordings of people. The words are ours, spoken by
 **Kokoro-82M** v1.0, a voice model licensed **Apache 2.0** (https://huggingface.co/hexgrad/Kokoro-82M, run from
-https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), with its stock voices `am_michael` and `bf_emma`. The model
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), with its stock voices `am_michael` and `af_heart`. The model
 itself is not in the app. `game/audio/source/make_voices.py` makes every line.
 
 ## Music

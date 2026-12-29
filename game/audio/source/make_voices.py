@@ -27,7 +27,7 @@ CACHE = Path.home() / ".cache/gyrogolf-voices"
 MODEL = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/"
 RATE = 24000
 LOUDNESS = -19.0  # LUFS
-VOICES = {"caddie": ("am_michael", 1.05), "tv": ("bf_emma", 1.02)}
+VOICES = {"caddie": ("am_michael", 1.05), "tv": ("af_heart", 1.02)}
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
@@ -55,39 +55,40 @@ CLUBS = {
     "2I": "two iron", "3I": "three iron", "4I": "four iron", "5I": "five iron", "6I": "six iron", "7I": "seven iron",
     "8I": "eight iron", "9I": "nine iron", "PW": "pitching wedge", "GW": "gap wedge", "SW": "sand wedge", "LW": "lob wedge",
 }
-CLUB_CALLS = ["I like the {}.", "Let's go with the {}.", "That's a {} for me.", "{} should do it.", "How about the {}?", "I'd hit the {} here."]
+CLUB_CALLS = ["I like the {}.", "Let's go with the {}.", "That's a {} for me.", "{}. That'll do it.", "How about the {}?", "I'd hit the {} here."]
 
 CADDIE = {
     # Facts. These may be said again whenever they are true.
-    **{f"dist_{n}": [f"{cap(words(n))} to the flag."] for n in [*range(10, 251), *range(255, 651, 5)]},
-    **{f"feet_{n}": [f"{cap(words(n))} feet."] for n in [*range(3, 31), *range(35, 101, 5)]},
-    **{f"metres_{n}": [f"{cap(words(n))} metres."] for n in range(2, 31)},
+    **{f"dist_{n}": [f"{cap(words(n))} to the flag."] for n in [*range(3, 251), *range(255, 651, 5)]},
+    **{f"feet_{n}": [f"{cap(words(n))} feet."] for n in [*range(3, 31), *range(35, 151, 5)]},
+    **{f"metres_{n}": [f"{cap(words(n))} {'metre' if n == 1 else 'metres'}."] for n in [*range(1, 31), *range(35, 51, 5)]},
     **{f"club_{id}": [f"{cap(name)}."] for id, name in CLUBS.items()},
-    # Tips.
-    **{f"call_{id}": [cap(c.format(name)) for c in CLUB_CALLS] for id, name in CLUBS.items()},
+    # Tips. The screen's aim and strength may already allow for wind and slope, so these describe
+    # them and never say to aim off or hit harder.
+    **{f"call_{id}": [cap(c.format(name)).replace("a eight", "an eight") for c in CLUB_CALLS] for id, name in CLUBS.items()},
     "short_putt": ["Just a short one. Firm and straight.", "Tap it home.", "Nice and simple. Knock it in.", "Short one. Keep your head still.", "You've got this one.", "Pick your spot and roll it in.", "Don't rush it. In it goes.", "Good routine, smooth stroke."],
     "tee_long": ["Good long hole, this. Make a full turn.", "Plenty of hole out there. Swing easy.", "Let's find the short grass first.", "Pick a target and commit to it.", "Nice smooth one off the tee.", "Middle of the fairway will do nicely.", "Good tempo here. No need to force it.", "Let's get this one in play."],
     "tee_short": ["Middle of the green is a good shot here.", "Take enough club and swing smooth.", "One good swing and we're putting.", "Pick your spot on the green.", "Let's just hit the green with this one.", "Good chance here. Nice and easy.", "Commit to it, and trust the number."],
-    "wind_into": ["Wind's in your face, so swing easy.", "It's into the wind. Take that into account.", "Playing longer than it looks, into this wind.", "That breeze is right in our face.", "Into the wind here. Keep it smooth.", "The wind's hurting us on this one."],
+    "wind_into": ["Wind's in your face on this one.", "It's into the wind, this one.", "Playing longer than it looks, into this wind.", "That breeze is right in our face.", "Into the wind here. Keep it smooth.", "The wind's hurting us on this one."],
     "wind_help": ["Wind's behind you. It'll fly.", "Helping wind here.", "The breeze is with us on this one.", "Downwind, so it'll run out a bit.", "Let the wind carry it for you.", "Wind's at our back. Enjoy it."],
-    "wind_left": ["Wind's coming off the left.", "Left to right wind here.", "The breeze will push it to the right.", "Watch the wind off the left.", "Start it a touch left and let the wind bring it back.", "Wind off the left, so allow for it."],
-    "wind_right": ["Wind's coming off the right.", "Right to left wind here.", "The breeze will push it to the left.", "Watch the wind off the right.", "Start it a touch right and let the wind bring it back.", "Wind off the right, so allow for it."],
-    "uphill": ["It's uphill, so it plays a bit longer.", "Playing uphill here.", "The green's above us. Give it a little extra.", "Uphill all the way to this one.", "That climb will cost you a few steps.", "It's a climb. Don't leave it short."],
-    "downhill": ["It's downhill, so it plays a bit shorter.", "Playing downhill here.", "The green's below us. Take a little off.", "It drops away from us, so ease off a touch.", "Downhill shot. It'll carry further than you think.", "We're well above the green here."],
+    "wind_left": ["Wind's coming off the left.", "Left to right wind here.", "The breeze will push it to the right.", "Watch the wind off the left.", "That breeze wants to take it right.", "There's a breeze across us, off the left."],
+    "wind_right": ["Wind's coming off the right.", "Right to left wind here.", "The breeze will push it to the left.", "Watch the wind off the right.", "That breeze wants to take it left.", "There's a breeze across us, off the right."],
+    "uphill": ["It's uphill, so it plays a bit longer.", "Playing uphill here.", "The green's above us on this one.", "Uphill all the way to this one.", "That climb will cost you a few steps.", "It's a climb up to this green."],
+    "downhill": ["It's downhill, so it plays a bit shorter.", "Playing downhill here.", "The green's sitting down below us.", "It drops away from us, all the way down.", "Downhill shot. It'll carry further than you think.", "We're well above the green here."],
     "lie_bunker": ["Hit the sand first and keep swinging.", "We're in the sand. Get it out, first and foremost.", "Open it up and splash it out.", "Bunker shot. Don't stop at the ball.", "Commit to it, right through the sand.", "Plenty of speed through the sand."],
     "lie_rough": ["It's in the rough, so it might come out hot.", "Grip it a little firmer out of this grass.", "The rough will grab the club a bit.", "Not the best lie, but we can work with it.", "It's sitting down a little in this rough.", "Hit down on it to get it out of the grass."],
-    "lie_deep": ["That's thick stuff. Just get it back in play.", "It's buried in there. Take your medicine.", "Heavy grass here. Swing hard and get it out.", "Don't be a hero from this lie.", "Tough lie, this. Safe shot's the smart one."],
+    "lie_deep": ["That's thick stuff. Just get it back in play.", "It's buried in there. Take your medicine.", "Heavy grass here. Let's just get it out.", "Don't be a hero from this lie.", "Tough lie, this. Safe shot's the smart one."],
     "lie_trees": ["Find a gap and get back to the fairway.", "We're in the trees. Play it safe.", "Keep it low and get it out of here.", "Look for the easy way out.", "No need for a miracle. Just punch it out."],
     "lie_path": ["You're on the path. Pick it clean.", "Hard ground here, so catch the ball first.", "Off the path. Nice clean strike."],
-    "putt_up": ["It's uphill. Give it a bit more.", "Uphill putt. Don't leave it short.", "Up the hill, so be firm.", "Slower up this slope. Hit it.", "It climbs to the hole.", "Uphill, so you can be aggressive."],
-    "putt_down": ["It's downhill. Just get it started.", "Downhill putt. Easy does it.", "Quick down here. Be gentle.", "Down the slope, so take some off.", "It'll run away from you if you hit it hard.", "Downhill. Let it trickle down there."],
-    "break_right": ["It moves left to right.", "This'll break to the right.", "Left to right, so start it out left.", "It falls away to the right.", "Expect it to drift right.", "Play it out to the left and let it come back."],
-    "break_left": ["It moves right to left.", "This'll break to the left.", "Right to left, so start it out right.", "It falls away to the left.", "Expect it to drift left.", "Play it out to the right and let it come back."],
+    "putt_up": ["It's uphill, so it'll be slow.", "Uphill putt. Nice and solid.", "Up the hill, this one.", "It's slow up this slope.", "It climbs to the hole.", "Uphill. That's the side you want to be on."],
+    "putt_down": ["It's downhill, so it'll be quick.", "Downhill putt. Easy does it.", "Quick down here. Nice and smooth.", "Down the slope, this one.", "It'll run away from you if you hit it hard.", "Downhill. Let it trickle down there."],
+    "break_right": ["It moves left to right.", "This'll break to the right.", "Left to right, this one.", "It falls away to the right.", "Expect it to drift right.", "It'll slide off to the right at the end."],
+    "break_left": ["It moves right to left.", "This'll break to the left.", "Right to left, this one.", "It falls away to the left.", "Expect it to drift left.", "It'll slide off to the left at the end."],
     "straight": ["Looks pretty straight to me.", "I don't see much in it. Straight putt.", "Right at the middle.", "Straight in. Trust it.", "Nothing tricky here. Aim at the hole.", "Straight as you like."],
     # Reactions, for when the commentator is off.
     "good": ["Great shot!", "That'll play.", "Love it.", "Now that's a golf swing.", "Beautiful. Well done.", "That's exactly what we wanted.", "You flushed that one.", "Nice one!", "Can't ask for more than that.", "Pure. Do that again."],
     "poor": ["Shake it off. On to the next one.", "Forget that one. We're fine.", "That happens. Let's go find it.", "No harm done. Stay patient.", "Not your best, but we'll recover.", "Breathe. Next one's a good one.", "Plenty of golf left.", "Let it go. We've got another shot."],
-    "in_good": ["Birdie! That's what I'm talking about!", "Get in there! What a score!", "Yes! Under par. Love that.", "Fantastic! Put it on the card.", "That's how you play a golf hole!", "Now we're rolling!"],
+    "in_good": ["Under par! That's what I'm talking about!", "Get in there! What a score!", "Yes! Under par. Love that.", "Fantastic! Put it on the card.", "That's how you play a golf hole!", "Now we're rolling!"],
     "in_par": ["Solid par. I'll take that.", "Par. Nicely done.", "That's a good par. On we go.", "Par's never a bad score.", "Good hole. Steady as she goes."],
     "in_over": ["In it goes. We'll get it back.", "Okay, that's done. Next hole.", "Write it down and move on.", "We'll make that up somewhere.", "New hole, fresh start.", "That's golf. Chin up."],
     "ace": ["It's in! A hole in one! Are you kidding me?", "Hole in one! I've never seen anything like it!"],
@@ -127,7 +128,7 @@ TV = {
     "big_drive": ["That is a huge drive!", "Goodness me, that's gone a long way.", "What a hit! That's miles down there.", "An enormous tee shot.", "That's an awfully long way from home.", "Tremendous power."],
     "advance": ["That moves it along nicely.", "A sensible play.", "Back in good shape.", "That sets up the next one.", "Good position from here.", "Sensible golf, that."],
     "stiff": ["Oh, that is magnificent! Right beside the hole.", "What a shot! That's stone dead.", "Brilliant! That's a tap-in from there.", "That is as good as it gets.", "Superb! You could hardly throw it closer.", "Oh, that's a beauty! Inches away."],
-    "close": ["That's a lovely shot. A real birdie look.", "Very close indeed.", "Excellent. That's a proper chance.", "That's going to leave a very makeable putt.", "Terrific approach.", "Beautifully judged.", "That's snuggled up nicely.", "A top class golf shot."],
+    "close": ["That's a lovely shot. A real chance from there.", "Very close indeed.", "Excellent. That's a proper chance.", "That's going to leave a very makeable putt.", "Terrific approach.", "Beautifully judged.", "That's snuggled up nicely.", "A top class golf shot."],
     "green": ["On the green, with some work to do.", "That's safely on the putting surface.", "On the dance floor.", "Finds the green. Two putts from there.", "That's holding the green.", "On in good order.", "It's on, but it's a long way from the hole.", "The green's been found.", "Nothing wrong with that. On the green."],
     "chip_close": ["A lovely touch.", "That's a delicate little shot, and played perfectly.", "Wonderful hands.", "Beautifully played from there.", "That should save the day.", "Up and down is very much on."],
     "bunker": ["And that's found the sand.", "Into the bunker.", "That's in the trap.", "Sandy trouble there.", "Oh, it's caught the bunker.", "There's a bunker shot coming up.", "The sand has swallowed that one.", "That bunker is there for a reason."],
@@ -242,23 +243,23 @@ def check() -> None:
     ear = WhisperModel("small.en", device="cpu", compute_type="int8", cpu_threads=1, num_workers=4)
 
     def plain(s: str) -> str:
-        return re.sub(r"[^a-z]", "", s.lower())
+        return re.sub(r"[^a-z]", "", s.lower().replace("meter", "metre"))
 
     def listen(item):
         _, _, name, text = item
         raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(OUT / f"{name}.ogg"), "-f", "f32le", "-ar", "16000", "-"], capture_output=True, check=True).stdout
         heard = "".join(s.text for s in ear.transcribe(np.frombuffer(raw, np.float32), beam_size=1, language="en")[0]).strip()
         spelled = re.sub(r"\d+", lambda m: words(int(m[0])) if int(m[0]) < 1000 else m[0], heard)
-        return name, text, heard, plain(spelled) == plain(text)
+        same = plain(spelled) == plain(text)
+        if not same:
+            print(f"{name}: {text!r} heard as {heard!r}", flush=True)
+        return same
 
     only = sys.argv[2] if len(sys.argv) > 2 else ""
     items = [f for f in files() if only in f[2]]
     with ThreadPoolExecutor(4) as pool:
         results = list(pool.map(listen, items))
-    for name, text, heard, same in results:
-        if not same:
-            print(f"{name}: {text!r} heard as {heard!r}")
-    print(f"{sum(r[3] for r in results)} of {len(results)} heard exactly")
+    print(f"{sum(results)} of {len(results)} heard exactly")
 
 
 if __name__ == "__main__":

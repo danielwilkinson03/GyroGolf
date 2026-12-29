@@ -20,9 +20,10 @@ var on := true:
 		if not on:
 			_player.stop()
 			level = 0.0
-## Where the game is: one of the loudnesses above, or 0 for a swing.
+## Where the game is: one of the loudnesses above.
 var place := MENU
 var under_voice := false
+var swinging := false
 var level := 0.0
 
 var _player := AudioStreamPlayer.new()
@@ -43,7 +44,7 @@ func playing() -> bool:
 func _process(delta: float) -> void:
 	if not on:
 		return
-	var wanted := place * (UNDER_VOICE if under_voice else 1.0)
+	var wanted := 0.0 if swinging else place * (UNDER_VOICE if under_voice else 1.0)
 	level = move_toward(level, wanted, delta * (UP if wanted > level else DOWN))
 	_player.volume_db = linear_to_db(maxf(level, 0.0001))
 	if _player.playing:

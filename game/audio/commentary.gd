@@ -109,7 +109,7 @@ static func _in_the_air(turn: TurnInfo, shot: ShotResult, aim_deg: float, strike
 	var off := (shot.landing - turn.ball).dot(Heading.to_dir(aim_deg + 90.0))
 	if absf(off) > maxf(14.0, shot.carry_m * 0.09):
 		return &"air_right" if off > 0.0 else &"air_left"
-	if turn.stroke == 1 and turn.par > 3 and shot.end_surface == Surface.FAIRWAY:
+	if turn.stroke == 1 and turn.par > 3 and shot.end_surface == Surface.FAIRWAY and shot.total_m > CaddieVoice.PROPER_DRIVE:
 		return &"air_drive"
 	return &""
 
@@ -152,9 +152,9 @@ static func _place(m: Dictionary) -> StringName:
 				return &"chip_close" if m.left_m < 2.5 else &"sand_out" if m.lie == Surface.BUNKER else &""
 			return &"stiff" if m.left_m < 1.5 else &"close" if m.left_m < 5.0 else &"green"
 		Surface.FAIRWAY:
-			if m.lie == Surface.TEE:
+			if CaddieVoice.is_good_drive(m):
 				return &"big_drive" if m.travelled_m > BIG_DRIVE else &"fairway"
-			return &"advance" if m.travelled_m > 60.0 else &""
+			return &"advance" if m.stroke > 1 and m.travelled_m > 60.0 else &""
 		Surface.FRINGE:
 			return &"fringe"
 		Surface.BUNKER:

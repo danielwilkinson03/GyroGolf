@@ -8,6 +8,8 @@ const PATIENCE := 5.0
 const WINDY := 4.5                     ## m/s worth mentioning
 const STEEP := 0.035                   ## climb per metre worth mentioning on a full shot
 const PUTT_STEEP := 0.012
+## A tee shot shorter than this, in metres, earns no praise.
+const PROPER_DRIVE := 110.0
 const LIES := {
 	Surface.BUNKER: &"lie_bunker", Surface.ROUGH: &"lie_rough", Surface.DEEP_ROUGH: &"lie_deep",
 	Surface.WOODS: &"lie_trees", Surface.PATH: &"lie_path",
@@ -43,7 +45,7 @@ func _putt(t: TurnInfo, difficulty: StringName) -> Array[StringName]:
 	if t.distance_m < 1.0:
 		return [&"short_putt"]
 	var out: Array[StringName] = []
-	out.append(_putt_length(t.distance_m))
+	out.append(putt_length(t.distance_m))
 	if difficulty == &"pro":
 		return out
 	var tips: Array[StringName] = []
@@ -61,7 +63,10 @@ func _putt(t: TurnInfo, difficulty: StringName) -> Array[StringName]:
 func _full_shot(t: TurnInfo, weather: WeatherState, difficulty: StringName) -> Array[StringName]:
 	var out: Array[StringName] = []
 	var from_tee := t.stroke == 1
-	out.append(_length(t.distance_m))
+	# The most useful first, for players who don't wait to hear it all.
+	out.append(length(t.distance_m))
+	var call_line := StringName("call_%s" % t.suggested_club)
+	out.append(call_line if _booth.has_fresh(Booth.CADDIE, call_line) else StringName("club_%s" % t.suggested_club))
 	# One thing to think about, the most important first. More would be a lecture.
 	var tips: Array[StringName] = []
 	if LIES.has(t.lie):
@@ -78,8 +83,6 @@ func _full_shot(t: TurnInfo, weather: WeatherState, difficulty: StringName) -> A
 		if _booth.has_fresh(Booth.CADDIE, tip):
 			out.append(tip)
 			break
-	var call_line := StringName("call_%s" % t.suggested_club)
-	out.append(call_line if _booth.has_fresh(Booth.CADDIE, call_line) else StringName("club_%s" % t.suggested_club))
 	return out
 
 
@@ -90,7 +93,7 @@ func react(moment: Dictionary) -> void:
 		line = &"ace" if moment.strokes == 1 else &"in_good" if moment.to_par < 0 else &"in_par" if moment.to_par == 0 else &"in_over"
 	elif moment.penalty > 0 or (moment.shot and moment.end_surface in [Surface.WOODS, Surface.DEEP_ROUGH, Surface.BUNKER]):
 		line = &"poor"
-	elif moment.shot and not moment.putting and (moment.left_m < 8.0 or (moment.stroke == 1 and moment.end_surface == Surface.FAIRWAY)):
+	elif moment.shot and not moment.putting and (moment.left_m < 8.0 or is_good_drive(moment)):
 		line = &"good"
 	if line != &"":
 		_booth.say(Booth.CADDIE, [line], 2.5)
@@ -113,16 +116,22 @@ static func _bend(t: TurnInfo) -> float:
 	return end.dot(right)
 
 
-func _length(metres: float) -> StringName:
+static func is_good_drive(moment: Dictionary) -> bool:
+	return moment.stroke == 1 and moment.par > 3 and moment.end_surface == Surface.FAIRWAY and moment.travelled_m > PROPER_DRIVE
+
+
+## Recorded from 3 to 650. Any other distance is left unsaid.
+func length(metres: float) -> StringName:
 	var n := roundi(metres if units == &"metres" else metres * 1.0936133)
 	if n > 250:
 		n = roundi(n / 5.0) * 5
 	return StringName("dist_%d" % n)
 
 
-func _putt_length(metres: float) -> StringName:
+## Recorded up to 150 feet or 50 metres.
+func putt_length(metres: float) -> StringName:
 	if units == &"metres":
-		return StringName("metres_%d" % roundi(metres))
+		return StringName("metres_%d" % (roundi(metres) if metres < 30.5 else roundi(metres / 5.0) * 5))
 	var feet := roundi(metres * 3.28084)
 	if feet > 30:
 		feet = roundi(feet / 5.0) * 5

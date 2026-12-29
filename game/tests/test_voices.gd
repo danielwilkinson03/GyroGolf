@@ -63,6 +63,7 @@ func _shot(end: Vector3, surface: int, outcome := ShotResult.REST) -> ShotResult
 	r.landing = end
 	r.landing_t = 5.0
 	r.carry_m = end.length()
+	r.total_m = end.length()
 	r.end = end
 	r.end_surface = surface
 	r.outcome = outcome
@@ -94,6 +95,22 @@ func test_every_line_has_its_recordings() -> void:
 		check(ResourceLoader.exists("%smusic_%d.ogg" % [Music.FOLDER, i]), "music %d" % i)
 
 
+## The caddie must be able to say every distance that can come up.
+func test_every_distance_is_recorded() -> void:
+	_start()
+	for units: StringName in [&"yards", &"metres"]:
+		audio.units = units
+		for d in range(30, 5900):
+			var line := audio._caddie.length(d / 10.0)
+			if not VoiceLines.TAKES.has(StringName("caddie_" + line)):
+				check(false, "%s: %.1f m has no recording (%s)" % [units, d / 10.0, line])
+		for d in range(10, 450):
+			var line := audio._caddie.putt_length(d / 10.0)
+			if not VoiceLines.TAKES.has(StringName("caddie_" + line)):
+				check(false, "%s: a %.1f m putt has no recording (%s)" % [units, d / 10.0, line])
+	check(true, "")
+
+
 ## A line the code asks for but nobody recorded would be a silent mistake.
 func test_code_only_uses_recorded_lines() -> void:
 	var names := RegEx.create_from_string("&\"([a-z_]+)\"")
@@ -118,7 +135,7 @@ func test_caddie_before_a_full_shot() -> void:
 	check(_listen().is_empty(), "aiming doesn't set the caddie off again")
 	audio.units = &"metres"
 	audio.handle_event(&"turn", _turn({ stroke = 3, lie = Surface.BUNKER }).to_dict())
-	check(_listen() == [&"caddie_dist_130", &"caddie_lie_bunker", &"caddie_call_7I"], "metres, and the lie")
+	check(_listen() == [&"caddie_dist_130", &"caddie_call_7I", &"caddie_lie_bunker"], "metres, then the lie")
 
 
 func test_caddie_reads_wind_and_hills() -> void:
@@ -171,6 +188,7 @@ func test_commentary_follows_the_shot() -> void:
 	for c: Array in [
 		[tee, _shot(Vector3(0, 0, -230), Surface.FAIRWAY), {}, [&"tv_air_drive", &"tv_fairway"]],
 		[tee, _shot(Vector3(0, 0, -280), Surface.FAIRWAY), {}, [&"tv_air_drive", &"tv_big_drive"]],
+		[tee, _shot(Vector3(0, 0, -40), Surface.FAIRWAY), {}, []],
 		[tee, _shot(Vector3(50, 0, -200), Surface.WOODS), {}, [&"tv_air_right", &"tv_trees"]],
 		[tee, _shot(Vector3(-50, 0, -200), Surface.ROUGH), {}, [&"tv_air_left", &"tv_rough"]],
 		[tee, _shot(Vector3(0, 0, -200), Surface.WATER, ShotResult.WATER), { penalty = 1 }, [&"tv_air_trouble", &"tv_water"]],
@@ -245,10 +263,18 @@ func test_nobody_talks_over_a_swing() -> void:
 	for i in 20:
 		audio._booth._process(0.1)
 	check(said.is_empty(), "nobody starts during the swing: %s" % [said])
-	check(audio._music.place == 0.0, "nor the music")
+	audio._process(0.0)
+	check(audio._music.swinging, "nor the music")
 	audio.handle_event(&"swing_state", { state = "missed" })
 	audio._booth._process(0.1)
+	check(said.is_empty(), "what was asked for meanwhile is not said late")
+	audio._booth.say(Booth.TV, [&"par"], 60.0)
+	audio._booth._process(0.1)
 	check(said == [&"tv_par"], "and afterwards they may")
+	audio.handle_event(&"swing_state", { state = "address" })
+	audio._booth._process(Booth.LONGEST_SWING + 1.0)
+	audio._process(0.0)
+	check(not audio._music.swinging, "a swing nobody finishes doesn't end the music")
 
 
 ## Two lines asked for at once come one after the other.
