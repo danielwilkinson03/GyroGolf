@@ -8,9 +8,9 @@ const LAST: Array[String] = ["Ashgrove", "Brindlemere", "Callowmere", "Dunmarrow
 
 ## A full name for each number. Different for every number below 31 x 37.
 static func of(number: int) -> String:
-	return "%s %s" % [FIRST[posmod(number, FIRST.size())], LAST[posmod(number, LAST.size())]]
+	return "%s %s" % [FIRST[posmod(number, FIRST.size())], LAST[posmod(number * 11 + 5, LAST.size())]]
 
 
 ## Short enough for the ball labels and the scorecard, such as "I. Harkwell".
 static func short(number: int) -> String:
-	return "%s. %s" % [FIRST[posmod(number, FIRST.size())][0], LAST[posmod(number, LAST.size())]]
+	return "%s. %s" % [FIRST[posmod(number, FIRST.size())][0], LAST[posmod(number * 11 + 5, LAST.size())]]

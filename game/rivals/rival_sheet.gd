@@ -6,8 +6,8 @@ const ABOUT := {
 	&"beginner": "Short and wild. Usually 27 to 40 over par.",
 	&"casual": "Plays now and then. Usually 15 to 24 over.",
 	&"club": "A steady weekly golfer. Usually 7 to 14 over.",
-	&"expert": "Close to level par, from the middle tees.",
-	&"tour": "Shoots around par or better, from the back tees.",
+	&"expert": "A very good golfer. Usually 1 to 6 over.",
+	&"tour": "From the back tees, usually 3 under to 1 over.",
 }
 
 var _picked: Callable

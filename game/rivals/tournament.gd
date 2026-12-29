@@ -167,7 +167,7 @@ func summary() -> String:
 		return "You're level at the top with %s. Play the last hole again to settle it." % ("one other" if others == 1 else "%d others" % others)
 	if state == State.DONE:
 		return "%s won.%s" % [GolferNames.of(winner), "" if mine.is_empty() else " You finished %s." % place_text(mine)]
-	return "You're %s with %d to play." % [place_text(mine), rounds - round_index] if mine else ""
+	return "You're %s with %s to play." % [place_text(mine), "1 round" if rounds - round_index == 1 else "%d rounds" % (rounds - round_index)] if mine else ""
 
 
 static func place_text(row: Dictionary) -> String:

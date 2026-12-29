@@ -7,7 +7,8 @@ var _season := {}
 var _table: StringName = &"calendar"
 var _content := Kit.column()
 var _side := Kit.column([], 12)
-var _list := Kit.column([], 4)
+var _list: VBoxContainer
+var _scroll: ScrollContainer
 
 
 func build() -> void:
@@ -40,9 +41,10 @@ func _show_setup() -> void:
 	_content.add_child(Kit.setting("Calendar", Kit.choice(scopes, _choices.scope, func(v: StringName) -> void: _choices.scope = v)))
 	for setting: Control in RivalParts.length_settings(_choices):
 		_content.add_child(setting)
+	# Beside the choices, not under them, so it never needs scrolling to.
 	var start := Kit.button("Start the %d season" % RealEvents.YEAR, func() -> void: ui.rivals.ask(&"new_season", _choices), "Primary")
 	start.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	_content.add_child(start)
+	_side.add_child(start)
 	_side.add_child(Kit.label("How it works", "Heading"))
 	_side.add_child(Kit.label("Play the real calendar in order, on the real courses, against 155 computer golfers. Good finishes earn points. The best 70 reach the playoffs, 50 the second event and 30 the final, and whoever wins the final is the champion. A season of majors goes to the most points.", "Body", true))
 	_side.add_child(Kit.label(RivalParts.DISCLAIMER, "Small", true))
@@ -97,7 +99,8 @@ func _show_side() -> void:
 		_table = v
 		_fill_list()))
 	_list = Kit.column([], 4)
-	_side.add_child(Kit.scroll(_list))
+	_scroll = Kit.scroll(_list)
+	_side.add_child(_scroll)
 	_fill_list()
 
 
@@ -106,6 +109,8 @@ func _fill_list() -> void:
 	if _table == &"points":
 		for row: Dictionary in _season.standings:
 			_list.add_child(RivalParts.table_row([RivalParts.cell(str(row.position), 90, Kit.MIST), RivalParts.trimmed(row.name, "Strong"), RivalParts.cell(str(roundi(row.points)), 140)], row.you))
+			if row.you:
+				_show_line(_list.get_child(-1))
 		return
 	for i: int in _season.events.size():
 		var e: Dictionary = _season.events[i]
@@ -114,7 +119,19 @@ func _fill_list() -> void:
 		if e.has("result") and e.result.position > 0:
 			mark = RivalParts.place(e.result)
 		_list.add_child(RivalParts.table_row([Kit.grow(words), RivalParts.cell(mark, 110)], i == _season.index))
+		if i == mini(_season.index, _season.events.size() - 1):
+			_show_line(_list.get_child(-1))
+
+
+## Scrolls to the player's own line or the next event, once the list has its size.
+func _show_line(line: Control) -> void:
+	for i in 2:
+		await get_tree().process_frame
+	if is_instance_valid(line) and line.is_inside_tree() and is_instance_valid(_scroll):
+		_scroll.scroll_vertical = maxi(0, int(line.position.y - _scroll.size.y * 0.4))
 
 
 func _about(e: Dictionary) -> String:
-	return "%s  ·  %s" % [e.dates, "Won by " + ("you" if e.result.winner == Tournament.YOU else e.result.winner_name) if e.has("result") else RivalParts.course_name(ui, e.course_id)]
+	if e.has("result"):
+		return "%s  ·  Won by %s" % [e.dates, "you" if e.result.winner == Tournament.YOU else e.result.winner_name]
+	return "%s  ·  %s" % [e.dates, RivalParts.course_name(ui, e.course_id)]

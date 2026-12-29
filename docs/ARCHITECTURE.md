@@ -22,7 +22,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | `net/` | `Session` | Several phones in one round |
 | `practice/` | `Practice`, `PracticeBook`, `PracticePanel`, `PracticeScenery` | Driving range, putting green, contests, daily challenge: everything played with a `RoundConfig.mode` other than `round` |
 | `coach/` | `SwingCoach`, `ClubDistances` | The player's own distances, advice, swing replay |
-| `rivals/` | `Rivals` | Computer golfers, tournaments, season |
+| `rivals/` | `Rivals`, `RivalGolfer`, `Tournament`, `Season`, `RealEvents` | Computer golfers, tournaments with a leaderboard and a cut, and a season on the real 2027 calendar |
 | `records/` | `Records` | Rounds played, bests, handicap, achievements, backup |
 | `tests/` | | One `test_<piece>.gd` or more per piece |
 
@@ -43,7 +43,7 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 | `outcome` | player_id, strokes, penalty, message, lie, pos, done; optional gimme. Shown 1.8 s |
 | `scorecard`, `round_over` | see `RoundRules.scorecard()` |
 
-`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `update` (version: a newer one is ready), `coach` (the swing coach's report), `replay` (playing, angles, angle, slow), `video` (fraction, done, ok, error), `leaderboard` (title, round, rounds, cut, rows [{position, name, to_par, thru, today, you}]), `device` (thermal, battery, charging, power_saver).
+`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `update` (version: a newer one is ready), `coach` (the swing coach's report), `replay` (playing, angles, angle, slow), `video` (fraction, done, ok, error), `rivals` (the season or tournament changed: screens read it from `ui.rivals`), `leaderboard` (title, round, rounds, cut, rows [{position, name, to_par, thru, today, you}]), `device` (thermal, battery, charging, power_saver).
 
 ### Commands to `Game`
 From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state, text}, `swing` {swing, practice}, `drop` (unplayable), `pick_up`. From whoever `TurnInfo.mulligan_for` names: `mulligan`.
@@ -56,7 +56,8 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 `SwingCoach`, `Records`, `Rivals`, `PracticeBook` and `Updater` are `Companion`s. App makes one of each, passes them every event the screen gets, and tells them who plays on this phone (`local_ids`). They ask for things with `command` and speak to this phone's screen and sound with `told`. A round never waits for them. Their own screens live in their own folder and find them on `ui` (`ui.records`).
 
 - **Other things than a round** (`RoundConfig.mode`) run in the same `Game`. `Practice.rules_for` gives rules that extend `RoundRules` and override what differs; `saves()` false keeps them away from the saved round, `flies_over()` false skips the flyover.
-- **Computer golfers** are players with `PlayerInfo.rival` set. `Rivals` sends their swings to `Game.command` with their id. Nobody else can play for them, and players from other phones never have it set.
+- **Computer golfers** are players with `PlayerInfo.rival` set. `Rivals` sends their swings to `Game.command` with their id. Nobody else can play for them, and players from other phones never have it set. `RivalGolfer.LEVELS` is how well each level swings, `TO_PAR` the scores they are tuned for.
+- **Tournaments and the season** are played as ordinary rounds with `RoundConfig.event` set, by one player on this phone. Only that player's shots are played. The rest of the field gets hole scores from `FieldScores`, drawn from `CourseScores`: a tour pro's measured average on every hole of the season's courses. Measure again with `tests/rival_scores.gd` after a change to physics, the caddie, `LEVELS` or one of those courses. Everything is in the saved piece `season`. Guests on other phones see none of it.
 - **The flag** may stand somewhere else than on the course's own spot. Use the hole from the `hole` event or `RoundRules.hole()`, never `course.hole(n).pin`.
 - **Clubs**: `Clubs.ORDER` is every club there is; `Clubs.bag(player)` is what this player carries.
 - **Saved files**: `Store.save_piece("name", {…})` for anything the player would miss. A backup takes that whole folder and the settings.

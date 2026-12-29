@@ -24,7 +24,11 @@ func build() -> void:
 	var list := Kit.column([], 0)
 	for row: Dictionary in _board.rows:
 		list.add_child(_line(row))
-	page(_board.title, Kit.column([top, Kit.scroll(list)], 8))
+	# The list keeps this much free for its scroll bar.
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_child(top)
+	page(_board.title, Kit.column([margin, Kit.scroll(list)], 8))
 
 
 func _head(text: String) -> Label:

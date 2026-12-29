@@ -90,7 +90,7 @@ func _play(in_season: bool) -> void:
 		return
 	# A play-off replays one hole; everything else about the round is the tournament's own.
 	command.emit(&"start_round", { players = [], config = {
-		course_id = t.course_id, holes = t.next_holes(), format = &"stroke", weather = &"live", event = _event_id(t, in_season) } })
+		course_id = t.course_id, holes = t.next_holes(), format = &"stroke", weather = &"live", event = _id_of(t, in_season) } })
 
 
 ## Leaves the next event of the season to the others.
@@ -181,7 +181,7 @@ func _tournament(in_season: bool) -> Tournament:
 
 
 ## Says which round of which tournament a saved round belongs to.
-static func _event_id(t: Tournament, in_season: bool) -> String:
+static func _id_of(t: Tournament, in_season: bool) -> String:
 	return "%s:%d:%d" % ["season" if in_season else "single", t.serial, t.round_index]
 
 
@@ -189,7 +189,7 @@ static func _event_id(t: Tournament, in_season: bool) -> String:
 func _find(event_id: String) -> Tournament:
 	for in_season: bool in [true, false]:
 		var t := _tournament(in_season)
-		if t and t.state != Tournament.State.DONE and event_id == _event_id(t, in_season):
+		if t and t.state != Tournament.State.DONE and event_id == _id_of(t, in_season):
 			return t
 	return null
 

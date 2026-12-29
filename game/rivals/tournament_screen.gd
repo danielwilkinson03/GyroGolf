@@ -35,11 +35,11 @@ func _show_setup() -> void:
 		_choices.key = first.key
 		_picked = first.name
 	_content.add_child(Kit.label(_picked, "Heading", true))
-	for setting: Control in RivalParts.length_settings(_choices):
-		_content.add_child(setting)
 	var start := Kit.button("Start", _start, "Primary")
 	start.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	_content.add_child(start)
+	for setting: Control in RivalParts.length_settings(_choices):
+		_content.add_child(setting)
 	_content.add_child(Kit.label(RivalParts.DISCLAIMER, "Small", true))
 	_side.add_child(Kit.label("Real events", "Heading"))
 	for e in RealEvents.list():
