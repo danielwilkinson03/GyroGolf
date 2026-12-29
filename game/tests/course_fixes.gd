@@ -2,13 +2,15 @@ class_name CourseFixes
 ## Corrects a built-in course where OpenStreetMap is behind or incomplete, from a file made by
 ## art/courses/compare.py: `card` is the tournament par and yards of each hole, `remove` lists
 ## [surface, lat, lon] of outlines that are gone, `add` lists {surface, ring: [[lat, lon], ...]}, and
-## `order` the holes by the numbers the map gives them, in the order the tournament plays them. `green_from_water` keeps greens that many metres off streams and ponds.
+## `order` the holes by the numbers the map gives them, in the order the tournament plays them. `green_from_water`
+## keeps greens that many metres off streams and ponds, and `name` replaces the course's name.
 
 const _YARD := 0.9144
 const CREDIT := " Corrected from U.S. Department of Agriculture aerial photos (public domain)."
 
 
 static func apply(c: CourseData, fixes: Dictionary) -> void:
+	c.name = fixes.get("name", c.name)
 	var frame := GeoFrame.new(c.lat, c.lon)
 	for r: Array in fixes.get("remove", []):
 		_remove(c, int(r[0]), frame.to_local(r[1], r[2]))
@@ -147,7 +149,11 @@ static func _fit_back_tee(c: CourseData, h: HoleData, wanted: float, added: Arra
 				var aside := absf((p - next).cross(back))
 				if Shapes.edge_distance(a.rings[0], p) < 1.7 or aside > widest or (p - next).dot(back) < 0.0:
 					continue
-				var cost := absf(p.distance_to(next) + rest - wanted) + aside * 0.12 - minf(Shapes.edge_distance(a.rings[0], p), 3.0) * 0.5
+				var length := p.distance_to(next) + rest
+				# Far behind the card is another hole's tee.
+				if length > wanted + 30.0 and length > h.length_m:
+					continue
+				var cost := absf(length - wanted) + aside * 0.12 - minf(Shapes.edge_distance(a.rings[0], p), 3.0) * 0.5
 				if cost < best_cost:
 					best_cost = cost
 					best = p
