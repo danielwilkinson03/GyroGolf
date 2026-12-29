@@ -114,11 +114,11 @@ func to_par(golfer: int) -> int:
 
 
 ## Best first: [{golfer, name, position, tied, to_par, today, thru, you, cut}]. During a round, pass the
-## player's strokes so far; the others are as far round as their tee times put them. `thru` is the
-## holes played today, or -1 before the first hole.
+## player's strokes so far; the others are as far round as their tee times put them. Without them it
+## stands as it did after the last finished round. `thru` is the holes played, or -1 before the first.
 func leaderboard(mine := PackedInt32Array()) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
-	var live := state == State.PLAYING and cards.size() > round_index
+	var live := state == State.PLAYING and cards.size() > round_index and not mine.is_empty()
 	for g in golfers:
 		var row := { golfer = g, name = "You" if g == YOU else GolferNames.of(g), position = 1, tied = false, to_par = to_par(g), today = 0, thru = -1, you = g == YOU, cut = missed_cut.has(g) }
 		if live and not row.cut:
@@ -131,9 +131,9 @@ func leaderboard(mine := PackedInt32Array()) -> Array[Dictionary]:
 				row.today = _over(round_index, g, thru)
 			row.thru = thru if thru > 0 else -1
 			row.to_par += row.today
-		elif not row.cut and cards.size() > 0:
-			row.thru = round_holes[cards.size() - 1].size()
-			row.today = _over(cards.size() - 1, g, 99)
+		elif not row.cut and round_index > 0:
+			row.thru = round_holes[round_index - 1].size()
+			row.today = _over(round_index - 1, g, 99)
 		rows.append(row)
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.cut != b.cut:

@@ -99,6 +99,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			notice(data.text)
 		&"courses":
 			courses = data.courses
+		&"round_dropped":
+			can_resume = false
 		&"lobby":
 			lobby = data.players
 			hosting = data.hosting

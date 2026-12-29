@@ -140,6 +140,35 @@ func test_field_averages() -> void:
 		previous = over
 
 
+## Leaving a round halfway must not compare your finished rounds with the others' unfinished one.
+func test_board_stands_still_between_rounds() -> void:
+	var t := _tournament()
+	t.finish_round(_mine(t, 0), _rng())
+	var before := t.leaderboard()
+	t.begin_round(3.0, _rng())
+	check(t.leaderboard() == before, "a round left halfway shows nothing yet")
+	check(t.leaderboard(PackedInt32Array([4])) != before, "and playing it does")
+
+
+func test_withdrawing_drops_the_saved_round() -> void:
+	Store.save_piece(SAVE, {})
+	var r := Rivals.new()
+	r.piece = SAVE
+	r.round_path = "user://test_rivals_round.dat"
+	add_child(r)
+	await r.ask(&"new_tournament", { key = "masters", level = &"club", rounds = 2, holes = 9 })
+	var told := []
+	r.told.connect(func(name: StringName, _data: Dictionary) -> void: told.append(name))
+	Store.write(r.round_path, { config = { event = "single:1:0" } })
+	r.single.serial = 2
+	check(not r.board(r.single).saved_round, "a round of another tournament isn't this one's")
+	Store.write(r.round_path, { config = { event = Rivals._id_of(r.single, false) } })
+	check(r.board(r.single).saved_round, "its own round is")
+	r.ask(&"withdraw")
+	check(not FileAccess.file_exists(r.round_path) and told.has(&"round_dropped"), "and goes when the player withdraws")
+	r.queue_free()
+
+
 func test_cut_and_finish() -> void:
 	var t := _tournament()
 	var rng := _rng()

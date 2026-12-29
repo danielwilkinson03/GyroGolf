@@ -28,9 +28,14 @@ static func holes_of(course: CourseData) -> Dictionary:
 	var out := {}
 	for i in course.holes.size():
 		var h := course.holes[i]
-		var usual: Array = TOUR_AVERAGE[clampi(h.par, 3, 5)]
-		out[h.number] = [h.par, measured[i][1] if measured.size() == course.holes.size() and measured[i][0] == h.par else usual[0] + clampf((h.length_m - usual[1]) / 100.0, -1.5, 1.5) * usual[2]]
+		out[h.number] = [h.par, measured[i][1] if measured.size() == course.holes.size() and measured[i][0] == h.par else usual(h)]
 	return out
+
+
+## What a hole of this par and length usually costs a tour pro.
+static func usual(h: HoleData) -> float:
+	var average: Array = TOUR_AVERAGE[clampi(h.par, 3, 5)]
+	return average[0] + clampf((h.length_m - average[1]) / 100.0, -1.5, 1.5) * average[2]
 
 
 ## The same without loading the course: {} if it isn't one of the measured ones.

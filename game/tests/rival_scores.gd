@@ -11,7 +11,7 @@ func _initialize() -> void:
 		for level in args[0].split(","):
 			var start := Time.get_ticks_msec()
 			var r := measure(course, StringName(level), args[1].to_int())
-			print("SCORES ", JSON.stringify({ course = course.id, name = course.name, level = level, par = r.par, to_par = snappedf(r.to_par, 0.01), spread = snappedf(r.spread, 0.01),
+			print("SCORES ", JSON.stringify({ course = course.id, name = course.name, level = level, rounds = args[1].to_int(), par = r.par, to_par = snappedf(r.to_par, 0.01), spread = snappedf(r.spread, 0.01),
 				holes = r.holes, by_par = r.by_par, stuck = r.stuck, seconds = (Time.get_ticks_msec() - start) / 1000.0 }))
 	quit()
 

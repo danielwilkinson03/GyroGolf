@@ -11,6 +11,8 @@ var season: Season
 var single: Tournament
 var rng := RandomNumberGenerator.new()
 
+var round_path := App.ROUND_PATH
+
 ## Its own, only to look at the holes of a course before a tournament starts.
 var _library := CourseLibrary.new()
 var _driver: RivalDriver
@@ -51,6 +53,8 @@ func ask(name: StringName, args := {}) -> void:
 			season = Season.create(_pick(args.get("scope"), RealEvents.SCOPES.keys(), &"big"), _level(args), _rounds(args), _holes(args), rng)
 			_changed()
 		&"end_season":
+			if season and season.tournament:
+				_drop_round(season.tournament)
 			season = null
 			_changed()
 		&"new_tournament":
@@ -59,9 +63,9 @@ func ask(name: StringName, args := {}) -> void:
 			single = null
 			_changed()
 		&"play_event":
-			_play(args.get("season") == true)
+			await _play(args.get("season") == true)
 		&"skip_event":
-			_skip()
+			await _skip()
 		&"withdraw":
 			_withdraw(args.get("season") == true)
 
@@ -70,20 +74,33 @@ func _new_tournament(args: Dictionary) -> void:
 	var about := RealEvents.find(str(args.get("key", "")))
 	if about.is_empty():
 		about = { key = "", name = str(args.get("name", "Tournament")).left(60), course_id = str(args.get("course_id", "")), field = 120, cut = 65 }
-	var holes := FieldScores.holes_by_id(about.course_id)
+	var holes := await _holes_of(about.course_id)
 	if holes.is_empty():
-		var course: CourseData = await _library.load_course(about.course_id)
-		if not course:
-			told.emit(&"notice", { text = "That course could not be opened. Try importing it again." })
-			return
-		holes = FieldScores.holes_of(course)
+		return
 	single = Tournament.create(about, _level(args), _rounds(args), _holes(args), holes, Season.make_ratings(about.field, rng))
 	_changed()
 
 
+## {} after telling the player that the course can't be opened. The player's own import is what they
+## would play, and its holes can differ from the measured course that comes with the game.
+func _holes_of(course_id: String) -> Dictionary:
+	var holes := FieldScores.holes_by_id(course_id)
+	if holes.is_empty() or _library.has_own(course_id):
+		var course: CourseData = await _library.load_course(course_id)
+		if not course:
+			told.emit(&"notice", { text = "That course could not be opened. Try importing it again." })
+			return {}
+		holes = FieldScores.holes_of(course)
+	return holes
+
+
 func _play(in_season: bool) -> void:
 	if in_season and season and not season.tournament and season.qualified():
-		season.begin_event(FieldScores.holes_by_id(season.current().course_id), true)
+		var holes := await _holes_of(season.current().course_id)
+		# Tapped twice, the first tap has begun it.
+		if holes.is_empty() or season.tournament:
+			return
+		season.begin_event(holes, true)
 		_changed()
 	var t := _tournament(in_season)
 	if not t or t.state == Tournament.State.DONE:
@@ -96,15 +113,27 @@ func _play(in_season: bool) -> void:
 ## Leaves the next event of the season to the others.
 func _skip() -> void:
 	if season and not season.is_over() and not season.tournament:
-		season.skip_event(FieldScores.holes_by_id(season.current().course_id), rng)
+		var index := season.index
+		var holes := await _holes_of(season.current().course_id)
+		if holes.is_empty() or season.index != index or season.tournament:
+			return
+		season.skip_event(holes, rng)
 		_changed()
 
 
 func _withdraw(in_season: bool) -> void:
 	var t := _tournament(in_season)
 	if t and t.state != Tournament.State.DONE:
+		_drop_round(t)
 		t.play_out(rng)
 		_settle(t, in_season)
+
+
+## Home must not offer to resume a round that no longer counts.
+func _drop_round(t: Tournament) -> void:
+	if _saved_round(t):
+		DirAccess.remove_absolute(round_path)
+		told.emit(&"round_dropped", {})
 
 
 func _follow(t: Tournament, name: StringName, data: Dictionary) -> void:
@@ -150,7 +179,7 @@ func board(t: Tournament, mine := PackedInt32Array()) -> Dictionary:
 
 ## Is the round that "Resume" would open the one this tournament is waiting for?
 func _saved_round(t: Tournament) -> bool:
-	var saved: Variant = Store.read(App.ROUND_PATH).get("config")
+	var saved: Variant = Store.read(round_path).get("config")
 	return saved is Dictionary and _find(str(saved.get("event", ""))) == t
 
 
