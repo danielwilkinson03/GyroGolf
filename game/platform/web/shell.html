@@ -203,7 +203,7 @@ function say(text) { $('words').textContent = text; }
 async function begin() {
 	$('go').hidden = $('without').hidden = $('install').hidden = true;
 	$('bar').hidden = false;
-	say('Getting the course ready. The first time downloads about 90 MB, so use Wi-Fi.');
+	say('Getting the course ready. The first time downloads about __SIZE__ MB, so use Wi-Fi.');
 	// Plays even when the switch on the side of the phone is on silent.
 	if (navigator.audioSession) navigator.audioSession.type = 'playback';
 	if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

@@ -19,6 +19,8 @@ python3 "$ROOT/tools/web/shrink.py" "$COPY"
 "$GODOT" --headless --path "$COPY" --import >"$ROOT/build/web-import.log" 2>&1
 find "$OUT" -mindepth 1 -delete
 "$GODOT" --headless --path "$COPY" --export-release Web "$OUT/index.html" >"$ROOT/build/web-export.log" 2>&1 || true
-sed -i "s/__VERSION__/0.${VERSION_CODE:-0}/" "$OUT/index.html"
 if [ ! -s "$OUT/index.pck" ]; then tail -60 "$ROOT/build/web-export.log"; echo "BUILD FAILED"; exit 1; fi
+# Web hosts send the program itself packed.
+SIZE=$((($(stat -c %s "$OUT/index.pck") + $(gzip -c "$OUT/index.wasm" | wc -c)) / 1000000))
+sed -i "s/__VERSION__/0.${VERSION_CODE:-0}/; s/__SIZE__/$SIZE/" "$OUT/index.html"
 ls -la "$OUT"
