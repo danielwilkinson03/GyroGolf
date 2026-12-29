@@ -209,3 +209,65 @@ func _report() -> Dictionary:
 		},
 		hourly = { precipitation = [0.0, 1.0, 0.2], et0_fao_evapotranspiration = [0.0, 0.1, 0.05] },
 	}
+
+
+# --- Chosen conditions ---
+
+func test_times_of_day() -> void:
+	const JUNE := 1_782_000_000.0         # 20 June 2026, 24:00 UTC
+	const DECEMBER := 1_797_900_000.0     # 21 December 2026
+	for spot: Array in [["Kansas", 39.2, -96.6, -6.0], ["Scotland", 56.0, -3.0, 0.0], ["Melbourne", -37.9, 145.0, 10.0], ["Hawaii", 21.3, -157.8, -10.0]]:
+		for now: float in [JUNE, DECEMBER]:
+			var last := 0.0
+			var ups := {}
+			for name: StringName in [&"dawn", &"morning", &"noon", &"afternoon", &"sunset", &"night"]:
+				var t := DayTimes.at(name, now, spot[3], spot[1], spot[2])
+				check(t > last, "%s: %s comes after the one before" % [spot[0], name])
+				check(absf(t - now) < 129600.0, "%s: %s is today" % [spot[0], name])
+				last = t
+				ups[name] = SunPosition.at(t, spot[1], spot[2]).x
+			check(ups.dawn >= 4.0 and ups.dawn < 6.0 and ups.sunset >= 4.0 and ups.sunset < 6.0, "%s: a low sun at each end: %s" % [spot[0], ups])
+			check(ups.night < -9.0 and ups.noon > ups.morning and ups.noon > ups.afternoon and ups.morning > ups.dawn, "%s: dark at night, highest at noon: %s" % [spot[0], ups])
+	# Nothing breaks where the sun never rises or never sets.
+	for now: float in [JUNE, DECEMBER]:
+		check(is_finite(DayTimes.at(&"dawn", now, 0.0, 85.0, 0.0)), "polar")
+
+
+func test_own_weather() -> void:
+	var config := RoundConfig.new()
+	config.weather = &"own"
+	config.own_wind_ms = 9.0
+	config.own_wind_from_deg = 450.0
+	config.own_temp_c = 30.0
+	var w := WeatherService.own(config)
+	check(w.wind_ms == 9.0 and w.gust_ms > 9.0 and w.wind_from_deg == 90.0 and w.temp_c == 30.0, "as chosen")
+	check(w.rain_mm_h == 0.0 and not w.snow and w.firmness > 0.5 and not w.live, "dry")
+	config.own_rain_mm_h = 6.0
+	w = WeatherService.own(config)
+	check(w.cloud == 1.0 and w.firmness < 0.3 and not w.snow, "rain brings clouds and soft turf")
+	config.own_temp_c = -2.0
+	check(WeatherService.own(config).snow, "and snow when it is cold")
+	config.own_wind_ms = 500.0
+	check(WeatherService.own(config).wind_ms <= WeatherService.MAX_OWN_WIND_MS, "within reason")
+
+
+func test_time_of_day_for_a_round() -> void:
+	var service := WeatherService.new()
+	add_child(service)
+	var course := DemoCourse.build()
+	var config := RoundConfig.new()
+	config.weather = &"calm"
+	var plain := await service.for_round(course, config)
+	check(plain.sun_elevation_deg == 45.0 and plain.wind_ms == 0.0, "unchanged unless chosen")
+	config.time_of_day = &"sunset"
+	var evening := await service.for_round(course, config)
+	check(evening.sun_elevation_deg < 7.0 and evening.sun_elevation_deg >= 0.0, "a low sun: %.1f" % evening.sun_elevation_deg)
+	check(evening.local_hour > 14.0 and evening.local_hour < 23.0 and evening.wind_ms == 0.0, "in the evening: %.1f" % evening.local_hour)
+	config.time_of_day = &"night"
+	check((await service.for_round(course, config)).sun_elevation_deg < 0.0, "dark")
+	# A live reading knows the course's own clock.
+	var live := WeatherState.new()
+	live.read_at = Time.get_unix_time_from_system()
+	for ahead: float in [-6.0, 5.5, 13.0]:
+		live.local_hour = fposmod(live.read_at / 3600.0 + ahead, 24.0)
+		check_near(WeatherService.utc_offset_hours(live, 175.0 if ahead > 12.0 else ahead * 15.0), ahead, 0.01, "clock")

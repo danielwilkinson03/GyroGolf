@@ -170,7 +170,7 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 func _to_game(name: StringName, args: Dictionary) -> void:
 	if game:
 		# With other phones in the round, the host may only play its own turns.
-		var own_turn_only := session.hosting and name in [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up"]
+		var own_turn_only := session.hosting and name in [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up", &"mulligan"]
 		game.command(session.my_id if own_turn_only else "", name, args)
 	elif session.connected and not session.hosting:
 		session.send_command(name, args)
@@ -237,7 +237,7 @@ func _load_for_round(config: RoundConfig) -> Dictionary:
 		return {}
 	session.send_course(course)
 	await _prepare_course(course)
-	var conditions: WeatherState = await weather.fetch(course.lat, course.lon, config.weather)
+	var conditions: WeatherState = await weather.for_round(course, config)
 	return { weather = conditions } if serial == _load_serial else {}
 
 
@@ -307,10 +307,9 @@ func _show(name: StringName, data: Dictionary) -> void:
 ## A round takes hours, so it follows the real weather from hole to hole. The players are reading the
 ## scorecard meanwhile; an answer that comes too late is used for the hole after.
 func _refresh_weather(for_game: Game) -> void:
-	var mode := for_game.rules.config.weather
-	if mode != &"live":
+	if for_game.rules.config.weather != &"live":
 		return
-	var fresh: WeatherState = await weather.fetch(for_game.course.lat, for_game.course.lon, mode)
+	var fresh: WeatherState = await weather.for_round(for_game.course, for_game.rules.config)
 	# Out of reach: the last weather stays, and the game stops calling it live once it is old.
 	if is_instance_valid(for_game) and fresh.live:
 		for_game.next_weather = fresh
