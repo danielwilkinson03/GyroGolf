@@ -164,7 +164,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		_page.handle_event(name, data)
 	for sheet: UiScreen in _sheets.duplicate():
 		sheet.handle_event(name, data)
-	_turn_picture()
+	turn_picture()
 
 
 func show_page(page: UiScreen) -> void:
@@ -175,7 +175,7 @@ func show_page(page: UiScreen) -> void:
 		_page.queue_free()
 	_page = page
 	_add(page)
-	_turn_picture()
+	turn_picture()
 
 
 func open(sheet: UiScreen) -> void:
@@ -201,12 +201,14 @@ func _show_top() -> void:
 		covered = covered or _sheets[i].covers
 	if _page:
 		_page.visible = not covered
-	_turn_picture()
+	turn_picture()
 
 
-func _turn_picture() -> void:
+func turn_picture() -> void:
 	var now := false
-	if casting and not _sheets.is_empty():
+	if not settings.tv_fill:
+		pass
+	elif casting and not _sheets.is_empty():
 		now = _sheets[-1].to_watch
 	elif casting and _page is PlayScreen:
 		match _page.mode:

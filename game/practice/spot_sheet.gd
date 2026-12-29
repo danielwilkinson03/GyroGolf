@@ -19,6 +19,7 @@ static var _lie := &"fairway"
 
 var _changed: Callable
 var _options := Kit.column([], 12)
+var _scroll: ScrollContainer
 
 
 ## Back to what PracticeRules starts with.
@@ -40,11 +41,19 @@ func _init(changed: Callable) -> void:
 
 func build() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	var col := Kit.column([Kit.row([Kit.grow(Kit.label("Next shot", "Heading")), Kit.button("Done", back)]), _options], 12)
+	_scroll = Kit.scroll(_options)
+	var col := Kit.column([Kit.row([Kit.grow(Kit.label("Next shot", "Heading")), Kit.button("Done", back)]), _scroll], 12)
+	_options.minimum_size_changed.connect(_fit)
+	get_viewport().size_changed.connect(_fit)
 	var box := Kit.panel(col, "Sheet")
 	body.add_child(box)
 	box.size_flags_vertical = SIZE_SHRINK_END
 	_show()
+
+
+## Low enough to leave the ball in sight above it.
+func _fit() -> void:
+	_scroll.custom_minimum_size.y = minf(_options.get_combined_minimum_size().y, get_viewport_rect().size.y * 0.4 - 190.0)
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:

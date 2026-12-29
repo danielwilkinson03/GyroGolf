@@ -54,6 +54,7 @@ var _mulligan: Button
 var _mulligan_waiting: Button
 var _wait_box: PanelContainer
 var _replay_button: Button
+var _watching := false                ## a practice ball on the TV
 var _panel: PracticePanel              ## of a practice mode or contest, null in a round
 
 
@@ -194,6 +195,7 @@ func _pin_to(c: Control, preset: LayoutPreset) -> void:
 
 func _set_mode(m: Mode) -> void:
 	mode = m
+	_watching = false
 	_hud.visible = m in [Mode.AIM, Mode.WAIT, Mode.HANDOVER]
 	_intro.visible = m == Mode.INTRO
 	_swing.visible = m == Mode.SWING
@@ -246,6 +248,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			# The practice ball is a ghost; the turn stays where it is.
 			if name == &"shot":
 				_set_mode(Mode.FLIGHT)
+			elif ui.wide:
+				_watch_practice(ShotResult.new().from_dict(data.shot).duration())
 			else:
 				_set_mode(Mode.AIM if ui.is_local(data.player_id) else Mode.WAIT)
 			_readout.show_swing(data, _units, name == &"practice")
@@ -260,6 +264,20 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"lobby":
 			if turn and mode == Mode.WAIT:
 				_show_waiting()
+
+
+## On a TV the picture stays wide, without controls, until the practice ball has stopped.
+func _watch_practice(seconds: float) -> void:
+	_set_mode(Mode.FLIGHT)
+	_skip.visible = false
+	_watching = true
+	get_tree().create_timer(seconds + 0.6).timeout.connect(_end_watching)
+
+
+func _end_watching() -> void:
+	if _watching and turn:
+		_set_mode(Mode.AIM if ui.is_local(turn.player_id) else Mode.WAIT)
+		ui.turn_picture()
 
 
 func _on_turn(t: TurnInfo) -> void:

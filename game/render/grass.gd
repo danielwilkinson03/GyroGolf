@@ -87,11 +87,10 @@ func _process(_delta: float) -> void:
 	if absf(dir.y) > 0.97:
 		dir = camera.global_basis.y
 	var sector := posmod(roundi(atan2(dir.x, -dir.z) / TAU * SECTORS), SECTORS)
-	var screen := get_viewport().get_visible_rect().size
 	var tall := tan(deg_to_rad(camera.fov * 0.5))
 	var down := -camera.global_basis.z.y
 	# How far to the side the lower corners of the picture reach. The more you look down, the farther.
-	var half := rad_to_deg(atan2(tall * screen.x / maxf(screen.y, 1.0), sqrt(maxf(1.0 - down * down, 0.0)) - tall * down))
+	var half := rad_to_deg(atan2(tall * Trees.aspect(camera), sqrt(maxf(1.0 - down * down, 0.0)) - tall * down))
 	var shown := Vector2i(sector, clampi(ceili(half / 6.0) * 6, 6, 168))
 	if shown != _shown:
 		_shown = shown
