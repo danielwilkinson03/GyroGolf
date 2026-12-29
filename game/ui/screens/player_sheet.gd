@@ -47,11 +47,11 @@ func build() -> void:
 
 
 func _open_golfer() -> void:
-	ui.open(GolferSheet.new(_player, func() -> void: pass, _order))
+	ui.open(GolferSheet.new(_player, ui.save_settings, _order))
 
 
 func _open_bag() -> void:
-	ui.open(BagSheet.new(_player, func() -> void: pass))
+	ui.open(BagSheet.new(_player, ui.save_settings))
 
 
 func back() -> void:

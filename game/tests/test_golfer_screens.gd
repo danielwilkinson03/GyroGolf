@@ -26,6 +26,26 @@ func test_a_design_is_kept_only_once_something_is_chosen() -> void:
 	check(closed[0] == 1, "tells the screen below")
 
 
+func test_a_design_is_saved_before_the_player_sheet_closes() -> void:
+	var p: PlayerInfo = await _person()
+	_g.ui.open(PlayerSheet.new(p, func() -> void: pass))
+	for sheet: Array in [["Golfer", "Bucket hat"], ["Clubs", "5 iron"]]:
+		_g.sent.clear()
+		_g.press(sheet[0])
+		_g.press(sheet[1])
+		_g.press("Done")
+		check(_g.sent.any(func(c: Array) -> bool: return c[0] == &"settings"), "%s: saved" % sheet[0])
+
+
+func test_a_guest_starts_from_the_golfer_others_see() -> void:
+	await _person()
+	_g.lobby(false, "b")
+	_g.ui.open(SettingsSheet.new())
+	_g.press("Edit Alex")
+	_g.press("Golfer")
+	check((_g.ui.top() as GolferSheet)._look.skin == Golfer.stock(1).skin, "the second player's look")
+
+
 func test_surprises_are_real_choices() -> void:
 	var p: PlayerInfo = await _person()
 	_g.ui.open(GolferSheet.new(p, func() -> void: pass))

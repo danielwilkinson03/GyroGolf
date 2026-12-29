@@ -112,7 +112,8 @@ func skip() -> void:
 func _process(delta: float) -> void:
 	match _mode:
 		Mode.FLYOVER:
-			_t += delta
+			# The first frame of a round also includes loading everybody's golfer.
+			_t += minf(delta, 0.1)
 			_use(_take.at(_t))
 			if _t >= _take.end():
 				_mode = Mode.STILL

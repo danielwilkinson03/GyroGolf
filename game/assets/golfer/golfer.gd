@@ -86,7 +86,6 @@ func _ready() -> void:
 		mesh.visibility_range_begin = 0.0 if level == 0 else DETAIL_ENDS[level - 1]
 		mesh.visibility_range_end = DETAIL_ENDS[level]
 		mesh.extra_cull_margin = 1.0                # a swing reaches outside the resting shape
-	wear(0, Color(0.16, 0.29, 0.46))
 
 
 ## The player's own design, or the ready-made look of their `place` in the round.
