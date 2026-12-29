@@ -7,7 +7,7 @@ const ABOUT := {
 	&"casual": "Plays now and then. Usually 15 to 24 over.",
 	&"club": "A steady weekly golfer. Usually 7 to 14 over.",
 	&"expert": "A very good golfer. Usually 1 to 6 over.",
-	&"tour": "From the back tees, usually 3 under to 1 over.",
+	&"tour": "From the back tees, usually 2 under to 2 over.",
 }
 
 var _picked: Callable

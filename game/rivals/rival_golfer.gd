@@ -15,7 +15,7 @@ const LEVELS := {
 
 ## Average strokes over par for 18 holes in a light wind that each level is tuned to stay within, over
 ## the season's courses. tests/rival_scores.gd measures it.
-const TO_PAR := { &"tour": [-3.0, 1.0], &"expert": [1.0, 6.0], &"club": [7.0, 14.0], &"casual": [15.0, 24.0], &"beginner": [27.0, 40.0] }
+const TO_PAR := { &"tour": [-2.0, 2.0], &"expert": [1.0, 6.0], &"club": [7.0, 14.0], &"casual": [15.0, 24.0], &"beginner": [27.0, 40.0] }
 
 
 static func is_level(level: StringName) -> bool:
