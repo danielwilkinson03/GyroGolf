@@ -13,7 +13,7 @@ global uniform vec4 course_grid;                                              //
 global uniform vec4 course_sizes;                                             // metres covered by the zone (x, z) and shade (x, z) pictures
 global uniform vec4 course_wind;                                              // direction x, z, strength 0..1, cloud shadow 0..1
 global uniform vec4 course_look;                                              // dryness, wetness, snow, metres that real shadows reach
-global uniform float course_sown;                                             // 1 = mown grass is kept green through the winter
+global uniform float course_sown;                                             // how much green the mown grass keeps in winter
 global uniform vec4 course_season;                                            // leaves turned, leaves fallen, spring green, brown grass (Season.gd)
 global uniform float course_evergreen;                                        // share of broadleaf trees that never change
 global uniform vec3 course_grass_tint;

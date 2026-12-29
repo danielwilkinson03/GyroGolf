@@ -7,7 +7,7 @@ var autumn := 0.0             ## how far the leaves have turned
 var bare := 0.0               ## how far they have fallen
 var spring := 0.0             ## fresh green and blossom
 var dormant := 0.0            ## how brown the rough and the fairways are
-var sown := 0.0               ## how much of the mown grass is sown with winter grass, so only the rough goes brown
+var sown := 0.0               ## how much of its green the mown grass keeps through the winter, unlike the rough
 var evergreen := 0.0          ## share of the broadleaf trees that never change
 var flowers := true
 
@@ -43,9 +43,9 @@ static func at(unix_time: float, lat: float, lon: float, altitude_m: float, clim
 	elif climate == "links":
 		browns *= 0.7
 	s.dormant = winter * browns * strength
-	# Clubs in the South, Augusta first of all, sow their fairways and tees every autumn.
-	if inland:
-		s.sown = 1.0 - smoothstep(35.5, 37.5, far)
+	# Clubs in the South, Augusta first of all, sow their fairways and tees every autumn. Farther north the mown
+	# grass only dulls, and the player must still see where the fairway ends.
+	s.sown = lerpf(1.0, 0.6, smoothstep(35.5, 37.5, far)) if inland else 0.6
 	# Live oaks in the American south, gums and olives in other mild places.
 	s.evergreen = lerpf(0.6, 0.0, smoothstep(28.0, 36.0, far)) if inland else lerpf(0.6, 0.05, smoothstep(33.0, 46.0, far))
 	if climate == "desert":
