@@ -99,7 +99,9 @@ func _replay() -> Control:
 		best = SwingRecord.new().from_dict(_report.best.swing)
 		best_path = SwingPath.new().from_dict(_report.best.path)
 	var view := ReplayView.new()
+	var golfer: GolferLook = GolferLook.new().from_dict(_report.look)
 	view.ready.connect(func() -> void:
+		view.replay.dress(golfer, _report.color)
 		view.replay.show_swings(swing, path, best_path, _report.left_handed, best.back_angle_deg if best else 0.0)
 		view.look(ReplayView.FRONT))
 	var angles := Kit.choice({ ReplayView.FRONT: "Front", ReplayView.BEHIND: "Behind" }, ReplayView.FRONT, view.look)

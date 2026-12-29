@@ -301,7 +301,8 @@ func test_damaged_files_are_survived() -> void:
 ## The replay's club must meet the ball, and move without jumps, for short and long swings alike.
 func test_replay_meets_the_ball_smoothly() -> void:
 	for kind: Array in [[&"DR", 3.0, 24.0], [&"7I", 1.6, 16.0], [&"SW", 1.0, 9.0], [&"PT", 0.5, 2.5]]:
-		for left in [false, true]:
+		for way: Array in [[false, &"a"], [true, &"a"], [false, &"b"], [true, &"b"]]:
+			var left: bool = way[0]
 			var m := SwingMaker.new()
 			m.back = kind[1]
 			m.speed = kind[2]
@@ -315,6 +316,9 @@ func test_replay_meets_the_ball_smoothly() -> void:
 			var replay := SwingReplay.new()
 			add_child(replay)
 			replay.playing = false
+			var look := GolferLook.new()
+			look.body = way[1]
+			replay.dress(look, Color.RED)
 			replay.show_swings(record, path, path, left)
 			var heads := replay._swings[0].heads
 			var impact := heads[roundi(path.at(0.0))]
@@ -361,6 +365,50 @@ func test_everyone_gets_their_own_report() -> void:
 	check(coach.describe("Kim").full.state == &"set_up", "without a set-up, that comes first")
 	var read := SwingBook.from_dict(coach.book.to_dict())
 	check(read.people["kim"].left_handed and read.people["kim"].level == &"junior", "hand and level are saved")
+	coach.free()
+
+
+func test_the_replay_shows_the_players_own_golfer() -> void:
+	var detector := SwingDetector.new()
+	var coach := _coach(detector)
+	var friend := _player(&"amateur", "Sam")
+	friend.id = "p2"
+	var designer := _player(&"amateur", "Kim")
+	designer.id = "p3"
+	designer.color = Color.BLUE
+	designer.look.chosen = true
+	designer.look.body = &"b"
+	coach.local_ids = ["p1", "p2", "p3"]
+	var first := _player()
+	first.id = "p1"
+	coach.handle_event(&"round", { players = [first.to_dict(), friend.to_dict(), designer.to_dict()] })
+	for p: PlayerInfo in coach._players.values():
+		coach.book.add(p, _history(1)[0], _path())
+	coach.book = SwingBook.from_dict(coach.book.to_dict())
+	check(coach.describe("Sam").look == Golfer.stock(1).to_dict(), "without a design, the one they wore on the course")
+	var kim := coach.describe("Kim")
+	check(kim.look.body == &"b" and kim.color == Color.BLUE, "their own design, also after a restart")
+	designer.look.hair = &"bob"
+	designer.color = Color.GREEN
+	coach.handle_event(&"round", { players = [designer.to_dict()] })
+	kim = coach.describe("Kim")
+	check(kim.look.hair == &"bob" and kim.color == Color.GREEN, "a new design shows before the next swing")
+	coach._settings.player.name = "Kim"
+	coach._settings.player.color = Color.RED
+	kim = coach.describe("Kim")
+	check(kim.look.hair == &"bob" and kim.color == Color.RED, "the owner's newest ball colour, without a design too")
+	coach._settings.player.look.chosen = true
+	coach._settings.player.look.hair = &"bun"
+	check(coach.describe("Kim").look.hair == &"bun", "the owner's newest design")
+	var bent := coach.book.to_dict()
+	bent.people["kim"].look = { body = 5, hair = "x", shirt_color = "red" }
+	bent.people["sam"].erase("look")
+	bent.people["alex"].color = Color(NAN, INF, -5.0, 0.0)
+	bent.people["alex"].look.hair_color = Color(7.0, -1.0, 0.5, 0.0)
+	bent.people["sam"].color = 3
+	var read := SwingBook.from_dict(bent)
+	check(read.people.size() == 3 and read.people["sam"].color == Color.WHITE, "older and damaged looks are replaced")
+	check(read.people["alex"].color == Color.WHITE and read.people["alex"].look.hair_color == Color(1.0, 0.0, 0.5), "so are impossible colours")
 	coach.free()
 
 
