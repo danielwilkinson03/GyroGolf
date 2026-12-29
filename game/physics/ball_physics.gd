@@ -38,8 +38,10 @@ const LIES := {
 ## Swing + club + lie -> launch conditions.
 static func launch(swing: SwingResult, setup: ShotSetup, lie: int, player: PlayerInfo) -> Launch:
 	var help: Dictionary = HELP.get(player.difficulty, HELP[&"normal"])
-	var face := _soften(_finite(swing.face_deg), help.face, help)
-	var path := _soften(_finite(swing.path_deg), help.path, help)
+	# A computer golfer's level already says how far off they are.
+	var exact := player.rival != &""
+	var face := _finite(swing.face_deg) if exact else _soften(_finite(swing.face_deg), help.face, help)
+	var path := _finite(swing.path_deg) if exact else _soften(_finite(swing.path_deg), help.path, help)
 	# Swings and shapes are measured as open/closed and draw/fade, which are mirrored for left-handers.
 	var side := -1.0 if player.left_handed else 1.0
 	var l := Launch.new()

@@ -469,3 +469,90 @@ func test_saved_round_can_be_hosted_again() -> void:
 	app.ui.command.connect(func(name: StringName, _args: Dictionary) -> void: sent.append(name))
 	check(_press(app, "Resume saved round") and sent.has(&"resume_round"), "offered in the lobby")
 	app.ui.leave_round()
+
+
+func test_round_options_reach_the_game() -> void:
+	var g := await _gallery()
+	g.menu()
+	g.ui.show_page(SetupScreen.new("big"))
+	g.press("ChooseHoles")
+	check(g.ui.top() is HolesSheet, "any holes can be picked")
+	for n: int in [12, 3, 7]:
+		g.ui.top().find_child("Hole%d" % n, true, false).button_pressed = true
+	g.press("Play 3 holes")
+	g.press("New every round")
+	for pick: String in ["3 each", "Inside 3 ft", "Sunset", "Best ball", "Your own"]:
+		g.press(pick)
+	check(g.ui.top() is OwnWeatherSheet, "the weather can be set")
+	g.press("Heavy")
+	g.press("NE")
+	g.press("Done")
+	await tree.process_frame
+	g.sent.clear()
+	g.press("Tee off")
+	var config: RoundConfig = RoundConfig.new().from_dict(g.sent.pop_back()[1].config)
+	check(config.holes == PackedInt32Array([3, 7, 12]), "holes in order: %s" % config.holes)
+	check(config.pin_seed > 0 and config.mulligans == 3 and config.gimme_m == 0.9 and config.time_of_day == &"sunset", "options")
+	check(config.weather == &"own" and config.own_rain_mm_h == 9.0 and config.own_wind_from_deg == 45.0, "own weather")
+	check(config.format == &"best_ball" and config.teams.is_empty(), "alone there are no teams to split")
+	var first := config.pin_seed
+	g.ui.show_page(SetupScreen.new())
+	g.press("Tee off")
+	config.from_dict(g.sent.pop_back()[1].config)
+	check(config.pin_seed != first and config.pin_seed > 0 and config.holes.size() == 3, "remembered, with other flags next time")
+
+
+func test_teams() -> void:
+	var g := await _gallery()
+	g.show_scene("setup_team_game")
+	await tree.process_frame
+	g.press("Tee off")
+	check(g.sent.back()[1].config.teams == PackedInt32Array([0, 1, 0]), "every other player: %s" % g.sent.back()[1].config.teams)
+	g.press("Team0")
+	await tree.process_frame
+	g.press("Tee off")
+	check(g.sent.back()[1].config.teams == PackedInt32Array([1, 1, 0]), "a tap moves someone over")
+	SetupScreen._team_of.clear()
+	g.press("Match play")
+	g.press("Tee off")
+	check(g.sent.back()[1].config.teams.is_empty(), "no teams in other formats")
+
+
+func test_mulligan_buttons() -> void:
+	var g := await _gallery()
+	for scene: String in ["mulligan", "mulligan_pass_phone", "mulligan_scorecard"]:
+		g.show_scene(scene)
+		g.sent.clear()
+		check(g.press("Mulligan") and g.sent.is_empty() and g.press("Take it again") and g.sent.pop_back()[0] == &"mulligan", scene)
+	g.turn()
+	check(g.ui.top() is PlayScreen, "the card makes way when the hole opens again")
+	g.show_scene("tee")
+	check(g.ui.top().find_children("Mulligan", "Button", true, false).all(func(b: Button) -> bool: return not b.is_visible_in_tree()), "none to take, no button")
+
+
+func test_nobody_changes_sides_when_someone_leaves() -> void:
+	var g := await _gallery()
+	g.show_scene("setup_team_game")
+	await tree.process_frame
+	var list := g.people(4)
+	g.ui.handle_event(&"lobby", { players = list, hosting = true, you = "a" })
+	list.remove_at(1)
+	g.ui.handle_event(&"lobby", { players = list, hosting = true, you = "a" })
+	await tree.process_frame
+	g.press("Tee off")
+	check(g.sent.back()[1].config.teams == PackedInt32Array([0, 0, 1]), "c and d stay where they were: %s" % g.sent.back()[1].config.teams)
+
+
+func test_courses_with_holes_missing() -> void:
+	var g := await _gallery()
+	g.menu()
+	g.ui.courses[1].holes = 4
+	g.ui.courses[1].numbers = PackedInt32Array([1, 2, 5, 9])
+	g.ui.show_page(SetupScreen.new("big"))
+	g.press("ChooseHoles")
+	g.ui.top().find_child("Hole9", true, false).button_pressed = true
+	check(g.ui.top().find_child("Hole3", true, false) == null, "only holes that exist")
+	g.press("Play 1 hole")
+	g.sent.clear()
+	g.press("Tee off")
+	check(g.sent.pop_back()[1].config.holes == PackedInt32Array([9]), "hole 9 alone")

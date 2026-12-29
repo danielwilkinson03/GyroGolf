@@ -44,6 +44,8 @@ var _last_t := 0.0
 var _times := PackedFloat64Array()
 var _shafts := PackedVector3Array()
 var _speeds := PackedFloat32Array()
+var _poses: Array[Quaternion] = []
+var _strike_t := 0.0
 
 
 func _init(profile: SwingProfile, putting: bool, up: Vector3) -> void:
@@ -108,6 +110,13 @@ func step(t: float, dt: float, gyro: Vector3) -> void:
 		_fail("Took too long to come back to the ball")
 
 
+## The whole movement once the ball is struck, for the swing coach's replay: `times` (ms) and phone
+## `poses` in the address frame, when it began, turned and struck (ms), and the directions `up`,
+## `target` and `out`. Calling step() after the strike adds the follow-through.
+func recording() -> Dictionary:
+	return { times = _times, poses = _poses, start_t = _start_t, top_t = _top_t, strike_t = _strike_t, up = _up, target = _target, out = _out }
+
+
 func _fail(reason: String) -> void:
 	phase = Phase.FAILED
 	fail_reason = reason
@@ -123,9 +132,11 @@ func _remember(t: float, shaft: Vector3) -> void:
 		_times = _times.slice(200)
 		_shafts = _shafts.slice(200)
 		_speeds = _speeds.slice(200)
+		_poses = _poses.slice(200)
 	_times.append(t)
 	_shafts.append(shaft)
 	_speeds.append(speed)
+	_poses.append(_pose)
 
 
 ## The top is known: find where the takeaway began and which way it went.
@@ -167,6 +178,7 @@ func _strike(t: float, pose: Quaternion, gyro: Vector3) -> void:
 	if _peak < _limits.min_speed:
 		_fail("Too gentle to count as a swing")
 		return
+	_strike_t = t
 	var shaft := pose * Vector3.UP
 	var head := (pose * gyro).cross(shaft)
 	var face := pose * _target

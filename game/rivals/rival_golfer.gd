@@ -22,8 +22,8 @@ static func is_level(level: StringName) -> bool:
 	return LEVELS.has(level)
 
 
-## A golfer of this level, ready for a round. Easy difficulty gives them the caddie's best advice;
-## swing() undoes the help it also gives, so their mistakes are exactly the ones in LEVELS.
+## A golfer of this level, ready for a round. Easy difficulty gives them the caddie's best advice.
+## BallPhysics doesn't soften their mistakes, so those are exactly the ones in LEVELS.
 static func player(id: String, name: String, level: StringName, color: Color) -> PlayerInfo:
 	var p := PlayerInfo.new()
 	p.id = id
@@ -44,23 +44,17 @@ static func swing(level: StringName, putting: bool, target_power: float, rng: Ra
 	s.tempo = 3.0
 	if putting:
 		s.omega = target_power * SwingProfile.new().putt_omega * maxf(0.2, 1.0 + _error(rng, l.putt_power))
-		s.face_deg = _before_help(_error(rng, l.putt_face), &"face")
+		s.face_deg = _error(rng, l.putt_face)
 		return s
 	s.power = target_power * maxf(0.2, 1.0 + _error(rng, l.power))
 	if rng.randf() < l.duff:
 		s.power *= rng.randf_range(0.25, 0.7)
 	s.omega = s.power * SwingProfile.new().full_omega
-	s.face_deg = _before_help(_error(rng, l.face), &"face")
-	s.path_deg = _before_help(_error(rng, l.path), &"path")
+	s.face_deg = _error(rng, l.face)
+	s.path_deg = _error(rng, l.path)
 	s.strike = clampf(1.0 - absf(_error(rng, l.strike)), 0.0, 1.0)
 	return s
 
 
 static func _error(rng: RandomNumberGenerator, usual: float) -> float:
 	return clampf(rng.randfn(0.0, usual), -2.5 * usual, 2.5 * usual)
-
-
-## The swing error that is still `error` after the easy difficulty has softened it.
-static func _before_help(error: float, key: StringName) -> float:
-	var help: Dictionary = BallPhysics.HELP[&"easy"]
-	return 0.0 if error == 0.0 else signf(error) * (help.dead + absf(error) / help[key])

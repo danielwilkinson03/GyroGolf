@@ -99,6 +99,14 @@ func test_stableford_by_themselves() -> void:
 	await _play_with_rivals(&"stableford", [&"expert", &"casual"])
 
 
+func test_scramble_by_themselves() -> void:
+	await _play_with_rivals(&"scramble", [&"expert", &"casual"])
+
+
+func test_best_ball_by_themselves() -> void:
+	await _play_with_rivals(&"best_ball", [&"club", &"casual", &"tour"])
+
+
 func test_a_person_plays_their_own_turn() -> void:
 	var game := Game.new()
 	add_child(game)

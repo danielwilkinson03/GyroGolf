@@ -96,7 +96,9 @@ static func event(name: StringName, data: Dictionary) -> Dictionary:
 		&"scorecard", &"round_over":
 			ok = data.holes.all(func(h: Variant) -> bool: return h is Dictionary and h.get("number") is int and h.get("par") is int) \
 				and data.rows.all(func(r: Variant) -> bool: return r is Dictionary and r.get("id") is String and r.get("name") is String \
-					and r.get("scores") is Dictionary and r.get("total") is int and r.get("to_par") is int)
+					and r.get("scores") is Dictionary and r.get("total") is int and r.get("to_par") is int \
+					and r.get("members", []) is Array and r.get("members", []).all(func(m: Variant) -> bool: return m is Dictionary \
+						and m.get("name") is String and m.get("scores") is Dictionary and m.get("picked_up") is Array))
 	return out if ok else {}
 
 

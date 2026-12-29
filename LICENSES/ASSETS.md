@@ -16,10 +16,12 @@ blades, mown turf and noise are made by the scripts alone.
 
 ## Golfer
 
-The golfer (`game/assets/golfer/`) starts from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
+The golfers (`game/assets/golfer/`) start from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
 trousers), licensed **CC0 1.0 Universal**: http://www.makehumancommunity.org. `art/golfer/sources.py` downloads fixed
 versions of the two packages that carry it, `anny` 0.6.2 on PyPI (only its CC0 `data/mpfb2` folder) and `ara3d-data`
-1.4.0 on npm (only its MakeHuman files, none of its motion capture). The cap, belt, glove and every animation were made
+1.4.0 on npm (only its MakeHuman files, none of its motion capture). The quiff, wavy, bob
+and bun hairstyles in those packages come from MakeHuman's community, also CC0 (by culturalibre, toigo and
+rehmanpolanski). The hats, socks, belt, glove and every animation were made
 for this game by the scripts in `art/golfer/`.
 
 ## Course items
@@ -129,6 +131,31 @@ No credit is required; the authors are listed with thanks. A clip's page is `htt
 | `ui_tap` | Menu Button (Wood) | Bratish | 503273 |
 | `ui_tick` | menu click 2 | Tissman | 531851 |
 | `whoosh` | R15-01-Golf Swings | craigsmith | 479962 |
+
+## Voices
+
+The caddie and the commentator (`game/audio/voice/`) are not recordings of people. The words are ours, spoken by
+**Kokoro-82M** v1.0, a voice model licensed **Apache 2.0** (https://huggingface.co/hexgrad/Kokoro-82M, run from
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), with its stock voices `am_michael` and `af_heart`. The model
+itself is not in the app. `game/audio/source/make_voices.py` makes every line.
+
+## Music
+
+Everything in `game/audio/music/` comes from the **Free Music Archive**, released by its artists under **CC0 1.0
+Universal** (public domain): https://creativecommons.org/publicdomain/zero/1.0/ . The pieces were fetched from the copy at
+https://huggingface.co/datasets/Lucasgitguy-co/FMA-CC0-Text-to-Music, which records each one's licence. No credit is
+required; the artists are listed with thanks.
+
+| File | Piece | Artist | Free Music Archive id |
+|---|---|---|---|
+| `music_1` | Waves | Monplaisir | 152647 |
+| `music_2` | Packed lunch | TRG Banks | 133438 |
+| `music_3` | Free To Use 6 | Monplaisir | 152615 |
+| `music_4` | J. S. Bach, Goldberg Variations: Variatio 13 | Kimiko Ishizaka | 65669 |
+| `music_5` | Sincere Love | Monplaisir | 152296 |
+| `music_6` | Journey with Russ | TRG Banks | 133442 |
+| `music_7` | Free To Use 9 | Monplaisir | 152618 |
+| `music_8` | Time Gap | Monplaisir | 152297 |
 
 ## Data
 
