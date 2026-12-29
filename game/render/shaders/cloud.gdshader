@@ -45,6 +45,6 @@ void fragment() {
 	float lit = dot(t.rgb * t.rgb * vec3(2.0, 2.1, 1.35), weights);       // each channel to the same brightness
 	float sun = smoothstep(0.10, 0.90, lit);
 	vec3 c = mix(skylight + warm * glow * 0.45, warm, sun);
-	ALBEDO = mix(c, haze, far_off * 0.55);
+	ALBEDO = paint(mix(c, haze, far_off * 0.55));
 	ALPHA = t.a * strength;
 }

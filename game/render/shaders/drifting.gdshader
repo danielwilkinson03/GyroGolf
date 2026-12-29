@@ -41,7 +41,7 @@ void fragment() {
 	if (length(UV - 0.5) > 0.5) {
 		discard;
 	}
-	ALBEDO = COLOR.rgb;
-	EMISSION = shine;
+	ALBEDO = paint(COLOR.rgb);
+	EMISSION = paint(shine);
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 }

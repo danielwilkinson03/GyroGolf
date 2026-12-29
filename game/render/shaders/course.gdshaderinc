@@ -1,6 +1,8 @@
 // What every course shader shares: where the ground is, what grows on it, and how light and shade fall.
 // Set as global shader parameters by GroundData and SkyLight, so all materials agree.
 
+#include "paint.gdshaderinc"
+
 global uniform sampler2D course_height : repeat_disable, filter_nearest;      // metres, one texel per height point
 global uniform sampler2D course_normal : repeat_disable, filter_linear;       // x, z of the ground normal
 global uniform sampler2D course_zone_a : repeat_disable, filter_linear;       // distance to: fairway+tee, green, fringe, bunker

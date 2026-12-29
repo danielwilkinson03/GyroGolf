@@ -36,6 +36,8 @@ func _init() -> void:
 		node.material_override = material
 		node.multimesh = MultiMesh.new()
 		node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		# Always white, but without it OpenGL reads the blades' own colours wrong and draws them black.
+		node.multimesh.use_colors = true
 		node.multimesh.mesh = source.mesh
 		scene.free()
 		add_child(node)
@@ -61,7 +63,7 @@ func _list(ring: int, sector: int, half_width: int, from_feet: bool) -> PackedFl
 				continue
 			if d > 3.0 and p.dot(dir) < d * limit - 1.2:
 				continue
-			list.append_array([1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, z])
+			list.append_array([1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, z, 1, 1, 1, 1])
 	_lists[key] = list
 	return list
 
@@ -101,7 +103,7 @@ func _process(_delta: float) -> void:
 			var list := _list(i, sector, shown.y, i == 1 and not _rings[0].visible)
 			var mm := _rings[i].multimesh
 			@warning_ignore("integer_division")
-			var count := list.size() / 12
+			var count := list.size() / 16
 			if mm.instance_count != count:
 				mm.instance_count = count
 			mm.buffer = list

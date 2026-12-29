@@ -32,5 +32,6 @@ void fragment() {
 	float streak = texture(course_noise, vec2(UV.x * 0.07 + seed * 3.0, seed + TIME * 0.006)).b;
 	float across = smoothstep(0.0, 0.5, UV.x) * smoothstep(1.0, 0.5, UV.x);
 	float along = smoothstep(0.0, 0.35, UV.y) * smoothstep(1.0, 0.45, UV.y);
+	// Not through paint(): OpenGL adds it to a finished picture, where the full amount would be glaring.
 	ALBEDO = tint * power * across * along * smoothstep(0.25, 0.85, streak);
 }
