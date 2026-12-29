@@ -2,7 +2,7 @@ extends SceneTree
 ## Builds the courses that OpenStreetMap has only an outline of, or has wrong in places. A layout's
 ## `elements` were traced from public laser surveys and aerial photos by art/courses/trace.py; its
 ## `retag` corrects tags in OpenStreetMap, by id with w for way or r for relation. Everything else comes from OpenStreetMap.
-##   godot --headless --path game -s res://tests/bake_course.gd -- <out-dir> <layout.json> "name" "place" s,w,n,e
+##   godot --headless --path game -s res://tests/bake_course.gd -- <out-dir> <layout.json> "name" "place" s,w,n,e [saved-map-answer.json [survey.bin "survey credit"]]
 
 const ImportTool := preload("res://tests/import_tool.gd")
 const CREDIT := "Golf holes traced from U.S. Geological Survey 3DEP lidar and U.S. Department of Agriculture aerial photos (public domain)."
@@ -11,9 +11,13 @@ const CREDIT := "Golf holes traced from U.S. Geological Survey 3DEP lidar and U.
 class TracedImporter extends CourseImporter:
 	var traced: Array
 	var retag: Dictionary
+	var saved := ""
+	var survey := ""
 
 	func _ask_map(fetcher: Fetcher, query: String) -> Dictionary:
-		var answer := await super(fetcher, query)
+		var answer := { code = 200, body = FileAccess.get_file_as_bytes(saved) }
+		if saved == "":
+			answer = await super(fetcher, query)
 		if answer.code == 200:
 			var map: Dictionary = JSON.parse_string(answer.body.get_string_from_utf8())
 			map.elements = map.elements.filter(func(e: Dictionary) -> bool: return not _is_traced_too(e)) + traced
@@ -21,6 +25,25 @@ class TracedImporter extends CourseImporter:
 				e.tags = retag.get(str(e.type)[0] + str(int(e.id)), e.get("tags", {}))
 			answer.body = JSON.stringify(map).to_utf8_buffer()
 		return answer
+
+	## Better heights than the open height map has, from art/courses/survey_ground.py.
+	func _measure(map: OsmMap, land: Rect2) -> HeightMap:
+		if survey == "":
+			return await super(map, land)
+		var file := FileAccess.open(survey, FileAccess.READ)
+		var has := Rect2i(file.get_32(), file.get_32(), file.get_32(), file.get_32())
+		var values := file.get_buffer(has.get_area() * 4).to_float32_array()
+		var m := HeightMap.new()
+		m.frame = map.frame
+		m.fine = true
+		m.rect = HeightMap.area_pixels(map.frame, land)
+		if not has.encloses(m.rect):
+			push_error("The survey %s doesn't cover %s" % [has, m.rect])
+			return null
+		for y in range(m.rect.position.y - has.position.y, m.rect.end.y - has.position.y):
+			var row := y * has.size.x + m.rect.position.x - has.position.x
+			m.values.append_array(values.slice(row, row + m.rect.size.x))
+		return m
 
 	## Someone already mapped a few of the bunkers: keep only the ones the survey doesn't show.
 	func _is_traced_too(e: Dictionary) -> bool:
@@ -45,6 +68,8 @@ func _run() -> void:
 	var importer := TracedImporter.new()
 	importer.traced = layout.get("elements", [])
 	importer.retag = layout.get("retag", {})
+	importer.saved = args[5] if args.size() > 5 else ""
+	importer.survey = args[6] if args.size() > 6 else ""
 	root.add_child(importer)
 	var box := Array(args[4].split(",")).map(func(s: String) -> float: return s.to_float())
 	var result := await importer.import_course({ ref = layout.ref, name = args[2], place = args[3], box = box })
@@ -55,6 +80,8 @@ func _run() -> void:
 	for c: CourseData in result.courses:
 		if importer.traced.size():
 			c.attribution += " " + CREDIT
+		if importer.survey != "":
+			c.attribution = c.attribution.replace("Heights: Mapzen Terrain Tiles", "Heights: %s, and Mapzen Terrain Tiles" % args[7])
 		CourseLibrary.write_file(c, args[0].path_join(c.id + ".course"))
 		ImportTool.describe(c)
 		var played := CoursePlayer.play_course(c)

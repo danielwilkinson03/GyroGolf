@@ -150,7 +150,7 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 		return { error = "That course is too large to import.", courses = [] }
 
 	progress.emit(0.4, "Measuring the ground")
-	var heights := await HeightMap.download(_fetcher, map.frame, land, map.by_sea, func(f: float) -> void: progress.emit(0.4 + 0.15 * f, "Measuring the ground"))
+	var heights := await _measure(map, land)
 	if not heights:
 		return { error = "Couldn't download the ground heights. Try again.", courses = [] }
 	progress.emit(0.55, "Finding the trees")
@@ -174,6 +174,11 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 		if _fetcher.cancelled:
 			return {}
 	return { error = "", courses = courses }
+
+
+## Awaitable. Null if the heights couldn't be downloaded.
+func _measure(map: OsmMap, land: Rect2) -> HeightMap:
+	return await HeightMap.download(_fetcher, map.frame, land, map.by_sea, func(f: float) -> void: progress.emit(0.4 + 0.15 * f, "Measuring the ground"))
 
 
 ## Awaitable. The free map servers are often too busy for a few seconds, so take turns and wait as
