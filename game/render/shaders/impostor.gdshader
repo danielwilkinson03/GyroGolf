@@ -57,7 +57,10 @@ void vertex() {
 void fragment() {
 	vec2 uv = vec2((view_index + clamp(at.x, 0.01, 0.99)) / 8.0, at.y);
 	vec4 t = texture(albedo, vec3(uv, layer));
-	if (t.a < (turned < 0.0 ? 0.30 : 0.38)) {
+	vec2 texels = vec2(textureSize(albedo, 0).xy);
+	vec2 dx = dFdx(at) * texels * vec2(0.125, 1.0);
+	float lod = 0.5 * log2(max(dot(dx, dx), 1e-6));
+	if (t.a < (turned < 0.0 ? twig_limit(uv * texels, max(lod, 1.0)) : 0.38)) {
 		discard;
 	}
 	vec3 n = texture(normal, vec3(uv, layer)).rgb * 2.0 - 1.0;
@@ -65,7 +68,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	vec3 c = t.rgb * tint * vec3(0.95, 1.08, 1.05);
 	if (turned < 0.0) {
-		c = t.rgb * mix(vec3(1.0), tint, 0.5);
+		c = t.rgb * mix(vec3(1.0), tint, 0.4) * vec3(0.50, 0.52, 0.54);
 	} else if (share > 0.0) {
 		c = leaf_color(c, own, turned, share);
 	}

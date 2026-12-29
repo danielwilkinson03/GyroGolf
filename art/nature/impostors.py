@@ -20,7 +20,7 @@ BARE = [name for name, tree in SPECIES.items() if tree[0] in ("broad", "bush")]
 LAYERS = list(SPECIES) + [name + "_bare" for name in BARE]
 
 W, H, VIEWS = 256, 512, 8
-BARE_CARDS = 0.42                          # as in game/render/shaders/leaves.gdshader
+BARE_CARDS = 0.24                          # as in game/render/shaders/leaves.gdshader
 BARK = (0.115, 0.09, 0.07)
 
 
@@ -71,6 +71,9 @@ def bake(layer: str):
             tree = o
         else:
             bpy.data.objects.remove(o)
+    co = np.array([tree.matrix_world @ v.co for v in tree.data.vertices])
+    width = 2 * float(np.hypot(co[:, 0], co[:, 1]).max()) * 1.01
+    height = float(co[:, 2].max()) * 1.01
     if layer != name:                              # the game also drops the denser half of the bare branches
         tone = np.empty(len(tree.data.loops) * 4, np.float32)
         tree.data.color_attributes["Color"].data.foreach_get("color", tone)
@@ -89,9 +92,6 @@ def bake(layer: str):
     shade_and_flip(bark)
     for s in tree.material_slots:
         s.material = leaves if s.material.name.startswith("leaves") else bark
-    co = np.array([tree.matrix_world @ v.co for v in tree.data.vertices])
-    width = 2 * float(np.hypot(co[:, 0], co[:, 1]).max()) * 1.01
-    height = float(co[:, 2].max()) * 1.01
     # Squeeze the picture to fit the cell: pixels need not be square.
     scene.render.pixel_aspect_x = 1.0
     scene.render.pixel_aspect_y = 1.0

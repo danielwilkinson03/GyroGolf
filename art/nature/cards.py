@@ -221,7 +221,8 @@ def bake(kind: str) -> None:
     n[..., 2] = np.abs(n[..., 2])          # leaves are two-sided: always face the viewer
     n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-4)
     save(f"{OUT}/{kind}_albedo.png", np.dstack([rgb, alpha]))
-    save(f"{OUT}/{kind}_normal.png", n * 0.5 + 0.5)
+    if not kind.endswith("_bare"):         # twigs are too thin to need their own relief
+        save(f"{OUT}/{kind}_normal.png", n * 0.5 + 0.5)
     print(kind, "cover %.2f" % (alpha > 0.5).mean(), "mean linear", color[..., :3][alpha > 0.5].mean(0).round(3))
 
 

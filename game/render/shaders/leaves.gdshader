@@ -56,15 +56,15 @@ void fragment() {
 	vec2 dx = dFdx(UV) * texels;
 	vec2 dy = dFdy(UV) * texels;
 	float lod = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6));
-	float a = t.a * (1.0 + max(0.0, lod) * (twigs ? 0.55 : fill));
-	if (a < 0.42) {
+	float a = t.a * (1.0 + max(0.0, lod) * (twigs ? 0.0 : fill));
+	if (a < (twigs ? twig_limit(UV * texels, lod) : 0.42)) {
 		discard;
 	}
 	// The smaller copies of the picture lose the gaps between leaves, so bring that contrast back.
 	float light_and_dark = dot(t.rgb, vec3(0.35, 0.55, 0.1)) / 0.085;
 	vec3 c = t.rgb * tint * vec3(0.72, 0.82, 0.80) * mix(1.0, clamp(light_and_dark, 0.25, 2.0), 0.75);
 	if (twigs) {
-		c = t.rgb * mix(vec3(1.0), tint, 0.5);
+		c = t.rgb * mix(vec3(1.0), tint, 0.4) * vec3(0.50, 0.52, 0.54);
 	} else if (changes > 0.0) {
 		c = leaf_color(c, own, season.x, changes);
 	}

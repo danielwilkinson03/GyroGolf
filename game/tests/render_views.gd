@@ -1,6 +1,7 @@
 extends Node
 ## Pictures of the course from typical camera positions, to judge the look without playing.
 ##   tools/render_views.sh out-dir [view,view...] [weather,weather...] [course file] [hole]
+## DATE=2026-10-25,2027-01-10 shows the course as it looks on those days.
 
 const VIEWS := {
 	tee = [1, 0.0, 1.75, 7.0, 0.0], fairway = [1, 0.45, 1.6, 5.0, 0.0], approach = [1, 0.8, 2.2, 5.0, 0.0],
@@ -24,38 +25,42 @@ func _ready() -> void:
 	camera.fov = 50.0
 	add_child(camera)
 	camera.make_current()
-	var start := Time.get_ticks_msec()
-	# Nothing to look at while loading. The scene uses no fixed frame rate, so only drawing stops here.
-	RenderingServer.render_loop_enabled = false
-	await view.load_course(course)
-	RenderingServer.render_loop_enabled = true
-	print("loaded in %d ms" % (Time.get_ticks_msec() - start))
-	for weather_name: String in args[2].split(",") if args.size() > 2 else ["partly"]:
-		start = Time.get_ticks_msec()
+	for date in OS.get_environment("DATE").split(","):
+		var start := Time.get_ticks_msec()
+		# Nothing to look at while loading. The scene uses no fixed frame rate, so only drawing stops here.
 		RenderingServer.render_loop_enabled = false
-		await view.set_weather(_weather(weather_name))
+		if date:
+			view.date = Time.get_unix_time_from_datetime_string(date + "T12:00:00")
+		await view.load_course(course)
 		RenderingServer.render_loop_enabled = true
-		print("%s set in %d ms" % [weather_name, Time.get_ticks_msec() - start])
-		for id: String in args[1].split(",") if args.size() > 1 and args[1] != "all" else VIEWS.keys():
-			var v: Array = VIEWS[id]
-			var hole := course.holes[clampi(first + int(v[0]) - 2, 0, course.holes.size() - 1)]
-			view.show_hole(hole)
-			if id.begins_with("sand") or id == "water":
-				_place_beside(camera, course, hole, Surface.WATER if id == "water" else Surface.BUNKER, v)
-			elif id in ["geese", "house", "group", "flowers", "beams"]:
-				_look_at(camera, course, view, id, v)
-			else:
-				_place(camera, course, hole, v)
-			for i in 3:
+		print("loaded in %d ms" % (Time.get_ticks_msec() - start))
+		for weather_name: String in args[2].split(",") if args.size() > 2 else ["partly"]:
+			start = Time.get_ticks_msec()
+			RenderingServer.render_loop_enabled = false
+			await view.set_weather(_weather(weather_name))
+			RenderingServer.render_loop_enabled = true
+			print("%s set in %d ms" % [weather_name, Time.get_ticks_msec() - start])
+			for id: String in args[1].split(",") if args.size() > 1 and args[1] != "all" else VIEWS.keys():
+				var v: Array = VIEWS[id]
+				var hole := course.holes[clampi(first + int(v[0]) - 2, 0, course.holes.size() - 1)]
+				view.show_hole(hole)
+				if id.begins_with("sand") or id == "water":
+					_place_beside(camera, course, hole, Surface.WATER if id == "water" else Surface.BUNKER, v)
+				elif id in ["geese", "house", "group", "flowers", "beams"]:
+					_look_at(camera, course, view, id, v)
+				else:
+					_place(camera, course, hole, v)
+				# Things settle around the camera first; a frame takes seconds here, so only the last ones are drawn.
+				RenderingServer.render_loop_enabled = false
+				await get_tree().create_timer(0.3).timeout
+				RenderingServer.render_loop_enabled = true
 				await get_tree().process_frame
-			await get_tree().create_timer(0.3).timeout
-			await get_tree().process_frame
-			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png("%s/%s-%s.png" % [args[0], id, weather_name])
-			print("%s %s: %d triangles, %d draw calls, %d MB of textures" % [id, weather_name,
-				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
-				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576])
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/%s-%s%s.png" % [args[0], id, weather_name, "-" + date if date else ""])
+				print("%s %s: %d triangles, %d draw calls, %d MB of textures" % [id, weather_name,
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576])
 	get_tree().quit()
 
 

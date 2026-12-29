@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pictures of the course only, from typical camera positions and in different weather. Look at them.
-# Usage: [SIZE=1920x1080] tools/render_views.sh out-dir [views|all] [weather,...] [course file] [hole]
+# Usage: [SIZE=1920x1080] [DATE=2026-10-25,...] tools/render_views.sh out-dir [views|all] [weather,...] [course file] [hole]
 # See game/tests/render_views.gd.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"

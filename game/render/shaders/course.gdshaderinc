@@ -91,7 +91,7 @@ vec3 turf_tone(vec2 noise, vec3 color, float amount) {
 	color *= course_grass_tint;
 	// Winter: straw where the grass is left to itself, but greens are kept alive all year.
 	float brown = course_season.w * smoothstep(0.38, 0.62, amount) * clamp(0.85 + noise.y * 0.9 + noise.x * 0.6, 0.0, 1.0);
-	return mix(color, dot(color, vec3(0.3, 0.6, 0.1)) * vec3(2.05, 1.62, 0.86), brown * 0.88);
+	return mix(color, dot(color, vec3(0.3, 0.6, 0.1)) * vec3(2.20, 1.82, 1.10), brown * 0.85);
 }
 
 // How far this one tree has turned and shed its leaves: neighbours are days apart. `own` is its random number,
@@ -104,14 +104,22 @@ vec2 tree_season(float own, float share) {
 vec3 leaf_color(vec3 c, float own, float turned, float share) {
 	float pick = fract(own * 13.7);
 	float light = dot(c, vec3(0.35, 0.55, 0.1)) / 0.085;
-	vec3 hue = pick < 0.40 ? vec3(0.36, 0.215, 0.022) : pick < 0.66 ? vec3(0.34, 0.125, 0.018) : pick < 0.88 ? vec3(0.19, 0.085, 0.028) : vec3(0.27, 0.040, 0.018);
+	vec3 hue = pick < 0.40 ? vec3(0.36, 0.215, 0.022) : pick < 0.66 ? vec3(0.34, 0.125, 0.018) : pick < 0.92 ? vec3(0.19, 0.085, 0.028) : vec3(0.23, 0.045, 0.020);
 	c = mix(c, hue * clamp(light, 0.15, 1.9), turned * 0.94);
 	float fresh = course_season.z * share * (1.0 - turned);
 	c *= mix(vec3(1.0), vec3(1.30, 1.22, 0.80), fresh);
 	return mix(c, mix(vec3(0.62, 0.36, 0.42), vec3(0.66, 0.62, 0.58), step(0.5, fract(pick * 40.0))) * clamp(light, 0.4, 1.3), fresh * step(0.94, pick) * 0.85);      // blossom
 }
 
-const float BARE_CARDS = 0.42;    // share of the leaf pictures that turn into bare twigs; impostors.py has the same number
+const float BARE_CARDS = 0.24;    // share of the leaf pictures that turn into bare twigs; impostors.py has the same number
+
+// How solid a pixel of a picture of twigs must be to be drawn. In a small copy of the picture the twigs and the sky
+// between them have run together, so there it varies from dot to dot: a fine haze, not a solid ball.
+float twig_limit(vec2 texel, float lod) {
+	vec2 dot_at = floor(texel / exp2(floor(max(lod, 0.0) + 0.5)));
+	float vary = fract(sin(dot(dot_at, vec2(12.99, 78.23))) * 437.58);
+	return mix(0.42, 0.12 + 0.85 * vary, clamp(lod, 0.0, 1.0));
+}
 
 // What a leafy picture on this tree shows: 0 leaves, 1 bare twigs, 2 nothing.
 float card_state(float tone, float fallen) {
