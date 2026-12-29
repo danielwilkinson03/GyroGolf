@@ -8,7 +8,8 @@ var _tasks: Array[int] = []
 
 ## Awaitable.
 func run(work: Callable) -> void:
-	var id := WorkerThreadPool.add_task(work)
+	# High priority: the rest queue behind the engine preparing shaders, which can take many seconds.
+	var id := WorkerThreadPool.add_task(work, true)
 	_tasks.append(id)
 	# Always at least one frame, so callers see the same order whether the work is quick or slow.
 	await get_tree().process_frame
