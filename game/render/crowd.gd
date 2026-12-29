@@ -6,7 +6,7 @@ extends Node3D
 
 const KINDS := 6              ## models in assets/crowd
 const LEVELS := 4             ## detail levels of each
-const LEVEL_ENDS: Array[float] = [13.0, 30.0, 80.0]      ## metres
+const LEVEL_ENDS: Array[float] = [12.0, 26.0, 55.0]      ## metres
 const NEAREST := 14           ## at most this many at full detail
 const SHADOW_END := 60.0
 const FARTHEST := 420.0
