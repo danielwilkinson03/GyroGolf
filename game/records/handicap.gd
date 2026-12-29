@@ -60,10 +60,8 @@ static func text(value: float) -> String:
 	return "+%.1f" % -value if value < -0.04 else "%.1f" % absf(value)
 
 
-## In match play and the like a picked-up hole has no honest score.
 static func _counts(r: RoundRecord) -> bool:
-	return r.counts() and r.played().size() >= MIN_HOLES and r.played().all(func(h: Dictionary) -> bool: return h.length_m > 0.0) \
-		and (r.card.format == &"stroke" or r.my_row().picked_up.is_empty())
+	return r.counts() and r.played().size() >= MIN_HOLES and r.played().all(func(h: Dictionary) -> bool: return h.length_m > 0.0 and r.is_real_score(h))
 
 
 static func _over_scratch(r: RoundRecord) -> float:

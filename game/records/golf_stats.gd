@@ -23,9 +23,8 @@ static func summary(rounds: Array[RoundRecord]) -> Dictionary:
 			continue
 		var row := r.my_row()
 		for h: Dictionary in r.played():
-			var up: bool = h.number in row.picked_up
-			if up and r.card.format != &"stroke":
-				continue                   # not a real score
+			if not r.is_real_score(h):
+				continue
 			var to_par: int = row.scores[h.number] - h.par
 			out.holes += 1
 			over += to_par

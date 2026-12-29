@@ -81,11 +81,11 @@ func _play_hole(rec: RoundRecorder, twice := false) -> Dictionary:
 	return out
 
 
-func _start(rec: RoundRecorder, index := 0) -> void:
+func _start(rec: RoundRecorder, index := 0, id := "1000-00aa") -> void:
 	var p := PlayerInfo.new()
 	p.id = "p1"
 	rec.me = "p1"
-	rec.handle_event(&"round", { course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = [p.to_dict()] })
+	rec.handle_event(&"round", { id = id, course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = [p.to_dict()] })
 	var h := HoleData.new()
 	h.number = index + 1
 	h.tees = PackedVector2Array([Vector2.ZERO])
@@ -125,6 +125,12 @@ func test_gimmes_and_mulligans() -> void:
 	s = play.call(3, Surface.GREEN, Surface.GREEN, true)
 	check(s.strokes == 4 and s.fairway == 1 and s.replayed, "the shot taken back is forgotten: %s" % s)
 	check(Achievements.from_hole(s, 4).is_empty(), "but earns nothing")
+	_start(rec, 1)
+	play.call(1, Surface.TEE, Surface.GREEN)
+	check(play.call(2, Surface.GREEN, Surface.GREEN, true).strokes == 3, "holed out")
+	check(rec.handle_event(&"outcome", { player_id = "p1", strokes = 1, penalty = 0, lie = Surface.GREEN, done = false, mulligan = true }).is_empty(), "a mulligan opens the hole again")
+	s = play.call(2, Surface.GREEN, Surface.GREEN, true)
+	check(s.strokes == 3 and s.putts == 2 and s.replayed, "the last putt counts once: %s" % s)
 
 
 func test_teams_and_mulligans_stay_out_of_your_figures() -> void:
@@ -156,10 +162,9 @@ func test_progress_survives_a_restart_and_a_new_round_does_not_inherit() -> void
 	_start(again, 1)
 	var card := { format = &"stroke", rows = [{ id = "p1", name = "A", color = Color.WHITE, scores = { 1: 6, 2: 6 }, picked_up = [] }], holes = [{ number = 1, par = 4 }, { number = 2, par = 4 }] }
 	check(again.finish(card, 1000).stats.size() == 2, "both holes known after resuming")
-	_start(again, 0)
-	check(again.finish(card, 1000).stats.size() == 1, "hole 1 of the old round is still open")
-	again.handle_event(&"turn", { player_id = "p1", stroke = 1, lie = Surface.TEE, ball = Vector3.ZERO, pin = Vector3.ONE })
-	check(again.finish(card, 1000).stats.is_empty(), "a first stroke starts it afresh")
+	_start(again, 0, "2000-00aa")
+	check(again.finish(card, 1000).stats.is_empty(), "another round on the same course starts afresh")
+	check(not _play_hole(again).replayed, "and its first stroke is no mulligan")
 
 
 ## Whole rounds by the automated player: what was recorded must agree with the scorecard.
@@ -194,13 +199,53 @@ func test_whole_rounds() -> void:
 func test_the_same_result_twice_is_one_round() -> void:
 	var records := _records()
 	var card := { format = &"stroke", rows = [{ id = "p0", name = "A", color = Color.WHITE, scores = { 1: 6 }, picked_up = [] }], holes = [{ number = 1, par = 4 }] }
-	for i in 2:
-		var p := PlayerInfo.new()
-		p.id = "p0"
-		records.handle_event(&"round", { course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = [p.to_dict()] })
+	var p := PlayerInfo.new()
+	p.id = "p0"
+	for id: String in ["1000-00aa", "1000-00aa", "2000-00aa"]:
+		records.handle_event(&"round", { id = id, course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = [p.to_dict()] })
 		records.handle_event(&"round_over", card)
-	check(records.rounds.size() == 1, "a reconnecting phone hears the result again")
+	check(records.rounds.size() == 2, "a reconnecting phone hears the result again, but the same score in a new round counts")
+	records.handle_event(&"round", { id = 5, course_name = "Demo", config = {}, weather = {}, players = [p.to_dict()] })
 	records.queue_free()
+
+
+func test_a_paused_round_outlives_other_rounds() -> void:
+	var records := _records()
+	records.owner_id = "p1"
+	var forward := func(id: String, index: int) -> void:
+		var h := HoleData.new()
+		h.number = index + 1
+		h.tees = PackedVector2Array([Vector2.ZERO])
+		h.pin = Vector2(0, -300)
+		h.length_m = 300.0
+		records.handle_event(&"round", { id = id, course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = [{ id = "p1", difficulty = &"normal", level = &"amateur", tee_index = 0 }] })
+		records.handle_event(&"hole", { hole = h.to_dict(), index = index })
+	forward.call("1000-00aa", 0)
+	_play_hole(records._recorder)
+	records._keep_progress()
+	forward.call("2000-00aa", 0)
+	records.handle_event(&"round_over", { format = &"stroke", rows = [{ id = "p1", scores = { 1: 6 } }], holes = [{ number = 1, par = 4 }] })
+	forward.call("1000-00aa", 1)
+	records.handle_event(&"round_over", { format = &"stroke", rows = [{ id = "p1", scores = { 1: 6, 2: 5 } }], holes = [{ number = 1, par = 4 }, { number = 2, par = 4 }] })
+	check(records.rounds.size() == 2 and records.round_by_id("1000-00aa").stats.has(1), "the first hole is still known")
+	check(Store.read(Records.PROGRESS).is_empty(), "nothing is left of finished rounds")
+	for i in 9:
+		forward.call("%d-00bb" % i, 0)
+	check(Store.read(Records.PROGRESS).keys() == ["4-00bb", "5-00bb", "6-00bb", "7-00bb", "8-00bb"], "only the newest unfinished rounds are kept")
+	records.queue_free()
+
+
+func test_holes_won_without_playing() -> void:
+	var given := _round(1, _filled(18, 4), { format = &"skins" })
+	check(not given.is_whole() and GolfStats.bests([given]).is_empty() and GolfStats.summary([given]).holes == 0, "no best scores or averages")
+	check(Handicap.differentials([given], &"normal").is_empty(), "no handicap")
+	var got := Achievements.from_round([given])
+	check("round" in got and not "no_bogeys" in got and not "break_80" in got, "finishing counts, the scores don't: %s" % [got])
+	var stats := {}
+	for i in 18:
+		stats[i + 1] = _stats()
+	check(_round(1, _filled(18, 4), { format = &"skins", stats = stats }).is_whole(), "played holes do")
+	check("round" in Achievements.from_round([_round(1, _filled(18, 6), { format = &"stableford", picked_up = [3] })]), "nor does picking up spoil finishing")
 
 
 # --- Sums, worked out by hand ---
@@ -361,7 +406,6 @@ func test_damaged_and_hostile_backups_change_nothing() -> void:
 	files["not a dictionary"] = _forged({ "earned": var_to_bytes("x") })
 	files["odd settings"] = _forged({ "settings": var_to_bytes({ effects_volume = NAN }) })
 	files["round without a card"] = _forged({ "rounds/1-00ab": var_to_bytes({ version = 1, id = "1-00ab" }) })
-	files["odd practice"] = _forged({ "others/practice": var_to_bytes({ best = INF }) })
 	var climbing := records.rounds[0].to_dict()
 	climbing.id = "../../settings"
 	files["round that climbs out"] = _forged({ "rounds/1-00ab": var_to_bytes(climbing) })
@@ -373,6 +417,13 @@ func test_damaged_and_hostile_backups_change_nothing() -> void:
 	_write(bad, _forged({ "courses/../../settings": good.slice(0, 200), "courses/w999": good.slice(0, 200), "something new": var_to_bytes({}) }))
 	var odd := await records.restore(bad)
 	check(odd.error == "" and odd.skipped == 2 and odd.courses == 0, "bad courses are left out: %s" % odd)
+	_write(bad, _forged({ "others/practice": var_to_bytes({ best = INF }), "courses/demo": good.slice(0, 200) }))
+	odd = await records.restore(bad)
+	check(odd.error == "" and odd.left_out == PackedStringArray(["practice"]) and odd.skipped == 1, "an odd piece doesn't cost the rest: %s" % odd)
+	check(Store.load_piece("practice").is_empty(), "and isn't kept")
+	_write(bad, good)
+	records.rounds.clear()
+	check((await records.restore(bad, func() -> bool: return false)).error == Records.IN_USE and records.rounds.is_empty(), "not over a round that has started")
 	check((await records.restore("user://no such file")).error != "", "missing file")
 	records.queue_free()
 
@@ -398,6 +449,40 @@ func test_scrambled_backups() -> void:
 			Handicap.of([r], r.difficulty)
 			Achievements.from_round([r])
 	check(opened > 20 and opened < 400, "some still open: %d" % opened)
+
+
+func test_pieces_too_odd_to_restore_are_named() -> void:
+	var records := _some_history()
+	Store.save_piece("season", { points = NAN })
+	Store.save_piece("swings", { much = PackedByteArray(range(256)) })
+	var made := await records.make_backup(GameSettings.new().to_dict())
+	check(made.error == "" and ScoreWords.left_out(made.left_out) == " Your season couldn't be included.", "%s" % made)
+	check((await records.restore(made.path)).error == "", "the rest can be restored")
+	records.queue_free()
+
+
+func test_a_flood_of_rounds_is_cut_short() -> void:
+	var records := _records()
+	var files := {}
+	for i in Backup.MAX_ROUNDS + 500:
+		files["rounds/%d" % i] = var_to_bytes(_round(i, [4]).to_dict())
+	_write("user://test_bad.gyrogolf", _forged(files))
+	var start := Time.get_ticks_msec()
+	var got := await records.restore("user://test_bad.gyrogolf")
+	check(got.error == "" and records.rounds.size() == Backup.MAX_ROUNDS, "%s" % got)
+	check(Time.get_ticks_msec() - start < 20000, "in reasonable time")
+	records.queue_free()
+
+
+func test_a_full_phone_is_no_success() -> void:
+	var records := _some_history()
+	var made := await records.make_backup(GameSettings.new().to_dict())
+	# A folder in the way makes the write fail, as a full phone would.
+	var blocker := Store.FOLDER.path_join("records.dat.new")
+	DirAccess.make_dir_recursive_absolute(blocker)
+	check((await records.restore(made.path)).error != "", "told that not all was saved")
+	DirAccess.remove_absolute(blocker)
+	records.queue_free()
 
 
 func test_hostile_settings_are_tamed() -> void:

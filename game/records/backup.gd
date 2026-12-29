@@ -17,20 +17,23 @@ const _MAGIC := "GYROGOLF"
 const _HASH_SIZE := 32
 const _MAX_INDEX := 1 << 20
 const _MAX_SMALL := 1 << 20
+const _MAX_OTHER := 1 << 24
 const _MAX_COURSE := 80000000
 const _MAX_FILES := 20000
 const _CHUNK := 1 << 20
+## Far more than anyone plays. Without a limit a made-up file could freeze the game at every start.
+const MAX_ROUNDS := 3000
 
 
 ## Returns an error for the player, or "". `courses` are paths of course files.
 static func write(path: String, settings: Dictionary, rounds: Array[RoundRecord], earned: Dictionary, courses: PackedStringArray) -> String:
 	const FULL := "The backup couldn't be saved. Check that the phone has free space."
 	var small := { "settings": var_to_bytes(settings), "earned": var_to_bytes(earned) }
-	for r in rounds:
+	for r: RoundRecord in rounds.slice(0, MAX_ROUNDS):
 		small["rounds/" + r.id] = var_to_bytes(r.to_dict())
 	for other in OTHERS:
 		var saved := Store.load_piece(other)
-		if not saved.is_empty():
+		if not saved.is_empty() and _fits(saved):
 			small["others/" + other] = var_to_bytes(saved)
 	var index := []
 	for name: String in small:
@@ -62,6 +65,15 @@ static func write(path: String, settings: Dictionary, rounds: Array[RoundRecord]
 	return "" if ok else FULL
 
 
+## Which of OTHERS write() leaves out, because read() would refuse them.
+static func left_out() -> PackedStringArray:
+	return PackedStringArray(OTHERS.filter(func(other: String) -> bool: return not _fits(Store.load_piece(other))))
+
+
+static func _fits(piece: Dictionary) -> bool:
+	return NetGuard._sane(piece) and var_to_bytes(piece).size() <= _MAX_OTHER
+
+
 ## Copies a finished backup to where the player chose, and reads it back to be sure.
 static func copy(from: String, to: String) -> bool:
 	var source := FileAccess.open(from, FileAccess.READ)
@@ -75,7 +87,7 @@ static func copy(from: String, to: String) -> bool:
 
 
 ## {error, settings, rounds: Array[RoundRecord], earned, courses: paths in `staging`, others: file
-## name -> what is in it, skipped: courses that can't be used}. With an error there is nothing else to use.
+## name -> what is in it, skipped: courses that can't be used, left_out: OTHERS that can't be used}. With an error there is nothing else to use.
 static func read(path: String, staging: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if not f:
@@ -94,13 +106,14 @@ static func read(path: String, staging: String) -> Dictionary:
 	if not (head is Dictionary and head.get("files") is Array) or head.files.size() > _MAX_FILES:
 		return ODD
 	var end := length - _HASH_SIZE
-	var out := { error = "", settings = {}, rounds = [] as Array[RoundRecord], earned = {}, courses = PackedStringArray(), others = {}, skipped = 0 }
+	var out := { error = "", settings = {}, rounds = [] as Array[RoundRecord], earned = {}, courses = PackedStringArray(), others = {}, skipped = 0, left_out = PackedStringArray() }
 	for entry: Variant in head.files:
 		if not (entry is Array and entry.size() == 2 and entry[0] is String and entry[1] is int):
 			return ODD
 		var name: String = entry[0]
 		var size: int = entry[1]
-		if size < 4 or size > (_MAX_COURSE if name.begins_with("courses/") else _MAX_SMALL) or size > end - f.get_position():
+		var most := _MAX_COURSE if name.begins_with("courses/") else _MAX_OTHER if name.begins_with("others/") else _MAX_SMALL
+		if size < 4 or size > most or size > end - f.get_position():
 			return ODD
 		if name.begins_with("courses/"):
 			var next := f.get_position() + size
@@ -123,10 +136,12 @@ static func read(path: String, staging: String) -> Dictionary:
 				if Achievements.ALL.has(id) and value[id] is int:
 					out.earned[id] = value[id]
 		elif name.trim_prefix("others/") in OTHERS:
-			if not NetGuard._sane(value):
-				return ODD
-			out.others[name.trim_prefix("others/")] = value
-		elif name.begins_with("rounds/"):
+			var other := name.trim_prefix("others/")
+			if NetGuard._sane(value):
+				out.others[other] = value
+			else:
+				out.left_out.append(other)
+		elif name.begins_with("rounds/") and out.rounds.size() < MAX_ROUNDS:
 			var r := RoundRecord.read(value)
 			if not r:
 				return ODD
@@ -136,7 +151,7 @@ static func read(path: String, staging: String) -> Dictionary:
 
 ## Reads the course as if it came from another phone, and writes it out again.
 static func _stage_course(f: FileAccess, id: String, size: int, staging: String) -> String:
-	if not CourseLibrary.is_valid_id(id):
+	if not CourseLibrary.is_valid_id(id) or id == "demo":
 		return ""
 	DirAccess.make_dir_recursive_absolute(staging)
 	var raw := staging.path_join("raw")

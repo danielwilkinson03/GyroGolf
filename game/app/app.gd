@@ -190,8 +190,8 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			updater.open_download()
 		&"backup":
 			records.back_up(settings.to_dict(), args.get("to") == "file")
-		&"restore" when not _in_round() and not _loading:
-			if await records.restore_from_file():
+		&"restore":
+			if await records.restore_from_file(_may_restart):
 				# Every piece reads its saved files when it starts.
 				get_tree().reload_current_scene()
 		&"skip":
@@ -376,6 +376,11 @@ func _in_round() -> bool:
 	return game != null or (session.connected and not session.hosting)
 
 
+## Whether nothing would be lost if the whole game started again now.
+func _may_restart() -> bool:
+	return not (_in_round() or _loading or session.hosting or library.is_importing())
+
+
 func _end_round() -> void:
 	_load_serial += 1
 	_loading = false
@@ -452,6 +457,7 @@ func _apply_settings() -> void:
 	view.set_quality(PerformanceGuard.LEVELS[performance.level] if performance.auto else settings.quality)
 	audio.set_volume(settings.effects_volume, settings.ambience_volume)
 	audio.units = settings.units
+	records.units = settings.units
 	audio.set_switches(settings.caddie_voice, settings.commentary, settings.music)
 	Platform.haptics_on = settings.haptics
 

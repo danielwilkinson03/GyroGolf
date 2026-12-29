@@ -61,4 +61,10 @@ static func restored(got: Dictionary) -> String:
 		if pair[0]:
 			parts.append(Kit.plural(pair[0], pair[1]))
 	var text := "Restored your settings and swing setup%s." % (", and " + " and ".join(parts) if parts.size() else "")
-	return text + (" %s couldn't be used." % Kit.plural(got.skipped, "course") if got.skipped else "")
+	return text + (" %s couldn't be used." % Kit.plural(got.skipped, "course") if got.skipped else "") + left_out(got.left_out)
+
+
+## Backup.OTHERS that had to stay out of a backup or a restore. Starts with a space, or is "".
+static func left_out(pieces: PackedStringArray) -> String:
+	const NAMES := { "practice": "practice", "swings": "coach's swings", "season": "season" }
+	return " Your %s couldn't be included." % " and ".join(Array(pieces).map(func(p: String) -> String: return NAMES.get(p, p))) if pieces.size() else ""

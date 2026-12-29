@@ -7,8 +7,9 @@ const VERSION := 1
 const MAX_HOLES := 72
 const MAX_ROWS := 200
 
-## File name and identity: when it ended, in seconds since 1970, then a few random letters.
+## Given to the round when it starts: seconds since 1970, then a few random letters.
 var id := ""
+## When it ended.
 var at := 0
 var course_id := ""
 var course_name := ""
@@ -95,10 +96,18 @@ func par() -> int:
 	return played().reduce(func(sum: int, h: Dictionary) -> int: return sum + h.par, 0)
 
 
-## Every hole was played and has a score that means something. Picking up in stroke play costs the
-## most strokes a hole can; in other formats it says little about how the hole would have ended.
+## Every hole was played and has a score that means something.
 func is_whole() -> bool:
-	return played().size() == card.holes.size() and (card.format == &"stroke" or my_row().picked_up.is_empty())
+	return played().size() == card.holes.size() and played().all(is_real_score)
+
+
+## Whether the score on a hole says how it was played. Picking up in stroke play costs the most
+## strokes a hole can; in other formats it says little. In match play and skins a hole is also won
+## when the others pick up, with a score that nobody played.
+func is_real_score(h: Dictionary) -> bool:
+	if h.number in my_row().picked_up:
+		return card.format == &"stroke"
+	return not card.format in [&"match", &"skins"] or stats.get(h.number, {}).get("holed", false)
 
 
 func won() -> bool:

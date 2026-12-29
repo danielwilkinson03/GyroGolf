@@ -23,7 +23,7 @@ static var ALL := {
 	"sand_save": ["Beach life", "Make par or better after being in a bunker", "hole", func(h: Dictionary) -> bool: return h.holed and h.sand and h.strokes <= h.par],
 	"dry_land": ["Great escape", "Make par or better despite a penalty", "hole", func(h: Dictionary) -> bool: return h.holed and h.penalties > 0 and h.strokes <= h.par],
 
-	"round": ["In the clubhouse", "Finish a round of 9 holes or more", "round", func(r: RoundRecord) -> bool: return r.is_whole() and r.played().size() >= 9],
+	"round": ["In the clubhouse", "Finish a round of 9 holes or more", "round", func(r: RoundRecord) -> bool: return r.played().size() >= 9],
 	"no_bogeys": ["Clean card", "Play 9 holes or more without a bogey", "round", func(r: RoundRecord) -> bool:
 		return r.counts() and r.is_whole() and r.played().size() >= 9 and r.played().all(func(h: Dictionary) -> bool: return r.my_row().scores[h.number] <= h.par)],
 	"turkey": ["Hat trick", "Make three birdies in a row", "round", func(r: RoundRecord) -> bool: return r.counts() and _longest_run(r, func(over: int) -> bool: return over < 0) >= 3],
@@ -33,8 +33,8 @@ static var ALL := {
 	"break_90": ["Eighties club", "Score under 90 over 18 holes", "round", func(r: RoundRecord) -> bool: return _breaks(r, 90)],
 	"break_80": ["Single-minded", "Score under 80 over 18 holes", "round", func(r: RoundRecord) -> bool: return _breaks(r, 80)],
 	"under_par": ["Red numbers", "Finish 18 holes under par", "round", func(r: RoundRecord) -> bool: return r.counts() and r.is_whole() and r.played().size() >= 18 and r.my_row().to_par < 0],
-	"wind": ["Hold on to your cap", "Finish 9 holes or more in wind of 20 mph", "round", func(r: RoundRecord) -> bool: return r.is_whole() and r.played().size() >= 9 and r.wind_ms >= 20.0 / 2.23694],
-	"rain": ["Wet socks", "Finish 9 holes or more started in the rain", "round", func(r: RoundRecord) -> bool: return r.is_whole() and r.played().size() >= 9 and r.rain],
+	"wind": ["Hold on to your cap", "Finish 9 holes or more in wind of 20 mph", "round", func(r: RoundRecord) -> bool: return r.played().size() >= 9 and r.wind_ms >= 20.0 / 2.23694],
+	"rain": ["Wet socks", "Finish 9 holes or more started in the rain", "round", func(r: RoundRecord) -> bool: return r.played().size() >= 9 and r.rain],
 	"win": ["Bragging rights", "Beat another player", "round", func(r: RoundRecord) -> bool: return r.won()],
 
 	"rounds_10": ["Regular", "Finish 10 rounds", "career", func(all: Array[RoundRecord]) -> bool: return all.size() >= 10],

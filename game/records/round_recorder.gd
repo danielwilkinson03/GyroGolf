@@ -7,7 +7,7 @@ extends RefCounted
 ## kept by stroke number: a repeat replaces itself, and a stroke played over replaces the first try.
 
 ## Raise it when what is kept changes shape: older progress is then dropped, not misread.
-const VERSION := 1
+const VERSION := 2
 
 var me := ""
 
@@ -33,12 +33,9 @@ func handle_event(name: StringName, data: Dictionary) -> Dictionary:
 			_begin_hole(data)
 		&"turn" when data.player_id == me and _holes.has(_hole):
 			var h: Dictionary = _holes[_hole]
-			# Past a stroke that already had its result: a mulligan.
+			# A stroke that already had its result: a mulligan.
 			h.replayed = h.replayed or h.results.keys().any(func(strokes: int) -> bool: return strokes >= data.stroke)
-			for part: Dictionary in [h.shots, h.results]:
-				for stroke: int in part.keys():
-					if stroke >= data.stroke:
-						part.erase(stroke)
+			_take_back(h, data.stroke)
 			_turn = { stroke = data.stroke, lie = data.lie, pin = data.pin, distance_m = Heading.dist(data.ball, data.pin) }
 		&"shot" when data.player_id == me and not _turn.is_empty():
 			var end: Vector3 = data.shot.end
@@ -46,6 +43,10 @@ func handle_event(name: StringName, data: Dictionary) -> Dictionary:
 				lie = _turn.lie, from_m = _turn.distance_m, left_m = Heading.dist(end, _turn.pin), outcome = data.shot.outcome,
 				end_lie = data.shot.end_surface, total_m = data.shot.total_m,
 			}
+		&"outcome" when data.player_id == me and _holes.has(_hole) and data.get("mulligan", false):
+			_holes[_hole].replayed = true
+			_take_back(_holes[_hole], data.strokes + 1)
+			_turn = {}
 		&"outcome" when data.player_id == me and _holes.has(_hole):
 			_holes[_hole].results[data.strokes] = { lie = data.get("lie", Surface.ROUGH), penalty = data.penalty, gimme = data.get("gimme", false) }
 			_turn = {}
@@ -59,7 +60,7 @@ func finish(card: Dictionary, time: int) -> RoundRecord:
 	if _round.is_empty():
 		return null
 	var r := RoundRecord.new()
-	r.id = RoundRecord.new_id(time)
+	r.id = round_id() if RoundRecord.is_valid_id(round_id()) else RoundRecord.new_id(time)
 	r.at = time
 	r.me = me
 	r.course_id = _round.course_id
@@ -124,6 +125,11 @@ func is_following() -> bool:
 	return not _round.is_empty()
 
 
+## "" when no round is being followed.
+func round_id() -> String:
+	return _round.get("id", "")
+
+
 func to_dict() -> Dictionary:
 	return { version = VERSION, me = me, round = _round, lengths = _lengths, holes = _holes }
 
@@ -137,8 +143,7 @@ func from_dict(d: Dictionary) -> void:
 		_holes = d.holes
 
 
-## A resumed round starts with the same event as a new one. A new one clears what was kept as it goes:
-## the first hole clears all others, and a first stroke clears its own hole.
+## A resumed round has the same id.
 func _begin(data: Dictionary) -> void:
 	_turn = {}
 	_hole = 0
@@ -147,8 +152,7 @@ func _begin(data: Dictionary) -> void:
 		if p.id == me:
 			mine = p
 	var weather: WeatherState = WeatherState.new().from_dict(data.weather)
-	var same: bool = _round.get("course_id") == data.get("course_id", "") and _round.get("config") == data.config
-	if not same:
+	if _round.is_empty() or round_id() != str(data.get("id", "")):
 		_lengths = {}
 		_holes = {}
 	# Practice and contests are no rounds.
@@ -156,9 +160,17 @@ func _begin(data: Dictionary) -> void:
 		_round = {}
 		return
 	_round = {
-		course_id = data.get("course_id", ""), course_name = data.course_name, config = data.config,
+		id = str(data.get("id", "")), course_id = data.get("course_id", ""), course_name = data.course_name,
 		wind_ms = weather.wind_ms, temp_c = weather.temp_c, rain = weather.rain_mm_h > 0.0, difficulty = mine.difficulty, level = mine.level, tee_index = mine.tee_index,
 	}
+
+
+## This stroke and any after it never happened.
+static func _take_back(h: Dictionary, from_stroke: int) -> void:
+	for part: Dictionary in [h.shots, h.results]:
+		for stroke: int in part.keys():
+			if stroke >= from_stroke:
+				part.erase(stroke)
 
 
 func _begin_hole(data: Dictionary) -> void:
@@ -166,10 +178,6 @@ func _begin_hole(data: Dictionary) -> void:
 	_turn = {}
 	_hole = h.number
 	_par = h.par
-	if data.index == 0:
-		for n: int in _holes.keys():
-			if n != _hole:
-				_holes.erase(n)
 	if not _holes.has(_hole):
 		_holes[_hole] = { shots = {}, results = {}, replayed = false }
 	# length_m is from the back tee.

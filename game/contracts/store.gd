@@ -36,9 +36,5 @@ static func read(path: String) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-static func has_piece(name: String) -> bool:
-	return FileAccess.file_exists(_path(name))
-
-
 static func _path(name: String) -> String:
 	return FOLDER.path_join(name + ".dat")

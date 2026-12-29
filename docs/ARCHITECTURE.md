@@ -34,7 +34,7 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 ### Events
 | Name | Data |
 |---|---|
-| `round` | course_id, course_name, config (RoundConfig), weather (WeatherState), players [PlayerInfo] |
+| `round` | id (stays the same when a round is resumed), course_id, course_name, config (RoundConfig), weather (WeatherState), players [PlayerInfo] |
 | `hole` | hole (HoleData), index, count, weather (WeatherState: live weather is read again for each hole), fly_over. The stage flies over it unless fly_over is false, then says `flyover_finished` |
 | `turn` | a TurnInfo. Sent twice after each change: at once, then again with `preview` filled in |
 | `swing_state` | player_id, state: idle, arming, address, back, down, missed. text: a short tip after missed |
@@ -50,7 +50,7 @@ From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `sh
 From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `practice_spot` (plain values for the practice mode).
 
 ### Commands `GameUi` sends to `App`
-`start_round` {config, players}, `resume_round`, `leave_round`, `arm` {practice, putting}, `disarm`, `calibrate`, `cancel_calibration`, `settings` (GameSettings fields), `cast`, `share_logs`, `backup` {to: share or file}, `restore` (ignored during a round), `start_recording`, `stop_recording` {label}, `search_courses` {text}, `import_course` (a search result), `cancel_import`, `remove_course` {id}, `host`, `scan_code`, `join` {code}, `leave_lobby`, `skip`, `replay` {shot: last or best, angle, slow}, `stop_replay`, `save_video` {shot, angle, slow}, `cancel_video`, `share_video`, `coach` {player}, `get_update`. Anything else goes on to `Game`.
+`start_round` {config, players}, `resume_round`, `leave_round`, `arm` {practice, putting}, `disarm`, `calibrate`, `cancel_calibration`, `settings` (GameSettings fields), `cast`, `share_logs`, `backup` {to: share or file}, `restore` (refused during a round, lobby or course import), `start_recording`, `stop_recording` {label}, `search_courses` {text}, `import_course` (a search result), `cancel_import`, `remove_course` {id}, `host`, `scan_code`, `join` {code}, `leave_lobby`, `skip`, `replay` {shot: last or best, angle, slow}, `stop_replay`, `save_video` {shot, angle, slow}, `cancel_video`, `share_video`, `coach` {player}, `get_update`. Anything else goes on to `Game`.
 
 ## Pieces beside the round
 `SwingCoach`, `Records`, `Rivals`, `PracticeBook` and `Updater` are `Companion`s. App makes one of each, passes them every event the screen gets, and tells them who plays on this phone (`local_ids`). They ask for things with `command` and speak to this phone's screen and sound with `told`. A round never waits for them. Their own screens live in their own folder and find them on `ui` (`ui.records`).

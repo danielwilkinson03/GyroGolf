@@ -23,6 +23,8 @@ const OUT_MIN_GAIN_M := 50.0
 const BACK_M := 150.0
 const DROP_SURFACES: Array[int] = [Surface.ROUGH, Surface.FAIRWAY, Surface.TEE, Surface.FRINGE, Surface.DEEP_ROUGH]
 
+## Tells this round from every other, also after it was saved and resumed. Set by Game.
+var id := ""
 var course: CourseData
 var config: RoundConfig
 var players: Array[PlayerInfo] = []
@@ -262,7 +264,7 @@ func remove_player(player_id: String) -> void:
 ## Save and resume, at any moment of the round. The course is not included.
 func to_dict() -> Dictionary:
 	return {
-		config = config.to_dict(), players = players.map(func(p: PlayerInfo) -> Dictionary: return p.to_dict()),
+		id = id, config = config.to_dict(), players = players.map(func(p: PlayerInfo) -> Dictionary: return p.to_dict()),
 		hole_numbers = hole_numbers.duplicate(), hole_index = hole_index, balls = balls.duplicate(true),
 		scores = scores.duplicate(true), pickups = pickups.duplicate(true), honours = honours.duplicate(),
 	}
@@ -276,6 +278,7 @@ static func from_dict(p_course: CourseData, d: Dictionary) -> RoundRules:
 			return null
 	var saved: RoundConfig = RoundConfig.new().from_dict(d.config)
 	var r := Practice.rules_for(saved)
+	r.id = d.id if d.get("id") is String else ""
 	r.course = p_course
 	r.config = saved
 	r.hole_numbers = d.hole_numbers.duplicate()
