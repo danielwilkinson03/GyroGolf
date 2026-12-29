@@ -4,11 +4,11 @@ extends RefCounted
 
 static func scenes(g: UiGallery) -> Dictionary:
 	return {
-		"practice_range_menu": func() -> void: _menu(g, "Driving range"),
-		"practice_contest_menu": func() -> void: _menu(g, "Closest to the pin"),
+		"practice_range_menu": func() -> void: _menu(g, &"range"),
+		"practice_contest_menu": func() -> void: _menu(g, &"closest"),
 		"practice_daily_menu": func() -> void:
 			_book(g)
-			_menu(g, "Daily challenge"),
+			_menu(g, &"daily"),
 		"practice_range": func() -> void:
 			_start(g, &"range")
 			g.turn(),
@@ -30,7 +30,6 @@ static func scenes(g: UiGallery) -> Dictionary:
 			_start(g, &"green")
 			g.turn(0, 3.0, Surface.GREEN)
 			g.press("ChangeShot")
-			g.press("Steep slope")
 			SpotSheet._slope = &"steep"
 			g.ui.top()._show(),
 		"practice_chip_choices": func() -> void:
@@ -74,10 +73,10 @@ static func scenes(g: UiGallery) -> Dictionary:
 	}
 
 
-static func _menu(g: UiGallery, mode: String) -> void:
+static func _menu(g: UiGallery, mode: StringName) -> void:
 	PracticeMenu._last = RoundConfig.new()
+	PracticeMenu._last.mode = mode
 	g.ui.show_page(PracticeMenu.new())
-	g.press(mode)
 
 
 static func _start(g: UiGallery, mode: StringName, count := 1) -> void:

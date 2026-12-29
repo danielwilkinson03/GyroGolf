@@ -28,7 +28,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 	match name:
 		&"round":
 			_config = RoundConfig.new().from_dict(data.config)
-			_course_id = data.course_id
+			_course_id = data.get("course_id", "")
 			_course_name = data.course_name
 			_computers.clear()
 			for p: Dictionary in data.players:

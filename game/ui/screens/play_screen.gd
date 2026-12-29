@@ -50,7 +50,7 @@ var _who := Kit.label("", "Heading")
 var _who_detail := Kit.label("", "Body")
 var _ready_button: Button
 var _wait_box: PanelContainer
-var _panel: Control                    ## of a practice mode or contest, null in a round
+var _panel: PracticePanel              ## of a practice mode or contest, null in a round
 
 
 func build() -> void:
@@ -71,6 +71,9 @@ func build() -> void:
 		_panel = PracticePanel.new(ui)
 		_panel.set_anchors_preset(PRESET_FULL_RECT)
 		body.add_child(_panel)
+		# The read-out of a swing takes the same place.
+		_hud.visibility_changed.connect(_place_panel)
+		_readout.visibility_changed.connect(_place_panel)
 	_set_mode(Mode.INTRO)
 
 
@@ -179,11 +182,17 @@ func _set_mode(m: Mode) -> void:
 	_ready_button.visible = m == Mode.HANDOVER
 	for c in _controls:
 		c.visible = m == Mode.AIM
+	# On the practice ground every swing is one.
+	_practice_button.visible = m == Mode.AIM and ui.config.mode not in Practice.GROUNDS
 	_test_button.visible = m == Mode.AIM and not Platform.has_motion
 	if m != Mode.FLIGHT:
 		_banner.visible = false
 	if m in [Mode.INTRO, Mode.SWING]:
 		_readout.visible = false
+
+
+func _place_panel() -> void:
+	_panel.show_status(_hud.visible and not _readout.visible)
 
 
 # --- Events ---
@@ -275,8 +284,9 @@ func set_meter(progress: Dictionary) -> void:
 
 func _update_hud() -> void:
 	var p: PlayerInfo = ui.players.get(turn.player_id)
-	_hole_line.text = "Hole %d  ·  Par %d" % [turn.hole, turn.par]
-	_player_line.text = "%s, stroke %d" % [turn.player_name, turn.stroke]
+	var practising := ui.config.mode in Practice.GROUNDS
+	_hole_line.text = PracticeMenu.MODES[ui.config.mode] if practising else "Hole %d  ·  Par %d" % [turn.hole, turn.par]
+	_player_line.text = turn.player_name if practising else "%s, stroke %d" % [turn.player_name, turn.stroke]
 	_player_stripe.color = p.color if p else Color.WHITE
 	_conditions.show_weather(ui, turn.setup.aim_deg)
 	_distance.text = Kit.short_distance(turn.distance_m, _units) if turn.putting else Kit.distance(turn.distance_m, _units)

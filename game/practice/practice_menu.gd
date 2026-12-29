@@ -50,6 +50,12 @@ func handle_event(name: StringName, _data: Dictionary) -> void:
 		_show_options()
 
 
+## The players only show for some modes.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_people) and not _people.get_parent():
+		_people.free()
+
+
 func _find_course(id: String) -> void:
 	_course = {}
 	for c: Dictionary in ui.courses:

@@ -23,6 +23,9 @@ func build() -> void:
 
 func _fill() -> void:
 	var card := ui.card
+	# Closed again before it could show anything.
+	if card.is_empty() or not is_inside_tree():
+		return
 	var daily := ui.config.mode == &"daily"
 	var actions: Array = [Kit.button("Finish", back)]
 	if ui.leads():
@@ -57,7 +60,7 @@ func _show_contest(results: Control, records: Control, card: Dictionary, hole: D
 		p.name = row.name
 		p.color = row.color
 		var marks: Array = row.get("marks", [])
-		var tries := ",  ".join(marks.map(func(m: float) -> String: return PracticePanel.mark_text(ui.config.mode, m, units) if m >= 0.0 else "–"))
+		var tries := ",  ".join(marks.map(func(m: float) -> String: return PracticePanel.mark_text(ui.config.mode, m, units).replace(" ", "\u00a0") if m >= 0.0 else "–"))
 		results.add_child(PlayerRow.new(p, tries if marks.size() > 1 else "", [Kit.label(PracticePanel.mark_text(ui.config.mode, row.get("best_m", ContestRules.NO_MARK), units), "Stat")]))
 	records.add_child(Kit.label("Best on this hole", "Heading"))
 	var book := ui.practice_book

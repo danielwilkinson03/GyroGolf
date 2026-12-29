@@ -9,6 +9,7 @@ var ui: GameUi
 
 var _status := Kit.label("", "Strong")
 var _detail := Kit.label("", "Small")
+var _more := Kit.label("", "Small")
 var _box: PanelContainer
 var _change: Button
 var _left := VBoxContainer.new()
@@ -24,7 +25,7 @@ func _init(p_ui: GameUi) -> void:
 	SpotSheet.reset()
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_preset(PRESET_FULL_RECT)
-	_box = Kit.panel(Kit.column([_status, _detail], 4))
+	_box = Kit.panel(Kit.column([_status, _detail, _more], 4))
 	_box.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	_change = Kit.button("Change shot", _open_choices, "Hud")
 	_change.name = "ChangeShot"
@@ -44,27 +45,27 @@ func _init(p_ui: GameUi) -> void:
 	_mark.visible = false
 	for id: String in ui.players:
 		_names[id] = ui.players[id].name
+	_left.visible = false
 	_show_status("")
+
+
+## Only while the player is choosing or waiting, and never over the read-out of a swing.
+func show_status(on: bool) -> void:
+	_left.visible = on and ui.config.mode != &"daily"
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
 	match name:
 		&"turn":
 			_mark.visible = false
-			_left.visible = ui.config.mode != &"daily"
 			_show_status(data.player_id)
-		&"hole", &"shot", &"practice":
-			# The read-out of the swing goes here.
-			_left.visible = false
-		&"swing_state":
-			_left.visible = _left.visible and StringName(data.state) == &"idle"
 		&"outcome":
 			var mark: float = data.get("mark_m", ContestRules.NO_MARK)
 			_tries[data.player_id] = data.get("tries", _tries.get(data.player_id, 0) + 1)
 			_best[data.player_id] = data.get("best_m", ContestRules.NO_MARK)
 			if not _contest():
 				_note_try(data)
-			_mark_text.text = mark_text(ui.config.mode, mark, ui.settings.units) + ("  Best so far" if data.get("new_best", false) and _tries[data.player_id] > 1 else "")
+			_mark_text.text = mark_text(ui.config.mode, mark, ui.settings.units) + ("" if _contest() else " away") + ("  Best so far" if data.get("new_best", false) and _tries[data.player_id] > 1 else "")
 			# The play screen already shows a message about a ball that didn't count, or went in.
 			_mark.visible = mark >= 0.0 and data.get("message", "") == ""
 
@@ -81,7 +82,7 @@ static func mark_text(mode: StringName, metres: float, units: StringName) -> Str
 		return "%.2f m" % metres if metres < 10.0 else "%.1f m" % metres
 	var inches := roundi(metres * 39.3701)
 	@warning_ignore("integer_division")
-	return "%d ft %d in" % [inches / 12, inches % 12] if inches < 1200 else Kit.distance(metres, units)
+	return "%d in" % inches if inches < 12 else "%d ft %d in" % [inches / 12, inches % 12] if inches < 1200 else Kit.distance(metres, units)
 
 
 func _contest() -> bool:
@@ -91,36 +92,38 @@ func _contest() -> bool:
 func _show_status(id: String) -> void:
 	_change.visible = not _contest() and ui.leads()
 	if not _contest():
-		if _status.text == "":
-			_status.text = "Driving range" if ui.config.mode == &"range" else "Practice green"
-		_detail.visible = _detail.text != ""
+		# Nothing to tell before the first ball.
+		_box.visible = _status.text != ""
+		_more.visible = _more.text != ""
 		return
 	var each := clampi(ui.config.attempts, 1, ContestRules.MAX_TRIES)
 	_status.text = "Try %d of %d" % [mini(_tries.get(id, 0) + 1, each), each]
-	var lines := PackedStringArray()
 	var leader := ""
+	_detail.text = ""
+	_more.text = ""
 	for other: String in _best:
 		var m: float = _best[other]
 		if m >= 0.0 and (leader == "" or ContestRules.beats(m, _best[leader], ui.config.mode == &"closest")):
 			leader = other
 	if _best.get(id, ContestRules.NO_MARK) >= 0.0:
-		lines.append("Your best: " + mark_text(ui.config.mode, _best[id], ui.settings.units))
+		_detail.text = "Your best: " + mark_text(ui.config.mode, _best[id], ui.settings.units)
 	if leader != "" and leader != id:
-		lines.append("%s leads with %s" % [_names.get(leader, "?"), mark_text(ui.config.mode, _best[leader], ui.settings.units)])
-	_detail.text = "\n".join(lines)
-	_detail.visible = not lines.is_empty()
+		_more.text = "%s leads with %s" % [_names.get(leader, "?"), mark_text(ui.config.mode, _best[leader], ui.settings.units)]
+	_detail.visible = _detail.text != ""
+	_more.visible = _more.text != ""
 
 
 func _note_try(data: Dictionary) -> void:
 	var tries: int = data.get("tries", 0)
 	var holed: int = data.get("holed", 0)
 	_status.text = "Holed %d of %d" % [holed, tries] if ui.config.mode == &"green" else "Balls hit: %d" % tries
+	var mark: float = data.get("mark_m", 0.0)
 	var side: float = data.get("side_m", 0.0)
-	var where := "" if absf(side) < 0.1 or data.mark_m == 0.0 else ", %s %s" % [mark_text(&"closest", absf(side), ui.settings.units), "right" if side > 0.0 else "left"]
-	_detail.text = "Last ball: %s%s" % [mark_text(&"closest", data.mark_m, ui.settings.units), " away" + where if data.mark_m > 0.0 else ""]
+	_detail.text = "Last ball: " + (mark_text(&"closest", mark, ui.settings.units) + " away" if mark > 0.0 else "holed")
+	_more.text = "" if absf(side) < 0.1 or mark == 0.0 else "%s to the %s" % [mark_text(&"closest", absf(side), ui.settings.units), "right" if side > 0.0 else "left"]
 
 
 func _open_choices() -> void:
 	ui.open(SpotSheet.new(func() -> void:
 		_status.text = ""
-		_detail.text = ""))
+		_show_status("")))
