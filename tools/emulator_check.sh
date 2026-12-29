@@ -63,6 +63,9 @@ look() { # Puts the window in front in FOCUS. Our app must never hang.
     *"Not Responding"*) echo "Android was too slow, waiting: $FOCUS"; try_tap "wait" ;;
   esac
 }
+close_share() { # The Back key can reach the share sheet while it is still opening, which leaves it stuck over the app.
+  adb shell am force-stop com.android.intentresolver; sleep 3
+}
 picture() { # name. The app must be what is on the screen, drawn, with no pop-up over it.
   for _ in $(seq 45); do # the emulator is slow to bring a window to the front
     look
@@ -131,7 +134,7 @@ covered_by 5-cast-picker "com.android.settings"
 adb shell input keyevent BACK; sleep 3
 check logs
 covered_by 6-share-logs "chooser|resolver"
-adb shell input keyevent BACK; sleep 3
+close_share
 
 # This build must find a newer version. Until the default branch publishes one, build 83 stands in for it.
 RELEASES=https://github.com/${GITHUB_REPOSITORY:?}/releases/download
@@ -163,7 +166,7 @@ check card
 covered_by 9-share-card "chooser|resolver"
 adb exec-out cat "/data/data/$APP/files/share/GyroGolf scorecard.png" >"$OUT/10-scorecard.png"
 blank "$OUT/10-scorecard.png" && fail "the scorecard picture is blank"
-adb shell input keyevent BACK; sleep 3
+close_share
 # A backup goes out through Android's own file picker and comes back the same way.
 check save
 covered_by 11-save-backup "documentsui"
