@@ -26,6 +26,9 @@ class FakePhone extends Object:
 	func appVersion() -> String:
 		return "0.1"
 
+	func appBuild() -> int:
+		return 83
+
 	func startMotion() -> void:
 		_on = true
 		_thread = Thread.new()

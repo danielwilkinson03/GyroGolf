@@ -77,6 +77,11 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
     fun appVersion(): String =
         activity?.let { it.packageManager.getPackageInfo(it.packageName, 0).versionName } ?: "unknown"
 
+    /** The number that grows with every published build. Huge if unknown, so nothing looks newer. */
+    @UsedByGodot
+    fun appBuild(): Int =
+        activity?.let { it.packageManager.getPackageInfo(it.packageName, 0).longVersionCode.toInt() } ?: Int.MAX_VALUE
+
     @UsedByGodot
     fun hasMotion(): Boolean = sensors?.available ?: false
 

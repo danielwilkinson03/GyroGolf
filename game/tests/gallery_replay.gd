@@ -22,6 +22,7 @@ static func scenes(g: UiGallery) -> Dictionary:
 		"tee_with_replay": func() -> void:
 			g.start_hole()
 			_known(g)
+			g.mulligans = 2 # its button is on the same side
 			g.turn(0, 118.0, Surface.ROUGH),
 		"pause_with_replay": func() -> void:
 			g.start_hole()
@@ -31,7 +32,9 @@ static func scenes(g: UiGallery) -> Dictionary:
 		"scorecard_with_replay": func() -> void:
 			g.start_hole(4)
 			_known(g)
-			g.ui.handle_event(&"scorecard", g.card(18, 11, 4, &"stroke")),
+			var c := g.card(18, 11, 4, &"stroke")
+			c.mulligan_for = "a"
+			g.ui.handle_event(&"scorecard", c),
 	}
 
 

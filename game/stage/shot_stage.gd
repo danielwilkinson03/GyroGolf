@@ -88,6 +88,7 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 			for d: Dictionary in data.players:
 				var p: PlayerInfo = PlayerInfo.new().from_dict(d)
 				_players[p.id] = p
+			_golfer.cast(_players.values())
 		&"hole":
 			_replays.clear()
 			_weather.from_dict(data.get("weather", {}))
@@ -108,7 +109,11 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 			_play_shot(shot, event_name == &"practice", float(data.aim_deg))
 		&"outcome":
 			if _replays and data.player_id == _replays[-1].turn.player_id:
-				_replays[-1].outcome = data
+				if data.get("mulligan", false):
+					_replays.pop_back() # taken back, so it can't be the shot of the hole
+					_tell_replay()
+				else:
+					_replays[-1].outcome = data
 			_react(data)
 
 
@@ -237,7 +242,8 @@ func _process(delta: float) -> void:
 		return
 	match _mode:
 		Mode.FLYOVER:
-			_t += delta
+			# The first frame of a round also includes loading everybody's golfer.
+			_t += minf(delta, 0.1)
 			_use(_take.at(_t))
 			if _t >= _take.end():
 				_mode = Mode.STILL

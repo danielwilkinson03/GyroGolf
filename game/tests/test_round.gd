@@ -13,9 +13,10 @@ func _players(count: int) -> Array[PlayerInfo]:
 	return out
 
 
-func _play(format: StringName, count: int, wind: float, course := DemoCourse.build()) -> void:
+func _play(format: StringName, count: int, wind: float, course := DemoCourse.build(), options := {}) -> void:
 	var config := RoundConfig.new()
 	config.format = format
+	config.from_dict(options)
 	var weather := WeatherState.new()
 	weather.wind_ms = wind
 	weather.wind_from_deg = 200.0
@@ -40,6 +41,14 @@ func test_skins_with_four() -> void:
 
 func test_stableford_with_three() -> void:
 	await _play(&"stableford", 3, 4.0)
+
+
+func test_scramble_with_two_teams() -> void:
+	await _play(&"scramble", 4, 4.0, DemoCourse.build(), { teams = PackedInt32Array([0, 1, 0, 1]), gimme_m = 1.0, pin_seed = 11 })
+
+
+func test_best_ball_with_three() -> void:
+	await _play(&"best_ball", 3, 4.0, DemoCourse.build(), { teams = PackedInt32Array([0, 0, 1]), gimme_m = 1.0, pin_seed = 12 })
 
 
 func test_every_bundled_course() -> void:

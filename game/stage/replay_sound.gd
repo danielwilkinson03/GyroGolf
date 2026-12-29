@@ -14,6 +14,7 @@ var _screen_t := 0.0
 static func cues(replay: ShotReplay, plan: ReplayDirector.Plan) -> Array[Dictionary]:
 	var audio := ReplaySound.new()
 	audio._turn = replay.turn
+	audio._mode = &"range" # no talk: the commentator speaks of the live game only
 	var swung := false
 	var struck := false
 	for i in plan.clock.size():
@@ -27,12 +28,12 @@ static func cues(replay: ShotReplay, plan: ReplayDirector.Plan) -> Array[Diction
 			continue
 		if not struck:
 			struck = true
-			audio._strike(replay.turn.setup.club_id, replay.swing, replay.shot)
+			audio._strike(replay.turn.setup.club_id, replay.swing, replay.shot, replay.turn.setup.aim_deg)
 			# Known in advance, so the applause comes as the ball stops.
 			audio._outcome = replay.outcome
 		audio.shot_time(t)
 	var out := audio._written
-	audio.free()
+	_discard(audio)
 	return out
 
 
@@ -41,12 +42,18 @@ static func atmosphere(weather: WeatherState) -> Array[Dictionary]:
 	var audio := ReplaySound.new()
 	audio._weather = weather
 	var levels := audio._atmosphere()
-	audio.free()
+	_discard(audio)
 	var out: Array[Dictionary] = []
 	for layer: StringName in levels:
 		if levels[layer] > 0.01:
 			out.append({ stream = _load_sound("loop_" + layer), volume_db = linear_to_db(levels[layer] * 0.6) })
 	return out
+
+
+## The voices and music come with GameAudio, but only _ready() would make them its children.
+static func _discard(audio: ReplaySound) -> void:
+	for part: Node in [audio._booth._player, audio._booth, audio._music._player, audio._music, audio]:
+		part.free()
 
 
 ## Everything mixed into one stereo track of `seconds`, at AudioServer.get_mix_rate(). Takes about a

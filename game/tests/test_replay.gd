@@ -311,7 +311,10 @@ func test_sounds_match_the_shot() -> void:
 	var r := _replay(course.tee_position(course.holes[0], 0), &"DR", -15.0, 1.0)
 	r.outcome = { strokes = 1, penalty = 0 }
 	var plan := ReplayDirector.plan(r, &"highlight", false)
+	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
 	var cues := ReplaySound.cues(r, plan)
+	ReplaySound.atmosphere(weather)
+	check(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) == orphans, "nothing is left behind")
 	var strike := plan.screen_time(0.0)
 	check(cues.any(func(c: Dictionary) -> bool: return absf(c.at - strike) < 0.05), "a strike as the club meets the ball")
 	var landing := plan.screen_time(r.shot.landing_t)
@@ -328,6 +331,17 @@ func test_sounds_match_the_shot() -> void:
 		return most
 	check(loud.call(strike, strike + 0.1) > 4.0 * loud.call(0.2, 0.6), "the strike stands out: %.3f, before %.3f" % [loud.call(strike, strike + 0.1), loud.call(0.2, 0.6)])
 	check(loud.call(0.5, 1.0) > 0.0005, "the course can be heard")
+
+
+func test_a_shot_taken_back_is_not_replayed() -> void:
+	var on := _on_stage()
+	var stage: ShotStage = on.stage
+	stage._replays[0].value = 1.0
+	check(stage.best_shot() != null, "there is a best shot")
+	stage.handle_event(&"outcome", { player_id = "a", strokes = 0, penalty = 0, message = "", lie = Surface.TEE, pos = Vector3.ZERO, done = false, mulligan = true })
+	check(stage.best_shot() == null and stage.last_shot() == null, "gone after a mulligan")
+	check(not _latest(on.told, &"replay").last, "and its button too")
+	stage.queue_free()
 
 
 ## The whole app: the shot of the hole plays over the scorecard, gives way to it, and can be left early.

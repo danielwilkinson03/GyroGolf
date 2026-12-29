@@ -101,7 +101,7 @@ check video
 # Drawn and encoded without a graphics chip, so it takes minutes here.
 for _ in $(seq 100); do adb logcat -d -s godot | grep -q "\[video\] saved\|\[video\] failed" && break; sleep 5; done
 adb logcat -d -s godot | grep -q "\[video\] saved" || fail "no video was saved"
-picture 7-video-saved
+picture 9-video-saved
 adb pull "/data/data/$APP/files/gyrogolf-replay.mp4" "$OUT/replay.mp4" >/dev/null || fail "the video is missing"
 adb shell content query --uri content://media/external/video/media --projection _display_name:relative_path | grep -q "GyroGolf .*mp4.*Movies/GyroGolf" || fail "the video is not in the gallery"
 # Plays it from start to end on another program, and looks at what is in it.
@@ -111,11 +111,36 @@ FFMPEG=$(python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe(
 grep -E "Stream|frame=|max_volume" "$OUT/replay.txt"
 grep -q "Audio: aac" "$OUT/replay.txt" || fail "the video has no sound"
 grep -E "max_volume: -([0-9]|[1-3][0-9])\." "$OUT/replay.txt" >/dev/null || fail "the video is silent"
-"$FFMPEG" -loglevel error -y -i "$OUT/replay.mp4" -vf "fps=1,scale=480:-1,tile=4x4" -frames:v 1 "$OUT/8-video-frames.png"
-blank "$OUT/8-video-frames.png" && fail "the video is blank"
+"$FFMPEG" -loglevel error -y -i "$OUT/replay.mp4" -vf "fps=1,scale=480:-1,tile=4x4" -frames:v 1 "$OUT/10-video-frames.png"
+blank "$OUT/10-video-frames.png" && fail "the video is blank"
 
 check logs
 covered_by 6-share-logs "chooser|resolver"
+adb shell input keyevent BACK; sleep 3
+
+# This build must find a newer version. Until the default branch publishes one, build 83 stands in for it.
+RELEASES=https://github.com/${GITHUB_REPOSITORY:?}/releases/download
+TAG=pr-2; curl -fsIL "$RELEASES/latest/gyrogolf-latest.apk" >/dev/null && TAG=latest
+answers() { adb logcat -d -s godot | grep -oE "\[update\] (newer version|no answer).*"; }
+for _ in 1 2 3; do
+  before=$(answers | wc -l) # a build of the default branch has already looked by itself
+  check "update-$TAG"
+  for _ in $(seq 40); do [ "$(answers | wc -l)" -gt "$before" ] && break; sleep 1; done
+  [ "$(answers | wc -l)" -gt "$before" ] || fail "the search for a newer version never ended"
+  FOUND=$(answers | tail -1)
+  case $FOUND in *"no answer"*) sleep 20 ;; *) break ;; esac
+done
+echo "$FOUND"
+if [[ $FOUND == *"no answer"* ]]; then
+  # GitHub being out of reach, or tired of this shared machine, says nothing about the app.
+  echo "NOT CHECKED: finding a newer version"
+else
+  [[ $FOUND == *"newer version: 0."* ]] || fail "no newer version found"
+  sleep 3; picture 7-update
+  check get-update
+  covered_by 8-update-browser "chrome|browser|resolver"
+  log_has "\[update\] download opened: true" "the download did not open"
+fi
 adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"
 grep -qF "$MOTION" "$OUT/gyrogolf-log.txt" || fail "the shared log is incomplete"
 if adb logcat -d -s godot | grep -E "SCRIPT ERROR"; then fail "script errors"; fi

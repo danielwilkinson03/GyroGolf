@@ -49,6 +49,9 @@ var _controls: Array[Control] = []     ## only for the player whose turn it is, 
 var _who := Kit.label("", "Heading")
 var _who_detail := Kit.label("", "Body")
 var _ready_button: Button
+## Playing the last shot again: above the distance, or under the words while someone else is up.
+var _mulligan: Button
+var _mulligan_waiting: Button
 var _wait_box: PanelContainer
 var _replay_button: Button
 var _panel: Control                    ## of a practice mode or contest, null in a round
@@ -97,7 +100,9 @@ func _build_bottom() -> void:
 	plate.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	var lie := Kit.panel(Kit.row([_lie, _slope], 20))
 	lie.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	var target := Kit.column([lie, plate], 0)
+	_mulligan = _mulligan_button()
+	_mulligan.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	var target := Kit.column([_mulligan, Kit.column([lie, plate], 0)], 16)
 	target.size_flags_vertical = SIZE_SHRINK_END
 
 	var longer := Kit.button("", _step_club.bind(-1), "Hud", "left")
@@ -128,6 +133,7 @@ func _build_bottom() -> void:
 	_pin_to(_test_button, PRESET_CENTER_TOP)
 	_test_button.offset_top = 156.0      # clear of the conditions on a TV
 	var strike := Kit.column([_practice_button, _swing_button], 16)
+	strike.size_flags_vertical = SIZE_SHRINK_END
 	_pin_to(Kit.row([target, Kit.gap(), clubs, Kit.gap(), strike], 8), PRESET_BOTTOM_WIDE)
 	_controls = [clubs, _swing_button, _practice_button, _test_button]
 
@@ -146,8 +152,9 @@ func _build_middle() -> void:
 	for l: Label in [_who, _who_detail]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ready_button = Kit.button("I'm ready", func() -> void: _set_mode(Mode.AIM), "Primary")
+	_mulligan_waiting = _mulligan_button()
 	_ready_button.visible = false         # so the box starts at its smaller size
-	_wait_box = Kit.panel(Kit.column([_who, _who_detail, _ready_button], 12), "Sheet")
+	_wait_box = Kit.panel(Kit.column([_who, _who_detail, _ready_button, _mulligan_waiting], 12), "Sheet")
 	_pin_to(_wait_box, PRESET_CENTER_BOTTOM)
 	_banner_text.add_theme_color_override("font_color", Kit.INK)
 	_banner.add_child(_banner_text)
@@ -164,6 +171,13 @@ func _build_middle() -> void:
 	_skip.grow_horizontal = GROW_DIRECTION_BEGIN
 	_skip.grow_vertical = GROW_DIRECTION_BEGIN
 	holder.add_child(_skip)
+
+
+func _mulligan_button() -> Button:
+	var b := Kit.button("", func() -> void: ui.open(ConfirmSheet.mulligan(self)), "Hud")
+	b.name = "Mulligan"
+	b.visible = false
+	return b
 
 
 func _pin_to(c: Control, preset: LayoutPreset) -> void:
@@ -185,11 +199,18 @@ func _set_mode(m: Mode) -> void:
 		c.visible = m == Mode.AIM
 	# A practice mode has its own panel there; the pause menu still offers it.
 	_replay_button.visible = ui.replays.last and not _panel
+	_show_mulligan()
 	_test_button.visible = m == Mode.AIM and not Platform.has_motion
 	if m != Mode.FLIGHT:
 		_banner.visible = false
 	if m in [Mode.INTRO, Mode.SWING]:
 		_readout.visible = false
+
+
+func _show_mulligan() -> void:
+	var again := turn != null and turn.mulligan_for in ui.players and ui.is_local(turn.mulligan_for)
+	_mulligan.visible = again and mode == Mode.AIM
+	_mulligan_waiting.visible = again and mode in [Mode.WAIT, Mode.HANDOVER]
 
 
 # --- Events ---
@@ -290,6 +311,12 @@ func _update_hud() -> void:
 	var flat := absf(turn.elevation_m) < (0.05 if turn.putting else 0.5)
 	_slope.text = "Level" if flat else "%s %s" % [_height(absf(turn.elevation_m)), "uphill" if turn.elevation_m > 0.0 else "downhill"]
 	_club.text = turn.club_name
+	_show_mulligan()
+	var again: PlayerInfo = ui.players.get(turn.mulligan_for)
+	if again:
+		var whose := "Mulligan" if turn.mulligan_for == turn.player_id else "Mulligan for %s" % again.name if ui.my_id == "" else "Take a mulligan"
+		for b in [_mulligan, _mulligan_waiting]:
+			b.text = whose if turn.mulligans_left > 9 else "%s (%d left)" % [whose, turn.mulligans_left]
 	_shape.visible = not turn.putting
 	var s := turn.setup
 	_shape.text = "Shape" if s.curve == 0.0 and s.height == 0.0 and s.spin == 0.0 else "Shaped"

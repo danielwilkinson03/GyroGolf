@@ -20,7 +20,7 @@ from scipy.interpolate import PchipInterpolator
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation, Slerp
 
-from body import FINGERS, NAMES, Golfer
+from body import FINGERS, NAMES, SUFFIX, Golfer
 
 RATE = 60
 F, U, T = np.eye(3)[0], np.eye(3)[1], -np.eye(3)[2]
@@ -756,7 +756,7 @@ def report(name: str, frames: list[dict]) -> None:
 
 
 def main() -> None:
-    folder = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/golfer") / "clips"
+    folder = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/golfer" + SUFFIX) / "clips"
     folder.mkdir(parents=True, exist_ok=True)
     names = sys.argv[2:] or list(clip_list(Solver(Golfer())))
     with multiprocessing.Pool() as pool:

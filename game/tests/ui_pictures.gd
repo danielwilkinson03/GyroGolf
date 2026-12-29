@@ -41,4 +41,7 @@ func _run() -> void:
 			bad += 1
 			print("PROBLEM %s: %s" % [name, p])
 	print("UI PICTURES DONE, %d problems" % bad)
+	# Godot never finishes closing if it is still preparing shaders in the background: give it time, undrawn.
+	RenderingServer.render_loop_enabled = false
+	await get_tree().create_timer(3.0, true, false, true).timeout
 	get_tree().quit(1 if bad else 0)

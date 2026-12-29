@@ -14,27 +14,36 @@ from mathutils.kdtree import KDTree
 from PIL import Image
 
 import cap as cap_model
-from body import NAMES, Golfer, tidy
+from body import BODY, NAMES, SUFFIX, Golfer, tidy
 from sources import Proxy, folder
 
-WORK = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/golfer")
+WORK = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/golfer" + SUFFIX)
 TEX = Path(__file__).resolve().parents[2] / "game/assets/golfer/textures"
+FITTED = TEX.parent / ("textures" + SUFFIX)     # pictures that only fit this body: skin, glove, shirt, trousers
 PHOTO = folder("ara") / "textures"
 SIZE = 1024
 
-SKINS = {                                # photo behind each skin tone
-    "a": "skin_young_caucasian_male.jpg",
-    "b": "skin_young_asian_male.jpg",
-    "c": ("skin_young_asian_male.jpg", "skin_middleage_african_male.jpg"),     # a mix of the two
-    "d": "skin_young_african_male.jpg",
+SEX = {"a": "male", "b": "female"}[BODY]
+# The photos mixed for each skin tone, and how much of each. The game lists them from light to dark.
+SKINS = {
+    "a": {"young_caucasian": 1},
+    "ab": {"young_caucasian": 0.45, "young_asian": 0.55},
+    "b": {"young_asian": 1},
+    "c": {"young_asian": 0.5, "middleage_african": 0.5},
+    "cd": {"young_asian": 0.2, "middleage_african": 0.8},
+    "d": {"young_african": 1},
+}
+HAIR = {                                 # hairstyle: the source it is made from
+    "slick": "short04", "short": "short02", "crop": "short01", "quiff": "culturalibre_hair_02", "curly": "afro01",
+    "wavy": "culturalibre_hair_05", "bob": "toigo_blunt_bob", "bun": "rehmanpolanski_hair_bun_brown", "ponytail": "ponytail01",
 }
 # Triangles for each part at each detail level; None keeps every triangle, 0 leaves the part out.
 DETAIL = {
     "skin": (11000, 4000, 900), "glove": (3000, 900, 200), "shirt": (6500, 2300, 700),
-    "trousers": (6000, 2100, 650), "shoes": (2900, 900, 260), "cap": (1500, 700, 200), "belt": (None, 180, 0),
-    "hair_cap": (1500, 700, 160), "hair": (None, 700, 300), "eyes": (None, 90, 0),
-    "brows": (None, 0, 0), "lashes": (None, 0, 0),
-}
+    "trousers": (6000, 2100, 650), "shorts": (3500, 1300, 400), "legs": (2200, 800, 240), "socks": (900, 300, 100),
+    "shoes": (2900, 900, 260), "cap": (1500, 700, 200), "bucket": (1700, 800, 240), "belt": (None, 180, 0),
+    "eyes": (None, 90, 0), "brows": (None, 0, 0), "lashes": (None, 0, 0),
+} | {f"hair_{k}": (3500, 900, 300) for k in HAIR} | {f"under_{k}": (1800, 700, 160) for k in HAIR}
 FACES = {
     "blink": {"eye-left-closure": 1.0, "eye-right-closure": 1.0},
     "smile": {"mouth-corner-puller": 0.75, "mouth-open": 0.12, "eye-left-slit": 0.3, "eye-right-slit": 0.3},
@@ -74,6 +83,15 @@ class Part:
                     group.add([int(v)], float(rows[v, b]), "REPLACE")
         self.shapes = {k: d[used] for k, d in (shapes or {}).items()}
         self.start = np.asarray(verts)[used]
+
+    def copy(self, name: str) -> "Part":
+        out = Part.__new__(Part)
+        out.object = self.object.copy()
+        out.object.data = self.object.data.copy()
+        out.object.name = name
+        bpy.context.collection.objects.link(out.object)
+        out.shapes, out.start = self.shapes, self.start
+        return out
 
 
 def activate(ob) -> None:
@@ -157,8 +175,15 @@ def make_parts(g: Golfer) -> dict:
             glove.append(f)
         if above_wrist[face].max() > 0.012:
             skin.append(f)
-    parts["skin"] = Part("skin", verts, [mh.faces[f] for f in skin],
-        [mh.uvs[mh.face_uvs[f]] for f in skin], g.weights, shapes)
+    # Lower legs, seen with shorts. They share the skin's picture; undress() takes them apart again.
+    in_shoes = set(g.shoes.a["deleteVerts"].tolist())
+    knee = g.rest_head["shin_l"][1]
+    legs = [f for f in mh.groups["body"] if verts[mh.faces[f]][:, 1].mean() < knee + 0.17
+        and not in_shoes.issuperset(mh.faces[f]) and not arm[mh.faces[f]].any()]
+    parts["skin"] = Part("skin", verts, [mh.faces[f] for f in skin + legs],
+        [mh.uvs[mh.face_uvs[f]] for f in skin + legs], g.weights, shapes)
+    mark = parts["skin"].object.data.attributes.new("legs", "INT", "FACE")
+    mark.data.foreach_set("value", [0] * len(skin) + [1] * len(legs))
     glove_faces = [mh.faces[f] for f in glove]
     normal = vertex_normals(verts, glove_faces)
     parts["glove"] = Part("glove", verts + normal * 0.0016, glove_faces,
@@ -198,38 +223,48 @@ def make_parts(g: Golfer) -> dict:
         ends.append(a + (b - a) * hem)
         cut(shirt, ends[-1], b - a)
     rim(shirt, 0.004, ends)
+    tuck_in(shirt, g.rest_head["spine_4"][1] + 0.02)
 
     parts["belt"] = make_belt(g, parts["trousers"].object)
     shoe_verts = g.fit(g.shoes)
+    socks = shoe_verts.copy()                 # full size, seen with shorts
     for side in (-1, 1):                      # slimmer socks stay inside the trousers
         sock = (np.sign(shoe_verts[:, 2]) == side) & (shoe_verts[:, 1] > 0.112)
         ankle = shoe_verts[sock][:, [0, 2]].mean(axis=0)
+        socks[np.ix_(sock, [0, 2])] = ankle + (shoe_verts[np.ix_(sock, [0, 2])] - ankle) * 1.03
         shoe_verts[np.ix_(sock, [0, 2])] = ankle + (shoe_verts[np.ix_(sock, [0, 2])] - ankle) * 0.75
     parts["shoes"] = Part("shoes", shoe_verts, g.shoes.faces,
         [g.shoes.uvs[u] for u in g.shoes.face_uvs], g.proxy_weights(g.shoes))
+
+    high = [i for i, f in enumerate(g.shoes.faces) if shoe_verts[f][:, 1].min() > 0.10]
+    parts["socks"] = Part("socks", socks, [g.shoes.faces[i] for i in high],
+        [g.shoes.uvs[g.shoes.face_uvs[i]] for i in high], g.proxy_weights(g.shoes))
 
     head = NAMES.index("head")
     skull = verts[[v for v in {v for f in mh.groups["body"] for v in mh.faces[f]} if g.weights[v, head] > 0.5]]
     eye = Proxy("eyes_high-poly")
     eye_verts = g.fit(eye)
     cap = cap_model.build(skull, float(eye_verts[:, 1].mean()))
+    bucket = cap_model.build(skull, float(eye_verts[:, 1].mean()), True)
+    parts["bucket"] = Part("bucket", bucket["verts"], bucket["faces"], bucket["face_uvs"], rigid(len(bucket["verts"]), "head"))
     parts["cap"] = Part("cap", cap["verts"], cap["faces"], cap["face_uvs"], rigid(len(cap["verts"]), "head"))
     # The model has a clear outer shell over each eye, which a game doesn't need.
     seen = [i for i, u in enumerate(eye.face_uvs) if not (eye.uvs[u].mean(axis=0) @ [1, -1] > 0.7)]
     parts["eyes"] = Part("eyes", eye_verts, [eye.faces[i] for i in seen], [eye.uvs[eye.face_uvs[i]] for i in seen], rigid(len(eye_verts), "head"))
-    for name, proxy, fix in (("hair", "hair_short04", None), ("hair_cap", "hair_short02", cap["tuck"]),
-            ("brows", "eyebrows_eyebrow001", None), ("lashes", "eyelashes_eyelashes01", None)):
+    for name, proxy in (("brows", "eyebrows_eyebrow001"), ("lashes", "eyelashes_eyelashes01")):
         p = Proxy(proxy)
-        points, faces, face_uvs = g.fit(p), p.faces, p.face_uvs
-        if fix:                               # no fringe under the cap
-            front = points[:, 0] > skull[:, 0].max() - 0.045
-            high = points[:, 1] > eye_verts[:, 1].mean() + 0.015
-            seen = [i for i, f in enumerate(faces) if not (front & high)[f].any()]
-            faces, face_uvs = [faces[i] for i in seen], [face_uvs[i] for i in seen]
-            points = fix(points)
         moved = {k: (d[p.refs] * p.weights[:, :, None]).sum(axis=1) for k, d in shapes.items()}
-        parts[name] = Part(name, points, faces, [p.uvs[u] for u in face_uvs], rigid(len(points), "head"),
-            moved if name in ("brows", "lashes") else None)
+        parts[name] = Part(name, g.fit(p), p.faces, [p.uvs[u] for u in p.face_uvs], rigid(len(p.refs), "head"), moved)
+    for style, source in HAIR.items():
+        p = Proxy("hair_" + source)
+        points = g.fit(p)
+        parts["hair_" + style] = Part("hair_" + style, points, p.faces, [p.uvs[u] for u in p.face_uvs], rigid(len(points), "head"))
+        # Under a hat there is no fringe, and nobody sees the hair on top.
+        gone = (points[:, 0] > skull[:, 0].max() - 0.045) & (points[:, 1] > eye_verts[:, 1].mean() + 0.015)
+        inside = cap["under"](points)
+        seen = [i for i, f in enumerate(p.faces) if not gone[f].any() and not inside[f].all()]
+        parts["under_" + style] = Part("under_" + style, cap["tuck"](points), [p.faces[i] for i in seen],
+            [p.uvs[p.face_uvs[i]] for i in seen], rigid(len(points), "head"))
     return parts
 
 
@@ -292,15 +327,36 @@ def make_belt(g: Golfer, trousers) -> Part:
 def cut(ob, point: np.ndarray, direction: np.ndarray) -> None:
     """Cuts a sleeve and drops everything beyond the cut."""
     where, along = Vector(to_blender(point)), Vector(to_blender(direction)).normalized()
+    side = "l" if point[2] < 0 else "r"
+    # The plane also passes through the body, so keep to what moves with this arm.
+    arm = {g.index for g in ob.vertex_groups if g.name.endswith("_" + side)
+        and not g.name.startswith(("clavicle", "thigh", "shin", "foot", "toes"))}
     bm = bmesh.new()
     bm.from_mesh(ob.data)
-    side = np.sign(where.y)
-    # The plane also passes through the body, so keep to the arm's side.
-    geom = [x for x in bm.verts[:] + bm.edges[:] + bm.faces[:] if all(v.co.y * side > abs(where.y) - 0.13
-        for v in ([x] if isinstance(x, bmesh.types.BMVert) else x.verts))]
+    weights = bm.verts.layers.deform.active
+    mine = lambda v: sum(w for g, w in v[weights].items() if g in arm) > 0.5
+    geom = [x for x in bm.verts[:] + bm.edges[:] + bm.faces[:]
+        if all(mine(v) for v in ([x] if isinstance(x, bmesh.types.BMVert) else x.verts))]
     bmesh.ops.bisect_plane(bm, geom=geom, plane_co=where, plane_no=along, clear_outer=False, clear_inner=False)
-    gone = [v for v in bm.verts if (v.co - where).dot(along) > 1e-5 and v.co.y * side > abs(where.y) - 0.13]
+    gone = [v for v in bm.verts if (v.co - where).dot(along) > 1e-5 and mine(v)]
     bmesh.ops.delete(bm, geom=gone, context="VERTS")
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
+def tuck_in(ob, waist: float) -> None:
+    """Carries the shirt's lower edge on down inside the trousers, or a big turn opens a gap at the belt."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    edges = [e for e in bm.edges if e.is_boundary and all(v.co.z < waist for v in e.verts)]
+    made = [v for v in bmesh.ops.extrude_edge_only(bm, edges=edges)["geom"] if isinstance(v, bmesh.types.BMVert)]
+    middle = sum((v.co for v in made), Vector()) / len(made)
+    for v in made:
+        inward = (middle - v.co) * Vector((1, 1, 0))
+        v.co += inward.normalized() * 0.012
+        v.co.z = min(v.co.z, middle.z) - 0.045
+    for f in {f for v in made for f in v.link_faces}:
+        f.smooth = True
     bm.to_mesh(ob.data)
     bm.free()
 
@@ -346,15 +402,15 @@ def rim(ob, depth: float, near: list | None = None) -> None:
 
 # ---------------------------------------------------------------- textures
 
-def pack(part: Part, enlarge=None) -> None:
-    """Lays the part's texture islands out again so they fill one image."""
+def pack(part: Part, zoom=None) -> None:
+    """Lays the part's texture islands out again so they fill one image. zoom(face, uv): how much more room it gets."""
     ob = part.object
     layer = ob.data.uv_layers.new(name="UVMap")
     ob.data.uv_layers.active = layer
-    if enlarge:
-        for loop in layer.data:
-            if enlarge(loop.uv):
-                loop.uv = loop.uv * 1.7
+    if zoom:
+        for polygon in ob.data.polygons:
+            for i in polygon.loop_indices:
+                layer.data[i].uv = layer.data[i].uv * zoom(polygon.index, layer.data[i].uv)
     activate(ob)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
@@ -463,7 +519,8 @@ def save(name: str, a: np.ndarray, color: bool = False) -> None:
     a = srgb(a) if color else np.clip(a, 0, 1)
     if a.ndim == 2:
         a = np.repeat(a[..., None], 3, axis=2)
-    Image.fromarray((a[::-1] * 255 + 0.5).astype(np.uint8)).save(TEX / name, quality=93, subsampling=0)
+    where = FITTED if name.startswith(("skin", "glove", "shirt", "trousers")) else TEX
+    Image.fromarray((a[::-1] * 255 + 0.5).astype(np.uint8)).save(where / name, quality=93, subsampling=0)
 
 
 def save_surface(name: str, shade: np.ndarray, rough: np.ndarray) -> None:
@@ -490,15 +547,18 @@ def make_textures(g: Golfer, parts: dict) -> None:
     rng = np.random.default_rng(7)
     weave = blur(rng.normal(size=(SIZE, SIZE)).astype(np.float32), 0.7)
     for p in parts.values():
-        p.object.hide_render = p.object.name in ("hair", "lashes")
+        p.object.hide_render = p.object.name.startswith(("hair_", "under_")) or p.object.name in ("lashes", "bucket", "socks")
 
-    # Skin: four tones in the same layout, with pores and creases taken from the photo.
+    # Skin: every tone in the same layout, with pores and creases taken from the photo.
     ob = parts["skin"].object
-    pack(parts["skin"], lambda uv: uv.x > 0.63 and uv.y > 0.14)
+    legs = [bool(x.value) for x in ob.data.attributes["legs"].data]
+    pack(parts["skin"], lambda face, uv: 0.75 if legs[face] else 1.7 if uv.x > 0.63 and uv.y > 0.14 else 1.0)
+    parts["trousers"].object.hide_render = True       # or it would shade the legs black
     shade = bake_shade(ob, 0.04)
-    for key, photo in SKINS.items():
-        names = photo if isinstance(photo, tuple) else (photo,)
-        color = np.exp(np.mean([np.log(bake_photo(ob, n) + 0.01) for n in names], axis=0)) - 0.01
+    parts["trousers"].object.hide_render = False
+    photos = {n: np.log(bake_photo(ob, f"skin_{n}_{SEX}.jpg") + 0.01) for n in {n for mix in SKINS.values() for n in mix}}
+    for key, mix in SKINS.items():
+        color = np.exp(sum(photos[n] * amount for n, amount in mix.items())) - 0.01
         if key == "a":
             tone = grey(color)
             save("skin_normal.png", relief(tone - blur(tone, 4), 5.0))
@@ -507,7 +567,7 @@ def make_textures(g: Golfer, parts: dict) -> None:
 
     ob = parts["glove"].object
     pack(parts["glove"])
-    crease = grey(bake_photo(ob, SKINS["a"], 512))
+    crease = grey(bake_photo(ob, f"skin_young_caucasian_{SEX}.jpg", 512))
     crease = crease / np.maximum(blur(crease, 12), 1e-3)
     fine = blur(crease, 1)
     white = 0.66 * np.clip(fine, 0.6, 1.1) * (1 + 0.02 * weave[:512, :512])
@@ -553,7 +613,16 @@ def make_textures(g: Golfer, parts: dict) -> None:
     thin = np.exp(-((y - (chest + 0.030)) / 0.0035) ** 2)
     save("shirt_block.jpg", cloth * trim * (1 - 0.6 * np.maximum(block, thin)), True)
 
-    # Trousers. The photo's belt is dark, so its shading is held back; make_belt() covers it.
+    band = np.clip(1 - np.abs(y - chest - 0.005) / 0.055, 0, 1) > 0
+    save("shirt_band.jpg", cloth * trim * (1 - 0.6 * blur(band.astype(np.float32), 0.7)), True)
+    pin = np.maximum(np.abs((y / 0.011) % 1 - 0.5) < 0.1, 0)
+    save("shirt_pin.jpg", cloth * trim * (1 - 0.5 * blur(pin.astype(np.float32), 0.6)), True)
+    # Checks: rows up the body, columns around it.
+    around = np.arctan2(place[..., 2], place[..., 0] + 0.02) * 0.16
+    rows, columns = (y / 0.030) % 1 < 0.5, (around / 0.030) % 1 < 0.5
+    save("shirt_check.jpg", cloth * trim * (1 - 0.28 * blur(rows.astype(np.float32), 0.7) - 0.28 * blur(columns.astype(np.float32), 0.7)), True)
+
+    # Trousers, light so the game can tint them. The photo's belt is dark, so its shading is held back; make_belt() covers it.
     ob = parts["trousers"].object
     pack(parts["trousers"])
     shade = bake_shade(ob, 0.07)
@@ -563,12 +632,9 @@ def make_textures(g: Golfer, parts: dict) -> None:
     save_surface("trousers_surface.png", shade, 0.88)
     detail = tone / np.maximum(blur(tone, 6), 1e-3)
     cloth = (0.6 + 0.4 * shade) * np.clip(0.75 + 0.25 * detail, 0.88, 1.1) * (1 + 0.02 * weave)
-    for key, color in (("stone", (0.50, 0.44, 0.34)), ("navy", (0.050, 0.062, 0.095)),
-            ("grey", (0.235, 0.24, 0.25)), ("white", (0.70, 0.69, 0.66))):
-        save(f"trousers_{key}.jpg", cloth[..., None] * np.array(color), True)
+    save("trousers.jpg", 0.72 * cloth, True)
 
     # Belt: leather in the lower half of the image, metal in the upper half.
-    parts["belt"].object.data.uv_layers.active.name = "UVMap"
     v, u = np.mgrid[0:128, 0:128] / 128
     grain = blur(rng.normal(size=(128, 128)), 1.2)
     edge = np.exp(-((np.abs(v - 0.225) - 0.15) / 0.008) ** 2)
@@ -579,8 +645,6 @@ def make_textures(g: Golfer, parts: dict) -> None:
     save("belt_surface.png", np.stack([np.ones_like(v), np.where(metal, 0.32, 0.55), metal * 1.0], axis=-1))
 
     # Shoes: the photo's leather detail on white uppers, over a pale rubber sole.
-    ob = parts["shoes"].object
-    ob.data.uv_layers.active.name = "UVMap"
     photo = np.asarray(Image.open(PHOTO / "outfit_shoes01.jpg").convert("RGB"), np.float32)[::-1] / 255
     photo = photo ** 2.2
     tone = grey(photo)
@@ -598,17 +662,21 @@ def make_textures(g: Golfer, parts: dict) -> None:
     save("shoes_normal.png", normal)
     save_surface("shoes_surface.png", np.clip(near, 0.5, 1), np.where(sole | sock, 0.85, 0.5))
 
-    parts["cap"].object.data.uv_layers.active.name = "UVMap"
     height, darker = cap_model.height_map(512)
     save("cap.jpg", 0.72 * darker * (1 + 0.03 * weave[:512, :512]), True)
     save("cap_normal.png", relief(blur(height, 0.6) + 0.10 * weave[:512, :512], 1.2))
 
-    for name in ("hair", "hair_cap", "eyes", "brows", "lashes"):
-        parts[name].object.data.uv_layers.active.name = "UVMap"
-    under = Image.open(PHOTO / "hair_short02_dye.png").convert("RGBA").resize((512, 512), Image.LANCZOS)
-    under.putalpha(mask(under, (420, 480, 512, 512)))      # a caption is printed in that corner
-    under.save(TEX / "hair_cap.png")
-    Image.open(PHOTO / "hair_short04_dye.png").convert("RGBA").save(TEX / "hair.png")
+    for part in parts.values():
+        layers = part.object.data.uv_layers
+        if len(layers) == 1:
+            layers.active.name = "UVMap"
+    for style, source in HAIR.items():
+        picture = Image.open(next(PHOTO.glob(f"hair_{source}_dye.*"))).convert("RGBA")
+        if source == "short02":                # a caption is printed in that corner
+            w, h = picture.size
+            picture.putalpha(mask(picture, (w * 420 // 512, h * 480 // 512, w, h)))
+        picture.thumbnail((1024, 1024), Image.LANCZOS)
+        picture.save(TEX / f"hair_{style}.png")
     Image.open(PHOTO / "eyes_brown.png").convert("RGB").resize((512, 512), Image.LANCZOS).save(TEX / "eyes.jpg")
     Image.open(PHOTO / "eyebrows_eyebrow001.png").convert("RGBA").resize((256, 256), Image.LANCZOS).save(TEX / "brows.png")
     Image.open(PHOTO / "eyelashes_eyelashes01.png").convert("RGBA").resize((256, 256), Image.LANCZOS).save(TEX / "lashes.png")
@@ -622,6 +690,38 @@ def mask(image: Image.Image, blank: tuple) -> Image.Image:
 
 
 # ---------------------------------------------------------------- detail levels
+
+def undress(g: Golfer, parts: dict) -> None:
+    """Takes the legs off the skin, and cuts a pair of shorts from the trousers. Both keep their pictures."""
+    legs = parts["legs"] = parts["skin"].copy("legs")
+    for part, unwanted in ((parts["skin"], 1), (legs, 0)):
+        bm = bmesh.new()
+        bm.from_mesh(part.object.data)
+        mark = bm.faces.layers.int["legs"]
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[mark] == unwanted], context="FACES")
+        bm.to_mesh(part.object.data)
+        bm.free()
+        part.object.data.attributes.remove(part.object.data.attributes["legs"])
+    legs.shapes = {}
+
+    ob = parts["shorts"] = parts["trousers"].copy("shorts")
+    ob = ob.object
+    hem = g.rest_head["shin_l"][1] + 0.075
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, hem), plane_no=(0, 0, -1), clear_outer=True)
+    for v in bm.verts:                        # they hang loose around the leg
+        side = "l" if v.co.y > 0 else "r"
+        a, b = (Vector(to_blender(g.rest_head[n + side])) for n in ("thigh_", "shin_"))
+        t = (a.z - v.co.z) / (a.z - b.z)
+        out = v.co - a.lerp(b, t)
+        out.z = 0
+        v.co += out.normalized() * 0.012 * min(max((t - 0.35) / 0.5, 0), 1)
+    bm.to_mesh(ob.data)
+    bm.free()
+    ends = [g.rest_head["shin_" + side] * [1, 0, 1] + [0, hem, 0] for side in "lr"]
+    rim(ob, 0.004, ends)
+
 
 def finish(parts: dict) -> dict:
     count = {}
@@ -688,15 +788,16 @@ def add_shapes(ob, part: Part) -> None:
 
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
-    TEX.mkdir(parents=True, exist_ok=True)
+    for where in (TEX, FITTED):
+        where.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     golfer = Golfer()
     parts = make_parts(golfer)
     make_textures(golfer, parts)
+    undress(golfer, parts)
     count = finish(parts)
     for level in range(3):
-        print(f"level {level}:", {k[:-2]: n for k, n in count.items() if k.endswith(f"_{level}")},
-            sum(n for k, n in count.items() if k.endswith(f"_{level}") and k != f"hair_{level}"))
+        print(f"level {level}:", {k[:-2]: n for k, n in count.items() if k.endswith(f"_{level}")})
     (WORK / "count.json").write_text(json.dumps(count))
     bpy.ops.wm.save_as_mainfile(filepath=str(WORK / "model.blend"))
 
