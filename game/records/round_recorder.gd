@@ -109,7 +109,7 @@ static func hole_stats(h: Dictionary, par: int, score: int, picked_up := false) 
 	var tee_in_play: bool = tee.outcome in [ShotResult.REST, ShotResult.HOLED]
 	var green := holed and score <= par - 2
 	for strokes: int in results:
-		green = green or (strokes <= par - 2 and results[strokes].lie == Surface.GREEN)
+		green = green or (strokes - int(results[strokes].gimme) <= par - 2 and results[strokes].lie == Surface.GREEN)
 	return {
 		strokes = score, holed = holed or gimme > 0, replayed = h.replayed, putts = -1 if picked_up else on_green.size() + gimme,
 		fairway = -1 if par < 4 else int(tee_in_play and tee.end_lie in [Surface.FAIRWAY, Surface.FRINGE, Surface.GREEN]),

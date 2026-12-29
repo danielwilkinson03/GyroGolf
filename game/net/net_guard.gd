@@ -96,7 +96,7 @@ static func event(name: StringName, data: Dictionary) -> Dictionary:
 			out.swing = SwingResult.new().from_dict(data.swing).to_dict()
 		&"outcome":
 			ok = ["mark_m", "best_m", "side_m"].all(func(key: String) -> bool: return _number(data.get(key, 0.0))) \
-				and data.get("tries", 0) is int and data.get("holed", 0) is int and data.get("new_best", false) is bool
+				and data.get("tries", 0) is int and data.get("holed", 0) is int and data.get("new_best", false) is bool and data.get("picked_up", false) is bool
 		&"scorecard", &"round_over":
 			ok = not data.holes.is_empty() and not data.rows.is_empty() and data.get("summary") is String and data.holes.all(func(h: Variant) -> bool: return h is Dictionary and h.get("number") is int and h.get("par") is int) \
 				and data.rows.all(func(r: Variant) -> bool: return r is Dictionary and r.get("id") is String and r.get("name") is String \

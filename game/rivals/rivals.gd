@@ -24,6 +24,7 @@ func _ready() -> void:
 	rng.randomize()
 	add_child(_library)
 	_load()
+	_drop_orphan_round()
 
 
 func game_started(game: Game) -> void:
@@ -256,3 +257,10 @@ func _load() -> void:
 		season = Season.from_dict(saved.season)
 	if saved.get("single") is Dictionary:
 		single = Tournament.from_dict(saved.single)
+
+
+## A restored backup may hold another season than the one a half-played round belongs to.
+func _drop_orphan_round() -> void:
+	var saved: Variant = Store.read(round_path).get("config")
+	if saved is Dictionary and str(saved.get("event", "")) != "" and not _find(str(saved.event)):
+		DirAccess.remove_absolute(round_path)

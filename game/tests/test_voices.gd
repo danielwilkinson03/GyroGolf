@@ -198,7 +198,7 @@ func test_commentary_follows_the_shot() -> void:
 		[chip, _shot(Vector3(0, 0, -24), Surface.GREEN), {}, [&"tv_chip_close"]],
 		[chip, _shot(Vector3(0, 0, -15), Surface.GREEN), {}, [&"tv_sand_out"]],
 		[putt, _shot(Vector3(0, 0, -4.4), Surface.GREEN), { gimme = true, done = true }, [&"tv_gimme"]],
-		[putt, _shot(Vector3(0, 0, -4.4), Surface.GREEN), { done = true }, [&"tv_picked_up"]],
+		[putt, _shot(Vector3(0, 0, -4.4), Surface.GREEN), { done = true, picked_up = true }, [&"tv_picked_up"]],
 		[putt, _shot(Vector3(0, 0, -4), Surface.GREEN, ShotResult.HOLED), {}, [&"tv_birdie"]],
 		[putt, _shot(Vector3(0, 0, -1), Surface.GREEN), {}, [&"tv_putt_short"]],
 		[putt, _shot(Vector3(0, 0, -7), Surface.GREEN), {}, [&"tv_putt_past"]],
@@ -359,6 +359,13 @@ func test_practice_and_contests() -> void:
 	var contest: Array[StringName] = play.call(&"closest")
 	check(&"tv_stiff" in contest and not contest.any(func(l: StringName) -> bool: return l.begins_with("tv_hole") or l.begins_with("tv_welcome")), "a contest gets the shot, not the round: %s" % [contest])
 	check(&"tv_welcome" in play.call(&"daily"), "the daily challenge is a round")
+	# The last try, and a scramble hole a team-mate has finished, are done but nobody picked up.
+	_round()
+	_hole()
+	_play_shot(_turn(), _shot(Vector3(0, 0, -129), Surface.GREEN), -1, { done = true })
+	check(&"tv_stiff" in _listen(), "done is not picked up")
+	_play_shot(_turn(), _shot(Vector3(0, 0, -129), Surface.GREEN), -1, { done = true, picked_up = true })
+	check(&"tv_picked_up" in _listen(), "picked up is")
 
 
 func test_no_advice_for_computer_golfers() -> void:

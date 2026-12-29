@@ -177,6 +177,57 @@ func test_withdrawing_drops_the_saved_round() -> void:
 	r.queue_free()
 
 
+func test_a_restored_season_drops_a_round_of_another() -> void:
+	Store.save_piece(SAVE, {})
+	const ROUND := "user://test_rivals_round.dat"
+	for kept: bool in [true, false]:
+		var r := Rivals.new()
+		r.piece = SAVE
+		r.round_path = ROUND
+		add_child(r)
+		await r.ask(&"new_tournament", { key = "masters", level = &"club", rounds = 2, holes = 9 })
+		Store.write(ROUND, { config = { event = Rivals._id_of(r.single, false) } })
+		r.free()
+		if not kept:
+			Store.save_piece(SAVE, {})
+		var after := Rivals.new()
+		after.piece = SAVE
+		after.round_path = ROUND
+		add_child(after)
+		check(FileAccess.file_exists(ROUND) == kept, "a half-played round stays only with its tournament: %s" % kept)
+		after.free()
+	Store.write(ROUND, { config = { event = "" } })
+	var plain := Rivals.new()
+	plain.piece = SAVE
+	plain.round_path = ROUND
+	add_child(plain)
+	check(FileAccess.file_exists(ROUND), "an ordinary round is left alone")
+	plain.free()
+	DirAccess.remove_absolute(ROUND)
+
+
+func test_a_rival_leaves_time_for_a_mulligan() -> void:
+	var game := Game.new()
+	add_child(game)
+	add_child(RivalDriver.new(game))
+	Engine.time_scale = 10.0
+	var me := PlayerInfo.new()
+	me.id = "me"
+	var config := RoundConfig.new()
+	config.mulligans = 1
+	game.start(DemoCourse.build(), [me, RivalGolfer.player("r", "R", &"tour", Color.WHITE)] as Array[PlayerInfo], config, WeatherState.new())
+	game.command("", &"intro_done", {})
+	await wait_until(func() -> bool: return game.phase == Game.Phase.AIMING and not game.turn.preview.is_empty(), 20.0)
+	game.command("me", &"swing", { swing = RivalGolfer.swing(&"tour", false, 1.0, _rng()).to_dict() })
+	game.command("", &"shot_shown", {})
+	await wait_until(func() -> bool: return game.phase == Game.Phase.AIMING and game.turn.player_id == "r" and not game.turn.preview.is_empty(), 20.0)
+	await get_tree().create_timer(RivalDriver.MULLIGAN_S - 2.0).timeout
+	game.command("me", &"mulligan", {})
+	check(await wait_until(func() -> bool: return game.turn.player_id == "me" and game.turn.stroke == 1, 20.0), "the shot can still be taken back")
+	Engine.time_scale = 1.0
+	game.queue_free()
+
+
 func test_cut_and_finish() -> void:
 	var t := _tournament()
 	var rng := _rng()

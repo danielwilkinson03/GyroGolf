@@ -14,6 +14,8 @@ var contests := {}
 var days := {}
 
 var _config := RoundConfig.new()
+var _round_id := ""
+var _written := ""                      ## the round whose result is in the book already
 var _course_id := ""
 var _course_name := ""
 var _computers: Array[String] = []     ## ids of computer golfers, who don't get into the book
@@ -28,6 +30,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 	match name:
 		&"round":
 			_config = RoundConfig.new().from_dict(data.config)
+			_round_id = str(data.get("id", ""))
 			_course_id = data.get("course_id", "")
 			_course_name = data.course_name
 			_computers.clear()
@@ -37,6 +40,10 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"hole":
 			_hole = HoleData.new().from_dict(data.hole)
 		&"round_over":
+			# A phone that reconnects while the result is showing is told about it again.
+			if _round_id != "" and _round_id == _written:
+				return
+			_written = _round_id
 			if _config.mode in Practice.CONTESTS:
 				for row: Dictionary in data.rows:
 					var mark: Variant = row.get("best_m")

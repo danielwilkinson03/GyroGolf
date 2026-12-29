@@ -131,6 +131,9 @@ func test_gimmes_and_mulligans() -> void:
 	check(rec.handle_event(&"outcome", { player_id = "p1", strokes = 1, penalty = 0, lie = Surface.GREEN, done = false, mulligan = true }).is_empty(), "a mulligan opens the hole again")
 	s = play.call(2, Surface.GREEN, Surface.GREEN, true)
 	check(s.strokes == 3 and s.putts == 2 and s.replayed, "the last putt counts once: %s" % s)
+	_start(rec, 1, "1000-00ab")
+	s = play.call(1, Surface.TEE, Surface.GREEN, true)
+	check(s.strokes == 2 and s.green, "a tee shot next to the hole is a green in regulation, putt given or not: %s" % s)
 
 
 func test_teams_and_mulligans_stay_out_of_your_figures() -> void:

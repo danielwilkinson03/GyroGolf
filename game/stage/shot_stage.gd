@@ -91,6 +91,7 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 				var p: PlayerInfo = PlayerInfo.new().from_dict(d)
 				_players[p.id] = p
 			_golfer.cast(_players.values())
+			_replay.forget_golfers()
 		&"hole":
 			_replays.clear()
 			_weather.from_dict(data.get("weather", {}))
@@ -305,7 +306,8 @@ func _show_turn(turn: TurnInfo) -> void:
 
 func _set_view(cut: bool) -> void:
 	_view = ShotDirector.turn_view(course, _turn, _player(_turn.player_id).left_handed)
-	if cut:
+	# A replay has the camera; it hands it back to this view when it ends.
+	if cut and not replaying():
 		_use(_view)
 
 

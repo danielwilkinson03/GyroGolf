@@ -218,6 +218,11 @@ func test_the_live_game_comes_first() -> void:
 	await wait_until(func() -> bool: return stage.replaying(), 5.0)
 	stage.handle_event(&"turn", live.turn.to_dict())
 	check(stage.replaying(), "a small change of aim can wait")
+	var other: TurnInfo = TurnInfo.new().from_dict(live.turn.to_dict())
+	other.ball += Vector3(30, 0, 0)
+	var watching := stage.camera.global_position
+	stage.handle_event(&"turn", other.to_dict())
+	check(stage.replaying() and stage.camera.global_position == watching, "nor does the next turn take the camera")
 	stage.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
 	check(not stage.replaying() and _latest(told, &"replay").interrupted, "a swing can't")
 	check(stage.camera.global_position.distance_to(stage._view.pos) < 0.01, "the camera is back behind the ball")
@@ -231,6 +236,9 @@ func test_the_live_game_comes_first() -> void:
 	check(stage.last_shot() == null, "a new hole starts without replays")
 	stage.replay_command(&"replay", { shot = &"best" })
 	check(_latest(told, &"replay").interrupted, "nothing to show")
+	check(not stage._replay._golfer._golfers.is_empty(), "the replay's golfer is ready for the next one")
+	stage.handle_event(&"round", { players = [], course_name = "Test" })
+	check(stage._replay._golfer._golfers.is_empty(), "but a new round dresses them again")
 
 
 func test_a_video_has_every_frame_and_sound() -> void:

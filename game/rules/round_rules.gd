@@ -543,7 +543,7 @@ func _settle(player_id: String, penalty: int, message: String) -> Dictionary:
 
 
 func _result(b: Dictionary, penalty: int, message: String, gimme := false) -> Dictionary:
-	return { strokes = b.strokes, penalty = penalty, message = message, lie = b.lie, pos = b.pos, done = b.done, gimme = gimme }
+	return { strokes = b.strokes, penalty = penalty, message = message, lie = b.lie, pos = b.pos, done = b.done, picked_up = b.picked_up, gimme = gimme }
 
 
 ## Close enough to the hole that the last putt is given.

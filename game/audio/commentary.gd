@@ -131,14 +131,14 @@ static func _score(m: Dictionary) -> Array[StringName]:
 
 static func _place(m: Dictionary) -> StringName:
 	if not m.shot:
-		return &"picked_up" if m.done else &"drop"
+		return &"picked_up" if m.picked_up else &"drop"
 	if m.outcome == ShotResult.WATER:
 		return &"water"
 	if m.outcome == ShotResult.OUT:
 		return &"out"
 	if m.gimme:
 		return &"gimme"
-	if m.done:
+	if m.picked_up:
 		return &"picked_up"
 	if m.putting:
 		if m.left_m < 0.7:
