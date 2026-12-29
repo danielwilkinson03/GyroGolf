@@ -92,7 +92,8 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 					phase = Phase.OVER
 					event.emit(&"round_over", rules.scorecard())
 		&"practice_spot":
-			if phase == Phase.AIMING and player_id == "":
+			# Quick taps come before the last choice is ready, and the newest one counts.
+			if phase in [Phase.INTRO, Phase.PREPARING, Phase.AIMING] and player_id == "":
 				_move_spot(args)
 		&"remove_player":
 			if player_id == "" and rules and rules.players.size() > 1:
@@ -120,6 +121,7 @@ func _remove_player(id: String) -> void:
 	if not turn:
 		return
 	turn.balls.erase(id)
+	turn.marks.erase(id)
 	if id != turn.player_id:
 		turn.mulligan_for = rules.mulligan_for()
 		turn.mulligans_left = rules.mulligans_left(turn.mulligan_for)
@@ -210,6 +212,7 @@ func _next_turn() -> void:
 	t.balls = rules.other_balls(id)
 	t.mulligan_for = rules.mulligan_for()
 	t.mulligans_left = rules.mulligans_left(t.mulligan_for)
+	t.marks = rules.marks_so_far()
 	turn = t
 	_turn_serial += 1
 	var serial := _turn_serial

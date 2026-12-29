@@ -18,7 +18,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25 # 15 when new pictures, models or sounds have to be prepared first
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
