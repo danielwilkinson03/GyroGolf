@@ -8,7 +8,7 @@ const CREDITS := "Weather data by Open-Meteo.com (CC BY 4.0). Course data © Ope
 func build() -> void:
 	backing()
 	var s := ui.settings
-	var player := Kit.button("Edit %s" % s.player.name, func() -> void: ui.open(PlayerSheet.new(s.player, _reopen)))
+	var player := Kit.button("Edit %s" % s.player.name, func() -> void: ui.open(PlayerSheet.new(s.player, _reopen, _my_place())))
 	var swing := Kit.button("Set up again" if s.profile.calibrated else "Set up now", func() -> void: ui.open(CalibrationSheet.new()))
 	page("Settings", Kit.scroll(Kit.column([
 		Kit.setting("You", _left(player)),
@@ -30,6 +30,12 @@ func build() -> void:
 			Kit.label("Logs say what the app did. They hold no names or places.", "Small", true)], 8)),
 		Kit.setting("Credits", Kit.label(CREDITS, "Small", true)),
 	])))
+
+
+## The owner's place in the lobby or round, which dresses them until they design a golfer.
+func _my_place() -> int:
+	var ids := ui.lobby.map(func(d: Dictionary) -> String: return d.id) if ui.in_lobby else []
+	return maxi(ids.find(ui.my_id), 0)
 
 
 func _change(value: Variant, key: String) -> void:

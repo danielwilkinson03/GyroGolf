@@ -5,39 +5,40 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
+from body import SUFFIX
+
 TEX = Path(__file__).resolve().parents[2] / "game/assets/golfer/textures"
-LOOKS = {   # part: (colour, tint, normal, surface, roughness, see-through)
-    "skin": ("skin_a.jpg", None, "skin_normal.png", "skin_surface.png", 0.5, False),
-    "glove": ("glove.jpg", None, "glove_normal.png", "glove_surface.png", 0.7, False),
-    "shirt": ("shirt_plain.jpg", (0.10, 0.22, 0.42), "shirt_normal.png", "shirt_surface.png", 0.86, False),
-    "trousers": ("trousers_stone.jpg", None, "trousers_normal.png", "trousers_surface.png", 0.88, False),
-    "shoes": ("shoes.jpg", None, "shoes_normal.png", "shoes_surface.png", 0.5, False),
-    "cap": ("cap.jpg", (0.9, 0.9, 0.9), "cap_normal.png", None, 0.85, False),
-    "hair": ("hair.png", (0.10, 0.06, 0.035), None, None, 0.6, True),
-    "hair_cap": ("hair_cap.png", (0.10, 0.06, 0.035), None, None, 0.6, True),
-    "belt": ("belt.jpg", (0.09, 0.055, 0.035), "belt_normal.png", "belt_surface.png", 0.5, False),
-    "eyes": ("eyes.jpg", None, None, None, 0.12, False),
-    "brows": ("brows.png", None, None, None, 0.8, True),
-    "lashes": ("lashes.png", None, None, None, 0.8, True),
-}
+FITTED = TEX.parent / ("textures" + SUFFIX)
+TINTS = {"shirt": (0.10, 0.22, 0.42), "trousers": (0.69, 0.61, 0.47), "cap": (0.9, 0.9, 0.9), "belt": (0.09, 0.055, 0.035),
+    "hair": (0.10, 0.06, 0.035)}
+ROUGH = {"skin": 0.5, "glove": 0.7, "shirt": 0.86, "trousers": 0.88, "cap": 0.85, "hair": 0.6, "eyes": 0.12, "brows": 0.8, "lashes": 0.8}
+SHARED = {"legs": "skin", "shorts": "trousers", "socks": "shoes", "bucket": "cap"}      # parts that use another's pictures
 
 
-def dress(changes: dict | None = None) -> None:
-    for name, look in (LOOKS | (changes or {})).items():
-        color, tint, normal, surface, rough, clear = look
-        m = bpy.data.materials.get(name)
-        if not m:
+def picture(name: str) -> Path | None:
+    """A texture of this person's, or one that fits everybody."""
+    return next((f for f in (FITTED / name, TEX / name) if f.exists()), None)
+
+
+def dress() -> None:
+    for m in list(bpy.data.materials):
+        part = SHARED.get(m.name, m.name.replace("under_", "hair_"))
+        kind = part.split("_")[0]
+        color = next((f for e in (".jpg", ".png", "_a.jpg", "_plain.jpg") if (f := picture(part + e))), None)
+        if not color:
             continue
+        name, tint, clear = kind, TINTS.get(kind), color.suffix == ".png"
+        normal, surface = picture(part + "_normal.png"), picture(part + "_surface.png")
         m.use_nodes = True
         t, link = m.node_tree, m.node_tree.links.new
         t.nodes.clear()
         out, bsdf = t.nodes.new("ShaderNodeOutputMaterial"), t.nodes.new("ShaderNodeBsdfPrincipled")
         link(bsdf.outputs[0], out.inputs[0])
-        bsdf.inputs["Roughness"].default_value = rough
+        bsdf.inputs["Roughness"].default_value = ROUGH.get(kind, 0.5)
 
-        def image(file: str, is_color: bool):
+        def image(file: Path, is_color: bool):
             n = t.nodes.new("ShaderNodeTexImage")
-            n.image = bpy.data.images.load(str(TEX / file), check_existing=True)
+            n.image = bpy.data.images.load(str(file), check_existing=True)
             n.image.colorspace_settings.name = "sRGB" if is_color else "Non-Color"
             return n
         base = image(color, True)
@@ -65,12 +66,15 @@ def dress(changes: dict | None = None) -> None:
             bsdf.inputs["Subsurface Scale"].default_value = 0.01
 
 
-def show(level: int = 0, cap: bool = True) -> None:
+def show(level: int = 0, hair: str = "short", hat: str = "cap", shorts: bool = False) -> None:
+    worn = {"cap": hat == "cap", "bucket": hat == "bucket", "trousers": not shorts, "shorts": shorts, "legs": shorts, "socks": shorts}
     for ob in bpy.data.objects:
-        if ob.type == "MESH" and ob.name[-2] == "_" and ob.name[:-2] in LOOKS:
-            part, own = ob.name[:-2], int(ob.name[-1])
-            worn = {"cap": cap, "hair_cap": cap, "hair": not cap}.get(part, True)
-            ob.hide_render = own != level or not worn
+        if ob.type == "MESH" and ob.name[-2] == "_" and ob.name[-1].isdigit():
+            part = ob.name[:-2]
+            on = worn.get(part, True)
+            if part.startswith(("hair_", "under_")):
+                on = part == ("under_" if hat else "hair_") + hair
+            ob.hide_render = ob.name[-1] != str(level) or not on
 
 
 def studio(width: int, height: int, samples: int = 24) -> None:

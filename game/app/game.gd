@@ -22,6 +22,8 @@ var turn: TurnInfo
 
 var _turn_serial := 0
 var _shots := 0
+## The player whose turn it is has started a swing.
+var _swinging := false
 var _last_shot: ShotResult
 var _work := BackgroundWork.new()
 
@@ -66,6 +68,7 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 				_change_setup(name, args)
 		&"swing_state":
 			if phase == Phase.AIMING and _may_play(player_id):
+				_swinging = StringName(str(args.get("state", ""))) in [&"arming", &"address", &"back", &"down", &"missed"]
 				event.emit(&"swing_state", { player_id = turn.player_id, state = StringName(str(args.get("state", ""))), text = str(args.get("text", "")).left(120) })
 		&"swing":
 			if phase == Phase.AIMING and _may_play(player_id) and args.get("swing") is Dictionary:
@@ -76,10 +79,7 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 			if phase == Phase.AIMING and _may_play(player_id):
 				_play_no_shot(turn.player_id, rules.take_drop(turn.player_id) if name == &"drop" else rules.pick_up(turn.player_id))
 		&"mulligan":
-			# It may be the next player's turn already.
-			var taker := rules.mulligan_for() if rules else ""
-			if phase == Phase.AIMING and taker != "" and player_id in ["", taker]:
-				_play_no_shot(taker, rules.take_mulligan(taker))
+			_mulligan(player_id)
 		&"shot_shown":
 			if phase == Phase.FLYING and player_id == "":
 				_after_shot()
@@ -91,11 +91,28 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 					phase = Phase.OVER
 					event.emit(&"round_over", rules.scorecard())
 		&"practice_spot":
-			if phase == Phase.AIMING and player_id == "":
+			# Quick taps come before the last choice is ready, and the newest one counts.
+			if phase in [Phase.INTRO, Phase.PREPARING, Phase.AIMING] and player_id == "":
 				_move_spot(args)
 		&"remove_player":
 			if player_id == "" and rules and rules.players.size() > 1:
 				_remove_player(str(args.get("id", "")))
+
+
+## The last player takes their shot again. Too late once the next player is getting ready to swing.
+func _mulligan(player_id: String) -> void:
+	if not phase in [Phase.PREPARING, Phase.AIMING, Phase.OUTCOME, Phase.SCORECARD] or _swinging:
+		return
+	var id := rules.mulligan_for()
+	if id == "" or not player_id in ["", id]:
+		return
+	var result := rules.take_mulligan(id)
+	if phase != Phase.OUTCOME:
+		_play_no_shot(id, result)
+	elif not result.is_empty():
+		# The next turn is already on its way.
+		result.player_id = id
+		event.emit(&"outcome", result)
 
 
 func _remove_player(id: String) -> void:
@@ -103,7 +120,10 @@ func _remove_player(id: String) -> void:
 	if not turn:
 		return
 	turn.balls.erase(id)
+	turn.marks.erase(id)
 	if id != turn.player_id:
+		turn.mulligan_for = rules.mulligan_for()
+		turn.mulligans_left = rules.mulligans_left(turn.mulligan_for)
 		if phase == Phase.AIMING:
 			_send_turn()
 	elif phase == Phase.AIMING or phase == Phase.PREPARING:
@@ -173,6 +193,7 @@ func _next_turn() -> void:
 		event.emit(&"scorecard", rules.scorecard())
 		return
 	phase = Phase.PREPARING
+	_swinging = false
 	var hole := rules.hole()
 	var ball: Dictionary = rules.balls[id]
 	var player := rules.player(id)
@@ -187,11 +208,10 @@ func _next_turn() -> void:
 	t.pin = course.pin_position(hole)
 	t.distance_m = Heading.dist(t.ball, t.pin)
 	t.elevation_m = t.pin.y - t.ball.y
+	t.balls = rules.other_balls(id)
 	t.mulligan_for = rules.mulligan_for()
 	t.mulligans_left = rules.mulligans_left(t.mulligan_for)
-	for p in rules.players:
-		if p.id != id and not rules.balls[p.id].done:
-			t.balls[p.id] = rules.balls[p.id].pos
+	t.marks = rules.marks_so_far()
 	turn = t
 	_turn_serial += 1
 	var serial := _turn_serial
@@ -250,6 +270,7 @@ func _send_turn() -> void:
 
 
 func _swing(swing: SwingResult, practice: bool) -> void:
+	_swinging = false
 	var player := rules.player(turn.player_id)
 	var l := BallPhysics.launch(swing, turn.setup, turn.lie, player)
 	_shots += 1

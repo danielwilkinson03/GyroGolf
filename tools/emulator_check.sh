@@ -57,6 +57,12 @@ adb wait-for-device
 # Godot ignores start-up arguments sent to the launcher entry. The activity behind it takes them, and only root may open it.
 adb root; sleep 3; adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
+# "Booted" comes before "unlocked" on a slow machine, and until then an app can't reach its own files.
+for _ in $(seq 120); do
+  adb shell am get-started-user-state 0 | grep -q RUNNING_UNLOCKED && break
+  sleep 1
+done
+adb shell am get-started-user-state 0 | grep -q RUNNING_UNLOCKED || fail "the emulator never finished starting"
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
 # The emulator's software Vulkan can't show Godot's frames ("Couldn't present to Vulkan queue"), so the app runs on OpenGL here.
@@ -99,6 +105,31 @@ covered_by 5-cast-picker "com.android.settings"
 adb shell input keyevent BACK; sleep 3
 check logs
 covered_by 6-share-logs "chooser|resolver"
+adb shell input keyevent BACK; sleep 3
+
+# This build must find a newer version. Until the default branch publishes one, build 83 stands in for it.
+RELEASES=https://github.com/${GITHUB_REPOSITORY:?}/releases/download
+TAG=pr-2; curl -fsIL "$RELEASES/latest/gyrogolf-latest.apk" >/dev/null && TAG=latest
+answers() { adb logcat -d -s godot | grep -oE "\[update\] (newer version|no answer).*"; }
+for _ in 1 2 3; do
+  before=$(answers | wc -l) # a build of the default branch has already looked by itself
+  check "update-$TAG"
+  for _ in $(seq 40); do [ "$(answers | wc -l)" -gt "$before" ] && break; sleep 1; done
+  [ "$(answers | wc -l)" -gt "$before" ] || fail "the search for a newer version never ended"
+  FOUND=$(answers | tail -1)
+  case $FOUND in *"no answer"*) sleep 20 ;; *) break ;; esac
+done
+echo "$FOUND"
+if [[ $FOUND == *"no answer"* ]]; then
+  # GitHub being out of reach, or tired of this shared machine, says nothing about the app.
+  echo "NOT CHECKED: finding a newer version"
+else
+  [[ $FOUND == *"newer version: 0."* ]] || fail "no newer version found"
+  sleep 3; picture 7-update
+  check get-update
+  covered_by 8-update-browser "chrome|browser|resolver"
+  log_has "\[update\] download opened: true" "the download did not open"
+fi
 adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"
 grep -qF "$MOTION" "$OUT/gyrogolf-log.txt" || fail "the shared log is incomplete"
 if adb logcat -d -s godot | grep -E "SCRIPT ERROR"; then fail "script errors"; fi

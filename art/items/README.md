@@ -21,6 +21,7 @@ Then look at the result in the game engine: `source tools/env.sh`, import (`tool
 - `tee_marker`: tint the white material `tee_marker_paint` for each tee colour.
 - A ball on the `tee_peg` has its centre 0.0599 m above the ground.
 - `yardage_post` says 150; `yardage_post_100` and `yardage_post_200` are the others.
+- `range_sign` is blank: `PracticeScenery` writes the distance on it, in the player's units.
 - `bridge` is 6 m long front to back and level with the ground at both ends; its posts reach down into a stream bed.
 - `grandstand` has its origin at the middle of its front edge. `game/render/crowd_plan.gd` repeats its sizes to seat people, so change both together.
 - `rope` is one post with 3 m of rope towards -z; the game stretches it to reach the next post.

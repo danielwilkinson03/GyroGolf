@@ -69,6 +69,7 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 			for d: Dictionary in data.players:
 				var p: PlayerInfo = PlayerInfo.new().from_dict(d)
 				_players[p.id] = p
+			_golfer.cast(_players.values())
 		&"hole":
 			if data.get("fly_over", true):
 				_start_flyover(HoleData.new().from_dict(data.hole))
@@ -111,7 +112,8 @@ func skip() -> void:
 func _process(delta: float) -> void:
 	match _mode:
 		Mode.FLYOVER:
-			_t += delta
+			# The first frame of a round also includes loading everybody's golfer.
+			_t += minf(delta, 0.1)
 			_use(_take.at(_t))
 			if _t >= _take.end():
 				_mode = Mode.STILL
