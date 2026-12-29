@@ -31,7 +31,6 @@ VOICES = {"caddie": ("am_michael", 1.05), "tv": ("af_heart", 1.02)}
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
-ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth".split()
 
 
 def words(n: int) -> str:
@@ -96,8 +95,8 @@ CADDIE = {
 
 TV = {
     # Facts.
-    **{f"hole_{n}_{par}": [f"The {ORDINALS[n - 1]}. A par {ONES[par]}."] for n in range(1, 19) for par in (3, 4, 5)},
-    **{f"par_{par}": [f"A par {ONES[par]}."] for par in (3, 4, 5, 6)},
+    **{f"hole_{n}_{par}": [f"Hole {ONES[n]}. Par {ONES[par]}."] for n in range(1, 19) for par in (3, 4, 5)},
+    **{f"par_{par}": [f"This one is a par {ONES[par]}."] for par in (3, 4, 5, 6)},
     "to_par_0": ["Level par for the round."],
     **{f"to_par_m{n}": [f"{cap(words(n))} under par for the round."] for n in range(1, 16)},
     **{f"to_par_{n}": [f"{cap(words(n))} over par for the round."] for n in range(1, 37)},
