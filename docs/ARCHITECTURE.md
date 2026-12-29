@@ -9,7 +9,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 |---|---|---|
 | `contracts/` | all the shared data types | Data only, and `BackgroundWork` for running slow work on a thread. Shared: see "Changing a contract" |
 | `app/` | `App`, `Game`, `PerformanceGuard`, `Companion` | `App` wires everything together. `Game` runs a round and owns the truth. `PerformanceGuard` sets the picture quality and frame limit, and logs speed and heat |
-| `platform/` + `/android/` | `Platform` (autoload) | Motion sensors, vibration, casting, heat, logs, sharing, QR links |
+| `platform/` + `/android/` | `Platform` (autoload), `Updater` | Motion sensors, vibration, casting, heat, logs, sharing, QR links, finding a newer version |
 | `swing/` | `SwingDetector`, `Calibration` | Motion samples in, `SwingResult` out |
 | `physics/` | `BallPhysics`, `Clubs`, `Caddie` | Swing to ball flight, bounce, roll; club advice and preview |
 | `rules/` | `RoundRules` | Turn order, penalties, formats, scorecard |
@@ -43,7 +43,7 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 | `outcome` | player_id, strokes, penalty, message, lie, pos, done; optional gimme. Shown 1.8 s |
 | `scorecard`, `round_over` | see `RoundRules.scorecard()` |
 
-`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `update` (version: a newer one is ready), `coach` (the swing coach's report), `replay` (playing, angles, angle, slow), `video` (fraction, done, ok, error), `leaderboard` (title, round, rounds, cut, rows [{position, name, to_par, thru, today, you}]), `device` (thermal, battery, charging, power_saver).
+`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `update` (version: a newer one is ready, or "" for none), `coach` (the swing coach's report), `replay` (playing, angles, angle, slow), `video` (fraction, done, ok, error), `leaderboard` (title, round, rounds, cut, rows [{position, name, to_par, thru, today, you}]), `device` (thermal, battery, charging, power_saver).
 
 ### Commands to `Game`
 From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state, text}, `swing` {swing, practice}, `drop` (unplayable), `pick_up`. From whoever `TurnInfo.mulligan_for` names: `mulligan`.
@@ -75,7 +75,7 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - **Multiplayer is several phones on one Wi-Fi or hotspot, or passing one phone around.** The host's phone runs `Game` and is the one that casts. Up to 4 players.
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.
 - **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
-- **Outside services** (HTTPS only): `nominatim.openstreetmap.org` for course search, `overpass.private.coffee` (first, it welcomes apps) or `overpass-api.de` for course maps, `s3.amazonaws.com/elevation-tiles-prod` for heights, `dataforgood-fb-data.s3.amazonaws.com` for tree heights, `api.open-meteo.com` for weather. Google Play services supplies the QR scanner and may send Google its own usage statistics.
+- **Outside services** (HTTPS only): `nominatim.openstreetmap.org` for course search, `overpass.private.coffee` (first, it welcomes apps) or `overpass-api.de` for course maps, `s3.amazonaws.com/elevation-tiles-prod` for heights, `dataforgood-fb-data.s3.amazonaws.com` for tree heights, `api.open-meteo.com` for weather, `api.github.com` to see if a newer version of the game is out. Google Play services supplies the QR scanner and may send Google its own usage statistics.
 
 ## The golfer model
 `stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).
