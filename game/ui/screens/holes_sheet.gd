@@ -21,7 +21,7 @@ func _init(numbers: PackedInt32Array, picked: PackedInt32Array, done: Callable) 
 func build() -> void:
 	backing()
 	var grid := GridContainer.new()
-	grid.columns = 9
+	grid.columns = 6
 	for n in _numbers:
 		var b := Kit.button(str(n), func() -> void: pass, "Choice")
 		b.name = "Hole%d" % n

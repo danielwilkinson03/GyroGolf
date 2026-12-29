@@ -27,10 +27,8 @@ func build() -> void:
 		for f: Array in [["Putts", str(putts)], ["Fairways", ScoreWords.percent(s.fairways)], ["Greens", ScoreWords.percent(s.greens)], ["Average drive", "–" if s.drive_m < 0.0 else Kit.distance(s.drive_m, ui.settings.units)]]:
 			facts.add_child(Kit.column([Kit.label(f[0], "Small"), Kit.label(f[1], "Stat")], 0))
 	var title := r.course_name if r.course_name != "" else "Round"
-	page(title, Kit.column([Kit.label(under, "Small", true), Kit.label(ScorecardSheet.result(r.card), "Heading", true), Kit.scroll(Kit.column([ScorecardSheet.table(r.card), facts]))], 12), [
+	page(title, Kit.column([Kit.label(under, "Small", true), Kit.label(ScorecardSheet.result(r.card), "Heading", true), Kit.scroll(Kit.column([ScorecardSheet.upright_table(r.card), facts]))], 12), [
 		Kit.button("", _ask, "Quiet", "trash"), Kit.button("Share", func() -> void: ui.records.share_round(r), "Primary")])
-	var heading: Label = body.find_children("*", "Label", true, false)[0]
-	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 
 func _ask() -> void:

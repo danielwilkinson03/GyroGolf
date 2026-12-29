@@ -10,7 +10,7 @@ var _side := Kit.column([], 12)
 
 func build() -> void:
 	backing()
-	page("Single tournament", Kit.row([Kit.scroll(_content), Kit.scroll(_side)], 48))
+	page("Single tournament", Kit.scroll(Kit.column([_content, _side], 48)))
 	ui.rivals.ask(&"show")
 
 

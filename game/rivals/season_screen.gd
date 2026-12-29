@@ -1,19 +1,20 @@
 class_name SeasonScreen
 extends UiScreen
-## A season of real events: what is next on the left, the calendar or the points table on the right.
+## A season of real events: what is next, and the calendar or the points table under it.
 
 var _choices := { scope = &"big", level = &"tour", rounds = 2, holes = 9 }
 var _season := {}
 var _table: StringName = &"calendar"
-var _content := Kit.column()
-var _side := Kit.column([], 12)
+var _page := MarginContainer.new()
+var _content: VBoxContainer
+var _side: VBoxContainer
 var _list: VBoxContainer
 var _scroll: ScrollContainer
 
 
 func build() -> void:
 	backing()
-	page("Season", Kit.row([Kit.scroll(_content), Kit.fill(_side)], 48), [Kit.button("Single tournament", func() -> void: ui.show_page(TournamentScreen.new()))])
+	page("Season", _page, [Kit.button("Single tournament", func() -> void: ui.show_page(TournamentScreen.new()))])
 	ui.rivals.ask(&"show")
 
 
@@ -25,11 +26,14 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 	if name != &"rivals":
 		return
 	_season = data.season
-	Kit.clear(_content)
-	Kit.clear(_side)
+	Kit.clear(_page)
+	_content = Kit.column()
+	_side = Kit.column([], 12)
 	if _season.is_empty():
+		_page.add_child(Kit.scroll(Kit.column([_content, _side], 48)))
 		_show_setup()
 	else:
+		_page.add_child(Kit.column([_content, Kit.fill(_side)], 32))
 		_show_next()
 		_show_side()
 
@@ -41,7 +45,6 @@ func _show_setup() -> void:
 	_content.add_child(Kit.setting("Calendar", Kit.choice(scopes, _choices.scope, func(v: StringName) -> void: _choices.scope = v)))
 	for setting: Control in RivalParts.length_settings(_choices):
 		_content.add_child(setting)
-	# Beside the choices, not under them, so it never needs scrolling to.
 	var start := Kit.button("Start the %d season" % RealEvents.YEAR, func() -> void: ui.rivals.ask(&"new_season", _choices), "Primary")
 	start.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	_side.add_child(start)

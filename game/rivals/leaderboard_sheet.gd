@@ -32,7 +32,7 @@ func build() -> void:
 
 
 func _head(text: String) -> Label:
-	var l := RivalParts.cell(text, 130, Kit.MIST)
+	var l := RivalParts.cell(text, 104, Kit.MIST)
 	l.theme_type_variation = "Small"
 	return l
 
@@ -45,4 +45,4 @@ func _line(row: Dictionary) -> Control:
 	if row.cut:
 		name_label.add_theme_color_override("font_color", Kit.MIST)
 	return RivalParts.table_row([RivalParts.cell(RivalParts.place(row), 110, Kit.MIST), name_label,
-		RivalParts.cell(Kit.to_par(row.to_par), 130, Kit.par_color(row.to_par)), RivalParts.cell(today, 130, Kit.MIST), RivalParts.cell(thru, 130, Kit.MIST)], row.you)
+		RivalParts.cell(Kit.to_par(row.to_par), 104, Kit.par_color(row.to_par)), RivalParts.cell(today, 104, Kit.MIST), RivalParts.cell(thru, 104, Kit.MIST)], row.you)

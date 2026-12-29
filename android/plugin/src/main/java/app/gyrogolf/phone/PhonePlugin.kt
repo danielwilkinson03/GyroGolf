@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.View
+import android.view.WindowManager
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -34,6 +35,10 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
 
     override fun onMainCreate(activity: Activity?): View? {
         activity ?: return null
+        // The picture turns for the TV just before a swing: cut to it instead of spinning.
+        activity.window.attributes = activity.window.attributes.also {
+            it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT
+        }
         if (sensors == null) {
             CrashReports.install(activity.applicationContext)
             sensors = MotionSensors(activity.applicationContext)
@@ -81,6 +86,9 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot
     fun appBuild(): Int =
         activity?.let { it.packageManager.getPackageInfo(it.packageName, 0).longVersionCode.toInt() } ?: Int.MAX_VALUE
+
+    @UsedByGodot
+    fun screens(): String = cast?.screens() ?: ""
 
     @UsedByGodot
     fun hasMotion(): Boolean = sensors?.available ?: false

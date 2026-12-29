@@ -35,13 +35,13 @@ func _show() -> void:
 		_content.add_child(Kit.column([
 			Kit.label("Recording", "Title"),
 			Kit.label("Stand still for a second before each one. Stop when you've done them all.", "Body", true),
-			Kit.gap(), Kit.row([Kit.button("Stop and share", _stop, "Primary")])]))
+			Kit.gap(), Kit.button("Stop and share", _stop, "Primary")]))
 		return
 	_content.add_child(Kit.column([
 		Kit.label("If the game misses or misreads your swings, record a few and share the file.", "Body", true),
 		Kit.setting("What", Kit.choice(KINDS, _kind, func(v: String) -> void: _kind = v)),
 		Kit.setting("How many", Kit.choice({ 1: "1", 3: "3", 5: "5", 10: "10" }, _count, func(v: int) -> void: _count = v)),
-		Kit.gap(), Kit.row([Kit.button("Start recording", _start, "Primary")])]))
+		Kit.gap(), Kit.button("Start recording", _start, "Primary")]))
 
 
 func _start() -> void:

@@ -19,7 +19,7 @@ fail() {
 import base64, io, sys
 from PIL import Image
 small = io.BytesIO()
-Image.open(sys.argv[1]).convert("RGB").resize((800, 360)).save(small, "JPEG", quality=60)
+Image.open(sys.argv[1]).convert("RGB").resize((360, 800)).save(small, "JPEG", quality=60)
 print("failed.jpg as base64:", base64.b64encode(small.getvalue()).decode())
 P
   exit 1
@@ -36,7 +36,7 @@ blank() { # picture. A drawn screen has hundreds of colours, even in the menu.
   python3 -c '
 import sys
 from PIL import Image
-colours = Image.open(sys.argv[1]).convert("RGB").resize((600, 270)).getcolors(200)
+colours = Image.open(sys.argv[1]).convert("RGB").resize((270, 600)).getcolors(200)
 sys.exit(0 if colours else 1)' "$1"
 }
 try_tap() { # what it says. Presses it if it is on the screen.
@@ -67,6 +67,13 @@ look() { # Puts the window in front in FOCUS. Our app must never hang.
 }
 close_share() { # The Back key can reach the share sheet while it is still opening, which leaves it stuck over the app.
   adb shell am force-stop com.android.intentresolver; sleep 3
+}
+shape() { # picture shape: upright phone, or flat to fill a TV
+  python3 -c '
+import sys
+from PIL import Image
+wide, tall = Image.open(sys.argv[1]).size
+sys.exit(0 if (wide > tall) == (sys.argv[2] == "wide") else 1)' "$OUT/$1.png" "$2" || fail "the picture '$1' is not $2"
 }
 picture() { # name. The app must be what is on the screen, drawn, with no pop-up over it.
   for _ in $(seq 45); do # the emulator is slow to bring a window to the front
@@ -104,9 +111,9 @@ adb logcat -c
 # This checks that the app works on Android; tools/screenshots.sh checks the real Vulkan picture.
 adb shell am start -W -n "$APP/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility,--,--autoplay" || fail "could not open"
 wait_for menu 180
-sleep 3; picture 1-menu
+sleep 3; picture 1-menu; shape 1-menu upright
 wait_for tee 300
-sleep 3; picture 2-tee
+sleep 3; picture 2-tee; shape 2-tee upright
 wait_for flight 120
 sleep 1; picture 3-flight
 wait_for landed 180
@@ -134,6 +141,11 @@ echo "$MOTION"
 echo "$MOTION" | grep -qE "longest gap [0-9]{1,2}\.[0-9] ms" || fail "motion samples were lost"
 adb shell settings put global overlay_display_devices 1280x720/213
 log_has "\[cast\] on" "a second screen was not noticed"
+check stance
+log_has "\[picture\] wide" "the picture did not turn for the TV"
+sleep 5; picture 16-stance-on-tv; shape 16-stance-on-tv wide
+log_has "\[picture\] upright" "the picture did not stand up again"
+sleep 5; picture 17-upright-again; shape 17-upright-again upright
 adb shell settings put global overlay_display_devices none
 log_has "\[cast\] off" "a removed screen was not noticed"
 check cast

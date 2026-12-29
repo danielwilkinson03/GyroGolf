@@ -1,6 +1,6 @@
 class_name ShapeSheet
 extends UiScreen
-## Planned curve, height and spin. Small and to one side, so the aim line shows the change live.
+## Planned curve, height and spin. Along the bottom, so the aim line shows the change live.
 
 const SHAPES := [["curve", "Draw", "Fade"], ["height", "Low", "High"], ["spin", "Less spin", "More spin"]]
 
@@ -31,7 +31,6 @@ func build() -> void:
 		col.add_child(Kit.row([less, Kit.grow(s), more]))
 	var box := Kit.panel(col, "Sheet")
 	body.add_child(box)
-	box.size_flags_horizontal = SIZE_SHRINK_CENTER
 	box.size_flags_vertical = SIZE_SHRINK_END
 
 

@@ -64,6 +64,8 @@ func use_phone(phone: Object) -> void:
 			return
 		casting = on
 		log_line("cast", "on" if on else "off")
+		if on:
+			log_line("cast", "screens: " + phone.screens())
 		cast_changed.emit(on))
 	phone.connect(&"device_changed", func(thermal: int, battery: int, charging: bool, power_saver: bool) -> void:
 		log_line("device", "heat %d, battery %d%%, charging %s, power saver %s" % [thermal, battery, charging, power_saver])
@@ -103,6 +105,13 @@ func stop_motion() -> void:
 func haptic(kind: StringName) -> void:
 	if _phone and haptics_on:
 		_phone.haptic(String(kind))
+
+
+## Lays the picture flat to fill a TV, or stands it upright again.
+func turn_picture(wide: bool) -> void:
+	log_line("picture", "wide" if wide else "upright")
+	if OS.has_feature("mobile"):
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE if wide else DisplayServer.SCREEN_PORTRAIT)
 
 
 ## Opens Android's "Cast screen" picker. False if there is none.

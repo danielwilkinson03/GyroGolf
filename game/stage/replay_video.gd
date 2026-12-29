@@ -18,7 +18,7 @@ enum { OFF, WARMING, FILMING, ENCODING }
 
 var _state := OFF
 var _player: ReplayPlayer
-var _main: Camera3D
+var _main: StageCamera
 var _screen := SubViewport.new()
 var _camera := Camera3D.new()
 var _caption: ReplayCaption
@@ -41,10 +41,15 @@ func _ready() -> void:
 	# Under the menus: the video itself, instead of drawing the course twice.
 	_cover.layer = 0
 	_cover.visible = false
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cover.add_child(black)
 	var picture := TextureRect.new()
 	picture.set_anchors_preset(Control.PRESET_FULL_RECT)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.texture = _screen.get_texture()
 	_cover.add_child(picture)
@@ -57,7 +62,7 @@ func running() -> bool:
 
 
 ## `player` has begun the replay. `sound`: stereo at AudioServer.get_mix_rate().
-func begin(player: ReplayPlayer, main: Camera3D, caption: Dictionary, sound: PackedVector2Array) -> void:
+func begin(player: ReplayPlayer, main: StageCamera, caption: Dictionary, sound: PackedVector2Array) -> void:
 	_player = player
 	_main = main
 	_take += 1
@@ -95,7 +100,7 @@ func film(delta: float) -> void:
 			_player.advance(1.0 / FPS, _main, delta)
 		_state = FILMING
 	_camera.global_transform = _main.global_transform
-	_camera.fov = _main.fov
+	_camera.fov = _main.view_fov
 	var rest := _player.replay.shot.duration()
 	_caption.show_result(smoothstep(rest, rest + 0.3, _player.plan.shot_time(_player.clock)))
 	_screen.render_target_update_mode = SubViewport.UPDATE_ONCE

@@ -1,6 +1,6 @@
 class_name Backdrop
 extends TextureRect
-## The picture behind the menus, darker on the side the words are on.
+## The picture behind the menus, darker toward the bottom, where the words are.
 
 
 func _init(shade := 1.0) -> void:
@@ -9,9 +9,10 @@ func _init(shade := 1.0) -> void:
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	var ramp := GradientTexture2D.new()
+	ramp.fill_to = Vector2(0.0, 1.0)
 	ramp.gradient = Gradient.new()
-	ramp.gradient.offsets = PackedFloat32Array([0.0, 0.42, 0.75])
-	ramp.gradient.colors = PackedColorArray([Color(Kit.INK, 0.94 * shade), Color(Kit.INK, 0.72 * shade), Color(Kit.INK, 0.0)])
+	ramp.gradient.offsets = PackedFloat32Array([0.0, 0.3, 0.55])
+	ramp.gradient.colors = PackedColorArray([Color(Kit.INK, 0.15 * shade), Color(Kit.INK, 0.3 * shade), Color(Kit.INK, 0.88 * shade)])
 	var over := TextureRect.new()
 	over.texture = ramp
 	over.set_anchors_preset(PRESET_FULL_RECT)

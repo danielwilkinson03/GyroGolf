@@ -24,9 +24,9 @@ func _init(player: PlayerInfo, changed: Callable, order := 0) -> void:
 
 func build() -> void:
 	backing()
-	page("Golfer", Kit.row([Kit.fill(_preview), Kit.scroll(_options)], 48),
+	page("Golfer", Kit.column([Kit.fill(_preview), Kit.scroll(_options)], 32),
 		[Kit.button("Surprise me", _surprise), Kit.button("Done", back, "Primary")])
-	_options.get_parent().get_parent().size_flags_stretch_ratio = 1.5
+	_options.get_parent().get_parent().size_flags_stretch_ratio = 1.2
 	_show_options()
 	_dress()
 

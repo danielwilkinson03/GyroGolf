@@ -13,7 +13,8 @@ var _title := Kit.label("", "Heading")
 var _caption: ReplayCaption
 var _caption_place := Control.new()
 var _top: Control
-var _controls := Kit.row([], 16)
+var _controls: Control
+var _views := MarginContainer.new()
 var _again: Button
 var _save: Button
 var _share: Button
@@ -25,6 +26,7 @@ func _init(shot: StringName, by_itself := false) -> void:
 	super()
 	_shot = shot
 	_by_itself = by_itself
+	to_watch = by_itself
 
 
 func build() -> void:
@@ -38,8 +40,14 @@ func build() -> void:
 	_share = Kit.button("Share video", func() -> void: send(&"share_video"), "Primary")
 	_share.visible = false
 	_caption_place.mouse_filter = MOUSE_FILTER_IGNORE
-	# The picture is the point, so the controls stay in one line at the bottom, and a replay that
+	# The picture is the point, so the controls stay low at the bottom, and a replay that
 	# plays by itself has none: the scorecard's "Best shot" opens them.
+	var slow := Kit.button("Slow", func() -> void: pass, "Choice")
+	slow.toggle_mode = true
+	slow.toggled.connect(func(on: bool) -> void:
+		_slow = on
+		_play())
+	_controls = Kit.column([_views, Kit.row([slow, _again, Kit.grow(_save), Kit.grow(_share)], 16)], 16)
 	_controls.visible = not _by_itself
 	body.add_child(Kit.column([_top, Kit.fill(_caption_place), _controls]))
 	_saving_box = _build_saving()
@@ -59,24 +67,13 @@ func _build_saving() -> Control:
 
 
 func _show_controls(angles: Array) -> void:
-	for old in _controls.get_children():
-		_controls.remove_child(old)
-		if old not in [_again, _save, _share]:
-			old.queue_free()
+	Kit.clear(_views)
 	var options := {}
 	for id: StringName in angles:
 		options[id] = ReplayDirector.NAMES[id]
-	var views := Kit.choice(options, _angle, func(id: StringName) -> void:
+	_views.add_child(Kit.choice(options, _angle, func(id: StringName) -> void:
 		_angle = id
-		_play())
-	var slow := Kit.button("Slow", func() -> void: pass, "Choice")
-	slow.toggle_mode = true
-	slow.button_pressed = _slow
-	slow.toggled.connect(func(on: bool) -> void:
-		_slow = on
-		_play())
-	for c: Control in [views, slow, _again, _save, _share]:
-		_controls.add_child(c)
+		_play()))
 
 
 func _args() -> Dictionary:

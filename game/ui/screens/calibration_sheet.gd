@@ -71,7 +71,7 @@ func _finish() -> void:
 	_content.add_child(Kit.column([
 		Kit.label("You're set", "Title"),
 		Kit.label("That swing is now your 100%. You can do this again any time in Settings.", "Body", true),
-		Kit.gap(), Kit.row([Kit.button("Done", back, "Primary")]),
+		Kit.gap(), Kit.button("Done", back, "Primary"),
 	]))
 
 
@@ -88,4 +88,4 @@ func _show_dots(done: int, total: int) -> void:
 
 func _two_sides(art: Control, words: Array) -> void:
 	Kit.clear(_content)
-	_content.add_child(Kit.row([Kit.fill(art), Kit.grow(Kit.column(words), 1.3)], 64))
+	_content.add_child(Kit.column([Kit.fill(art), Kit.fill(Kit.column(words))], 48))

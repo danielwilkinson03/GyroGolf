@@ -1,6 +1,6 @@
 class_name PracticeMenu
 extends SetupScreen
-## Practice, contests and the daily challenge: pick one on the left, its few settings on the right.
+## Practice, contests and the daily challenge: pick one, and its few settings are below.
 ## The players on this phone are the same as for a round. With other phones only contests make sense.
 
 const MODES := { &"range": "Driving range", &"green": "Putting and chipping", &"closest": "Closest to the pin", &"longest": "Longest drive", &"daily": "Daily challenge" }
@@ -39,22 +39,13 @@ func build() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		modes.add_child(b)
 	_start_button = Kit.button("Start", _start, "Primary")
-	_start_button.custom_minimum_size.x = 340
-	var list := Kit.scroll(modes)
-	list.size_flags_stretch_ratio = 0.5
-	page("Practice and contests", Kit.row([list, Kit.scroll(_options)], 48), [_start_button])
+	page("Practice and contests", Kit.scroll(Kit.column([modes, _options], 36)), [_start_button])
 	_show_options()
 
 
 func handle_event(name: StringName, _data: Dictionary) -> void:
 	if name == &"lobby":
 		_show_options()
-
-
-## The players only show for some modes.
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and is_instance_valid(_people) and not _people.get_parent():
-		_people.free()
 
 
 func _find_course(id: String) -> void:
@@ -70,9 +61,7 @@ func _pick_mode(mode: StringName) -> void:
 
 
 func _show_options() -> void:
-	if _people.get_parent():
-		_people.get_parent().remove_child(_people)
-	Kit.clear(_options)
+	_clear_options()
 	_options.add_child(Kit.label(ABOUT[_config.mode], "Body", true))
 	_start_button.disabled = false
 	match _config.mode:

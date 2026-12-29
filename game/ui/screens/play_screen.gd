@@ -68,9 +68,9 @@ func build() -> void:
 	_intro.skipped.connect(func() -> void: send(&"skip"))
 	_swing.cancelled.connect(func() -> void: send(&"disarm"))
 	_build_top()
-	_build_bottom()
-	_build_map()
 	_build_middle()
+	_build_map()
+	_build_bottom()
 	if ui.config.mode != Practice.ROUND:
 		_panel = PracticePanel.new(ui)
 		_panel.set_anchors_preset(PRESET_FULL_RECT)
@@ -92,8 +92,10 @@ func _build_top() -> void:
 	_replay_button = Kit.button("Replay", func() -> void: ui.open(ReplaySheet.new(&"last")), "Hud", "replay")
 	_replay_button.name = "Replay"
 	_replay_button.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	_pin_to(Kit.column([where, _replay_button], 16), PRESET_TOP_LEFT)
-	_pin_to(Kit.row([_conditions, pause]), PRESET_TOP_RIGHT)
+	_conditions.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	where.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	pause.size_flags_vertical = SIZE_SHRINK_BEGIN
+	_pin_to(Kit.column([Kit.row([where, Kit.gap(), pause]), _conditions, _replay_button], 16), PRESET_TOP_WIDE)
 
 
 func _build_bottom() -> void:
@@ -105,8 +107,6 @@ func _build_bottom() -> void:
 	lie.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	_mulligan = _mulligan_button()
 	_mulligan.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	var target := Kit.column([_mulligan, Kit.column([lie, plate], 0)], 16)
-	target.size_flags_vertical = SIZE_SHRINK_END
 
 	var longer := Kit.button("", _step_club.bind(-1), "Hud", "left")
 	var shorter := Kit.button("", _step_club.bind(1), "Hud", "right")
@@ -114,7 +114,7 @@ func _build_bottom() -> void:
 	shorter.name = "ShorterClub"
 	_club = Kit.button("", func() -> void: ui.open(ClubSheet.new(turn, _pick_club)), "Hud")
 	_club.name = "Club"
-	_club.custom_minimum_size.x = 370
+	Kit.grow(_club)
 	_club.add_theme_font_override("font", Kit.NARROW)
 	_club.add_theme_font_size_override("font_size", 56)
 	_club_row = Kit.row([longer, _club, shorter], 4)
@@ -122,22 +122,23 @@ func _build_bottom() -> void:
 	_shape.name = "Shape"
 	var carry := Kit.panel(_carry)
 	carry.size_flags_horizontal = SIZE_SHRINK_CENTER
-	var clubs := Kit.column([carry, Kit.row([_club_row, _shape], 16)], 12)
-	clubs.size_flags_vertical = SIZE_SHRINK_END
+	var club_line := Kit.row([Kit.grow(_club_row), _shape], 16)
+	var clubs := Kit.column([carry, club_line], 12)
 
 	_swing_button = Kit.button("Swing", _arm.bind(false), "Primary")
 	_swing_button.name = "Swing"
-	_swing_button.custom_minimum_size = Vector2(330, 150)
+	_swing_button.custom_minimum_size = Vector2(0, 150)
 	_practice_button = Kit.button("Practice swing", _arm.bind(true), "Hud")
 	_practice_button.name = "Practice"
 	# Without motion sensors (an emulator or a computer) this is the only way to hit the ball.
 	_test_button = Kit.button("Test swing", _test_swing, "Hud")
 	_test_button.name = "Test swing (no sensor)"
-	_pin_to(_test_button, PRESET_CENTER_TOP)
-	_test_button.offset_top = 156.0      # clear of the conditions on a TV
-	var strike := Kit.column([_practice_button, _swing_button], 16)
-	strike.size_flags_vertical = SIZE_SHRINK_END
-	_pin_to(Kit.row([target, Kit.gap(), clubs, Kit.gap(), strike], 8), PRESET_BOTTOM_WIDE)
+	_pin_to(_test_button, PRESET_TOP_RIGHT)
+	_test_button.offset_top = ShotReadout.TOP + _map.custom_minimum_size.y + Kit.GAP
+	var strike := Kit.row([Kit.grow(_practice_button, 0.7), Kit.grow(_swing_button)], 16)
+	var bottom := Kit.column([_mulligan, Kit.column([lie, plate], 0), _wait_box, clubs, strike], 16)
+	_hud.add_child(bottom)
+	Kit.pin_bottom(bottom)
 	_controls = [clubs, _swing_button, _practice_button, _test_button]
 
 
@@ -147,23 +148,25 @@ func _build_map() -> void:
 	_map.picked.connect(func(_at: Vector2) -> void: ui.open(MapSheet.new(self)))
 	_map.name = "Map"
 	_pin_to(_map, PRESET_TOP_RIGHT)
-	_map.offset_top = 156.0
-	_map.offset_bottom = _map.offset_top + 330.0
+	_map.offset_top = ShotReadout.TOP
+	_map.offset_bottom = _map.offset_top + _map.custom_minimum_size.y
 
 
 func _build_middle() -> void:
 	for l: Label in [_who, _who_detail]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ready_button = Kit.button("I'm ready", func() -> void: _set_mode(Mode.AIM), "Primary")
 	_mulligan_waiting = _mulligan_button()
 	_ready_button.visible = false         # so the box starts at its smaller size
 	_wait_box = Kit.panel(Kit.column([_who, _who_detail, _ready_button, _mulligan_waiting], 12), "Sheet")
-	_pin_to(_wait_box, PRESET_CENTER_BOTTOM)
 	_banner_text.add_theme_color_override("font_color", Kit.INK)
 	_banner.add_child(_banner_text)
 	_banner.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
 	_banner.grow_horizontal = GROW_DIRECTION_BOTH
 	_banner.grow_vertical = GROW_DIRECTION_BEGIN
+	_banner.offset_top -= PracticePanel.ABOVE_SKIP
+	_banner.offset_bottom -= PracticePanel.ABOVE_SKIP
 	var holder := Control.new()
 	holder.mouse_filter = MOUSE_FILTER_IGNORE
 	holder.add_child(_banner)
@@ -186,8 +189,7 @@ func _mulligan_button() -> Button:
 func _pin_to(c: Control, preset: LayoutPreset) -> void:
 	_hud.add_child(c)
 	c.set_anchors_and_offsets_preset(preset)
-	c.grow_horizontal = { PRESET_TOP_LEFT: GROW_DIRECTION_END, PRESET_BOTTOM_LEFT: GROW_DIRECTION_END, PRESET_CENTER_BOTTOM: GROW_DIRECTION_BOTH, PRESET_CENTER_TOP: GROW_DIRECTION_BOTH }.get(preset, GROW_DIRECTION_BEGIN)
-	c.grow_vertical = GROW_DIRECTION_END if preset in [PRESET_TOP_LEFT, PRESET_CENTER_TOP, PRESET_TOP_RIGHT] else GROW_DIRECTION_BEGIN
+	c.grow_horizontal = GROW_DIRECTION_BEGIN
 
 
 func _set_mode(m: Mode) -> void:
@@ -252,6 +254,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			_set_mode(Mode.FLIGHT)
 			_skip.visible = false
 			_banner_text.text = data.message
+			Kit.wrap_at(_banner_text, _drag_area.size.x - GameUi.EDGE * 2.0 - 110.0)
 			_banner.visible = data.message != ""
 			_readout.show_result()
 		&"lobby":

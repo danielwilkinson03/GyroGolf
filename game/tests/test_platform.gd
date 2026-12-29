@@ -57,6 +57,9 @@ class FakePhone extends Object:
 	func haptic(kind: String) -> void:
 		haptics.append(kind)
 
+	func screens() -> String:
+		return "1080x2424, 1920x1080 own picture"
+
 	func openCastPicker() -> bool:
 		return true
 

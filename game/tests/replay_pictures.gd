@@ -50,7 +50,7 @@ class SparseVideo extends ReplayVideo:
 	var every := 1
 	var small := Vector2i.ZERO
 
-	func begin(player: ReplayPlayer, main: Camera3D, caption: Dictionary, sound: PackedVector2Array) -> void:
+	func begin(player: ReplayPlayer, main: StageCamera, caption: Dictionary, sound: PackedVector2Array) -> void:
 		super(player, main, caption, sound)
 		_frames = ceili(float(_frames) / every)
 
