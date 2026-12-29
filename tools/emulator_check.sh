@@ -37,14 +37,39 @@ from PIL import Image
 colours = Image.open(sys.argv[1]).convert("RGB").resize((600, 270)).getcolors(200)
 sys.exit(0 if colours else 1)' "$1"
 }
+try_tap() { # what it says. Presses it if it is on the screen.
+  local at
+  adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1
+  at=$(adb exec-out cat /sdcard/window.xml | python3 -c '
+import re, sys
+for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    text = re.search(r" text=\"([^\"]*)\"", node)
+    box = re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", node)
+    if text and box and re.fullmatch(sys.argv[1], text[1], re.I):
+        a, b, c, d = map(int, box.groups())
+        print((a + c) // 2, (b + d) // 2)
+        break' "$1")
+  [ -n "$at" ] && adb shell input tap $at
+}
+tap() { # the same, once it is there
+  for _ in $(seq 20); do try_tap "$1" && return; sleep 1; done
+  fail "nothing on the screen says '$1'"
+}
+look() { # Puts the window in front in FOCUS. Our app must never hang.
+  FOCUS=$(adb shell dumpsys window | grep mCurrentFocus)
+  case $FOCUS in
+    *"Not Responding: $APP"*) fail "the app stopped responding" ;;
+    # This machine is so slow that Android's own screens can time out. That says nothing about the app.
+    *"Not Responding"*) echo "Android was too slow, waiting: $FOCUS"; try_tap "wait" ;;
+  esac
+}
 picture() { # name. The app must be what is on the screen, drawn, with no pop-up over it.
-  local focus
   for _ in $(seq 45); do # the emulator is slow to bring a window to the front
-    focus=$(adb shell dumpsys window | grep mCurrentFocus)
-    case $focus in *"$APP"*) break ;; esac
+    look
+    case $FOCUS in *"$APP"*) break ;; esac
     sleep 1
   done
-  case $focus in *"$APP"*) ;; *) fail "something else covers the app at '$1': $focus" ;; esac
+  case $FOCUS in *"$APP"*) ;; *) fail "something else covers the app at '$1': $FOCUS" ;; esac
   for _ in $(seq 10); do
     adb exec-out screencap -p >"$OUT/$1.png"
     blank "$OUT/$1.png" || return 0
@@ -79,7 +104,8 @@ log_has() { # text what-failed
 }
 covered_by() { # name window: Android's own screen must open over the app. It slides in slowly here.
   for _ in $(seq 20); do
-    adb shell dumpsys window | grep mCurrentFocus | grep -qiE "$2" && { sleep 8; adb exec-out screencap -p >"$OUT/$1.png"; return; }
+    look
+    grep -v "Not Responding" <<<"$FOCUS" | grep -qiE "$2" && { sleep 8; adb exec-out screencap -p >"$OUT/$1.png"; return; }
     sleep 1
   done
   fail "$1 did not open"
@@ -128,38 +154,20 @@ adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"
 grep -qF "$MOTION" "$OUT/gyrogolf-log.txt" || fail "the shared log is incomplete"
 adb shell input keyevent BACK; sleep 3
 check card
-covered_by 7-share-card "chooser|resolver"
-adb exec-out cat "/data/data/$APP/files/share/GyroGolf scorecard.png" >"$OUT/8-scorecard.png"
-blank "$OUT/8-scorecard.png" && fail "the scorecard picture is blank"
+covered_by 9-share-card "chooser|resolver"
+adb exec-out cat "/data/data/$APP/files/share/GyroGolf scorecard.png" >"$OUT/10-scorecard.png"
+blank "$OUT/10-scorecard.png" && fail "the scorecard picture is blank"
 adb shell input keyevent BACK; sleep 3
 # A backup goes out through Android's own file picker and comes back the same way.
-tap() { # what it says. Presses it once it is on the screen.
-  local at
-  for _ in $(seq 20); do
-    adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1
-    at=$(adb exec-out cat /sdcard/window.xml | python3 -c '
-import re, sys
-for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
-    text = re.search(r" text=\"([^\"]*)\"", node)
-    box = re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", node)
-    if text and box and re.fullmatch(sys.argv[1], text[1], re.I):
-        a, b, c, d = map(int, box.groups())
-        print((a + c) // 2, (b + d) // 2)
-        break' "$1")
-    [ -n "$at" ] && { adb shell input tap $at; return; }
-    sleep 1
-  done
-  fail "nothing on the screen says '$1'"
-}
 check save
-covered_by 9-save-backup "documentsui"
+covered_by 11-save-backup "documentsui"
 tap "save"
 log_has "\[backup\] saved: true" "the backup was not saved"
 check restore
-covered_by 10-pick-backup "documentsui"
+covered_by 12-pick-backup "documentsui"
 tap "GyroGolf backup.*"
 log_has "\[backup\] restored: [0-9]+ rounds" "the backup did not come back"
-sleep 3; picture 11-restored
+sleep 3; picture 13-restored
 if adb logcat -d -s godot | grep -E "SCRIPT ERROR"; then fail "script errors"; fi
 adb logcat -d >"$OUT/logcat.txt"
 echo "EMULATOR CHECK OK"

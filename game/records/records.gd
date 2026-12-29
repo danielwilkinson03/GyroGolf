@@ -219,7 +219,7 @@ func _keep_progress() -> void:
 	# Last in the file is the newest.
 	all.erase(_recorder.round_id())
 	all[_recorder.round_id()] = _recorder.to_dict()
-	for id: Variant in all.keys().slice(0, -MAX_UNFINISHED):
+	for id: Variant in all.keys().slice(0, maxi(0, all.size() - MAX_UNFINISHED)):
 		all.erase(id)
 	Store.write(PROGRESS, all)
 
