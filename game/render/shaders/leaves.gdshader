@@ -1,6 +1,6 @@
 shader_type spatial;
 // Tree crowns: pictures of leafy branches, lit softly as one round mass, with sunlight glowing through.
-render_mode cull_disabled, specular_disabled;
+render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
 #include "course.gdshaderinc"
 
@@ -20,13 +20,13 @@ varying flat float own;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
-	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 w = VERTEX;
 	float phase = origin.x * 0.7 + origin.z * 0.9 + COLOR.b * 6.0;
 	float gust = textureLod(course_noise, origin.xz * 0.006 - course_wind.xy * TIME * 0.05, 0.0).g;
 	float s = course_wind.z;
 	w.xz += course_wind.xy * s * gust * (w.y - origin.y) * 0.035;
 	w += COLOR.g * s * vec3(sin(TIME * 2.3 + phase), 0.6 * sin(TIME * 3.1 + phase * 1.7), cos(TIME * 1.9 + phase)) * 0.09;
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
+	VERTEX = w;
 	tint = INSTANCE_CUSTOM.rgb * (0.86 + 0.28 * COLOR.b);
 	open = COLOR.r;
 	own = INSTANCE_CUSTOM.a;

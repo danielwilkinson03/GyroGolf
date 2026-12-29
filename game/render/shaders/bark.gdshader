@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_back;
+render_mode world_vertex_coords, cull_back;
 
 #include "course.gdshaderinc"
 
@@ -14,9 +14,9 @@ void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	open = changes > 0.0 ? mix(COLOR.r, 1.0, 0.7 * tree_season(INSTANCE_CUSTOM.a, changes).y) : COLOR.r;
 	float gust = textureLod(course_noise, origin.xz * 0.006 - course_wind.xy * TIME * 0.05, 0.0).g;
-	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 w = VERTEX;
 	w.xz += course_wind.xy * course_wind.z * gust * (w.y - origin.y) * 0.035;
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
+	VERTEX = w;
 }
 
 void fragment() {

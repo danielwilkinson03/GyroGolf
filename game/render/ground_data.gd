@@ -7,6 +7,7 @@ extends RefCounted
 ## That is what keeps fairway and bunker edges smooth and sharp from a one metre grid.
 
 const REACH := 4.0            ## metres of distance stored on each side of an edge, as in course.gdshaderinc
+const STRAIGHT := 0.02         ## metres an outline may stray from a straight line and still count as one
 const MOW_CELL := 8.0
 const TOP_UNIT := 0.16        ## metres, as in ground.gdshader
 
@@ -30,6 +31,7 @@ var _height: Image
 var _normal: Image
 var _zones: Array[Image] = []
 var _mow: Image
+var _boxes: Array[Rect2] = []             ## around the line of play of each hole
 var _open := PackedByteArray()
 var _tops := PackedByteArray()            ## treetops above the ground in units of TOP_UNIT, for reflections in water
 var _season: TimeOfYear
@@ -46,10 +48,11 @@ func _init(p_course: CourseData, p_season := TimeOfYear.new()) -> void:
 
 func build(progress: Callable) -> void:
 	_height = Image.create_from_data(course.cols, course.rows, false, Image.FORMAT_RF, course.heights.to_byte_array())
+	# All with high priority (true): Godot runs the others on only a third of the processor cores.
 	var jobs: Array[int] = [
-		WorkerThreadPool.add_task(_build_normals),
-		WorkerThreadPool.add_task(_build_mowing),
-		WorkerThreadPool.add_task(_build_open_sky),
+		WorkerThreadPool.add_task(_build_normals, true),
+		WorkerThreadPool.add_task(_build_mowing, true),
+		WorkerThreadPool.add_task(_build_open_sky, true),
 	]
 	_build_zones(progress)
 	for job in jobs:
@@ -113,16 +116,18 @@ func _set_texture(name: StringName, image: Image) -> void:
 
 func _build_normals() -> void:
 	var bytes := PackedByteArray()
-	bytes.resize(course.cols * course.rows * 2)
+	var heights := course.heights
+	var cols := course.cols
+	bytes.resize(cols * course.rows * 2)
 	var k := 1.0 / (2.0 * course.cell)
 	var i := 0
 	for r in course.rows:
-		var up := maxi(r - 1, 0) * course.cols
-		var down := mini(r + 1, course.rows - 1) * course.cols
-		var row := r * course.cols
-		for c in course.cols:
-			var dx := (course.heights[row + mini(c + 1, course.cols - 1)] - course.heights[row + maxi(c - 1, 0)]) * k
-			var dz := (course.heights[down + c] - course.heights[up + c]) * k
+		var up := maxi(r - 1, 0) * cols
+		var down := mini(r + 1, course.rows - 1) * cols
+		var row := r * cols
+		for c in cols:
+			var dx := (heights[row + mini(c + 1, cols - 1)] - heights[row + maxi(c - 1, 0)]) * k
+			var dz := (heights[down + c] - heights[up + c]) * k
 			var len := sqrt(1.0 + dx * dx + dz * dz)
 			bytes[i] = int((-dx / len * 0.5 + 0.5) * 255.0 + 0.5)
 			bytes[i + 1] = int((-dz / len * 0.5 + 0.5) * 255.0 + 0.5)
@@ -147,14 +152,21 @@ func _build_zones(progress: Callable) -> void:
 		for area in kinds[at]:
 			_fill(layers[at.x], at.y, area.rings)
 		_edges(layers[at.x], at.y, kinds[at])
-		progress.call(0.1 + 0.6 * i / places.size()), places.size())
+		progress.call(0.1 + 0.6 * i / places.size()), places.size(), -1, true)
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	# Woods found from the air have no outline, only cells in the surface grid.
-	for i in course.surfaces.size():
-		if course.surfaces[i] == Surface.WOODS and layers[1][i * 4 + 3] < 190:
-			layers[1][i * 4 + 3] = 190
-		elif course.surfaces[i] == Surface.TEE:         # tees share a channel with fairways, but lie on top of paths
-			layers[1][i * 4 + 1] = 0
+	var second := layers[1]
+	var surfaces := course.surfaces             # its own copy of the reference: threads that share one hold each other up
+	var wide := course.s_cols
+	job = WorkerThreadPool.add_group_task(func(row: int) -> void:
+		for i in range(row * wide, (row + 1) * wide):
+			var here := surfaces[i]
+			if here == Surface.WOODS:
+				if second[i * 4 + 3] < 190:
+					second[i * 4 + 3] = 190
+			elif here == Surface.TEE:               # tees share a channel with fairways, but lie on top of paths
+				second[i * 4 + 1] = 0, course.s_rows, -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(job)
 	if course.climate == "desert":
 		_fill_desert_outside(layers[1])
 	for k in 2:
@@ -215,25 +227,51 @@ func _fill(bytes: PackedByteArray, channel: int, rings: Array) -> void:
 
 ## Near an outline the stored value slopes from 0 (REACH outside) to 255 (REACH inside).
 func _edges(bytes: PackedByteArray, channel: int, areas: Array) -> void:
-	var best := {}
+	var best := PackedFloat32Array()          # smallest squared distance to an outline, for every cell
+	best.resize(course.s_cols * course.s_rows)
+	best.fill(INF)
+	var near := PackedInt32Array()            # the cells that have one
 	for area in areas:
 		for ring: PackedVector2Array in area.rings:
-			var a := ring[-1]
-			for b in ring:
+			var corners := _corners(ring)
+			var a := corners[-1]
+			for b in corners:
 				var steps := maxi(1, ceili(a.distance_to(b) / 6.0))
 				for i in steps:
 					var from := a.lerp(b, float(i) / steps)
 					var to := a.lerp(b, float(i + 1) / steps)
 					if from != to and not (areas.size() > 1 and _is_inner(bytes, channel, from, to)):
-						_near(best, from, to)
+						_near(best, near, from, to)
 				a = b
-	for i: int in best:
-		var at: int = i * 4 + channel
+	for i in near:
+		var at := i * 4 + channel
 		var dist := sqrt(best[i])
 		if bytes[at] == 255:
 			bytes[at] = int(minf(254.0, 127.5 + dist / REACH * 127.5))
 		else:
 			bytes[at] = int(127.5 - dist / REACH * 127.5)
+
+
+## The outline without the points that lie on a straight line, to within what one step of the picture can show.
+## Traced curves have a point every metre or less, and every piece of outline costs the same.
+static func _corners(ring: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array([ring[0]])
+	var last := 0
+	for i in range(2, ring.size()):
+		var a := ring[last]
+		var way := a.direction_to(ring[i])
+		var straight := a.distance_to(ring[i]) < 12.0
+		for k in range(last + 1, i):
+			if not straight:
+				break
+			var off := ring[k] - a
+			straight = absf(off.cross(way)) < STRAIGHT and off.dot(way) >= 0.0
+		if not straight:
+			last = i - 1
+			out.append(ring[last])
+	if ring.size() > 1:
+		out.append(ring[-1])
+	return out
 
 
 ## A piece of outline with the same surface on both sides, where two areas overlap, is not an edge.
@@ -248,25 +286,32 @@ func _is_inner(bytes: PackedByteArray, channel: int, a: Vector2, b: Vector2) -> 
 	return true
 
 
-## Keeps the smallest squared distance from every cell near this piece of outline.
-func _near(best: Dictionary, a: Vector2, b: Vector2) -> void:
+## Keeps the smallest squared distance from every cell near this piece of outline. Runs millions of times, hence the plain numbers.
+func _near(best: PackedFloat32Array, near: PackedInt32Array, a: Vector2, b: Vector2) -> void:
 	var o := course.origin
 	var cell := course.s_cell
-	var d := b - a
-	var len2 := d.length_squared()
+	var dx := b.x - a.x
+	var dy := b.y - a.y
+	var over := 1.0 / (dx * dx + dy * dy)
 	var c0 := maxi(0, floori((minf(a.x, b.x) - REACH - o.x) / cell))
 	var c1 := mini(course.s_cols - 1, floori((maxf(a.x, b.x) + REACH - o.x) / cell))
 	var r0 := maxi(0, floori((minf(a.y, b.y) - REACH - o.y) / cell))
 	var r1 := mini(course.s_rows - 1, floori((maxf(a.y, b.y) + REACH - o.y) / cell))
 	for r in range(r0, r1 + 1):
-		var pz := o.y + (r + 0.5) * cell
+		var y := o.y + (r + 0.5) * cell - a.y
+		var x := o.x + (c0 + 0.5) * cell - a.x
 		var i := r * course.s_cols + c0
-		for c in range(c0, c1 + 1):
-			var p := Vector2(o.x + (c + 0.5) * cell, pz)
-			var dist := p.distance_squared_to(a + d * clampf((p - a).dot(d) / len2, 0.0, 1.0))
-			if dist < REACH * REACH and dist < best.get(i, INF):
+		for _c in range(c0, c1 + 1):
+			var along := clampf((x * dx + y * dy) * over, 0.0, 1.0)
+			var ex := x - along * dx
+			var ey := y - along * dy
+			var dist := ex * ex + ey * ey
+			if dist < REACH * REACH and dist < best[i]:
+				if best[i] == INF:
+					near.append(i)
 				best[i] = dist
 			i += 1
+			x += cell
 
 
 ## Each hole is mown along its own line. Near a tee the direction is stored half as long: narrow stripes.
@@ -280,18 +325,16 @@ func _build_mowing() -> void:
 		_mow = Image.create(1, 1, false, Image.FORMAT_RG8)
 		_mow.fill(Color(0.5, 0.56, 0.0))
 		return
+	for hole in course.holes:
+		var box := Rect2(hole.line[0], Vector2.ZERO)
+		for p in hole.line:
+			box = box.expand(p)
+		_boxes.append(box)
+	var nearest := 0
 	for r in h:
 		for c in w:
-			var p := course.origin + Vector2((c + 0.5) / w * size.x, (r + 0.5) / h * size.y)
-			var best := INF
-			var dir := Vector2.DOWN
-			for hole in course.holes:
-				for i in hole.line.size() - 1:
-					var dist := Geometry2D.get_closest_point_to_segment(p, hole.line[i], hole.line[i + 1]).distance_squared_to(p)
-					if dist < best:
-						best = dist
-						dir = (hole.line[-1] - hole.line[0]).normalized()
-			_mow_cell(bytes, r * w + c, dir)
+			nearest = _nearest_hole(course.origin + Vector2((c + 0.5) / w * size.x, (r + 0.5) / h * size.y), nearest)
+			_mow_cell(bytes, r * w + c, _line_of(course.holes[nearest]))
 	for area in course.areas:                           # one direction for a whole fairway or green, even beside another hole
 		if area.surface == Surface.FAIRWAY or area.surface == Surface.GREEN:
 			_mow_area(bytes, w, h, area.rings[0])
@@ -304,6 +347,25 @@ func _build_mowing() -> void:
 					if tee.distance_squared_to(p) < 260.0 and _has_tee(p):
 						_mow_cell(bytes, r * w + c, dir)
 	_mow = Image.create_from_data(w, h, false, Image.FORMAT_RG8, bytes)
+
+
+static func _line_of(hole: HoleData) -> Vector2:
+	return (hole.line[-1] - hole.line[0]).normalized()
+
+
+## The hole whose line of play is closest. `guess` is tried first: neighbours mostly have the same one, and then a
+## look at the box around each other hole is enough to rule it out.
+func _nearest_hole(p: Vector2, guess: int) -> int:
+	var winner := guess
+	var best := Scatter.from_line(course.holes[guess], p)
+	for i in course.holes.size():
+		var box := _boxes[i]
+		if i != guess and p.distance_to(p.clamp(box.position, box.end)) < best:
+			var dist := Scatter.from_line(course.holes[i], p)
+			if dist < best:
+				best = dist
+				winner = i
+	return winner
 
 
 ## Whether a mowing cell shows a tee, and not mostly the fairway beside it.
@@ -325,18 +387,12 @@ static func _mow_cell(bytes: PackedByteArray, i: int, dir: Vector2) -> void:
 ## Mows an area along the hole that most of its outline is closest to.
 func _mow_area(bytes: PackedByteArray, w: int, h: int, ring: PackedVector2Array) -> void:
 	var votes := {}
+	var nearest := 0
 	for p in ring:
-		var best := INF
-		var winner: HoleData
-		for hole in course.holes:
-			for i in hole.line.size() - 1:
-				var dist := Geometry2D.get_closest_point_to_segment(p, hole.line[i], hole.line[i + 1]).distance_squared_to(p)
-				if dist < best:
-					best = dist
-					winner = hole
-		votes[winner] = votes.get(winner, 0) + 1
-	var hole: HoleData = votes.keys().reduce(func(a: HoleData, b: HoleData) -> HoleData: return a if votes[a] >= votes[b] else b)
-	var dir := (hole.line[-1] - hole.line[0]).normalized()
+		nearest = _nearest_hole(p, nearest)
+		votes[nearest] = votes.get(nearest, 0) + 1
+	var most: int = votes.keys().reduce(func(a: int, b: int) -> int: return a if votes[a] >= votes[b] else b)
+	var dir := _line_of(course.holes[most])
 	var scale := Vector2(w, h) / course.size_m()
 	var top := Vector2(INF, INF)
 	var end := -top

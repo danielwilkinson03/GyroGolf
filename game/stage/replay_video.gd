@@ -168,4 +168,4 @@ func _close() -> void:
 func _pick_size(root: Viewport) -> Vector2i:
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		return Vector2i(640, 360)      # an emulator
-	return Vector2i(1920, 1080) if root.scaling_3d_scale > 0.9 else Vector2i(1280, 720)
+	return Vector2i(1920, 1080) if root.scaling_3d_scale > 0.81 else Vector2i(1280, 720)

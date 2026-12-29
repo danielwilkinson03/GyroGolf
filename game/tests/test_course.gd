@@ -308,6 +308,25 @@ func test_saving_and_removing() -> void:
 	check(await l.load_course("w123") == null, "removed")
 
 
+## Courses that players imported with earlier versions, and got from friends in a backup.
+func test_older_files_still_open() -> void:
+	var c := DemoCourse.build()
+	for i in c.heights.size():
+		c.heights[i] = roundf(c.heights[i] * 512.0) / 512.0 - 40.0
+	var raw := var_to_bytes(c.to_dict())
+	DirAccess.make_dir_recursive_absolute("user://test_old")
+	var f := FileAccess.open("user://test_old/old.course", FileAccess.WRITE)
+	f.store_var({ version = 1, id = c.id, name = c.name, place = c.place, holes = c.holes.size(), par = 12, bytes = raw.size() })
+	f.store_buffer(raw.compress(FileAccess.COMPRESSION_ZSTD))
+	f.close()
+	var old := CourseLibrary.read_file("user://test_old/old.course")
+	check(old != null and old.heights == c.heights, "version 1 opens")
+	check(CourseLibrary.write_file(c, "user://test_old/new.course"), "saved")
+	var new := CourseLibrary.read_file("user://test_old/new.course")
+	check(new != null and new.heights == c.heights, "nothing is lost in the smaller form")
+	check(FileAccess.get_file_as_bytes("user://test_old/new.course").size() < FileAccess.get_file_as_bytes("user://test_old/old.course").size(), "and it is smaller")
+
+
 func test_bad_ids_and_files() -> void:
 	var l := _library()
 	var c := DemoCourse.build()

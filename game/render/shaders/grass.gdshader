@@ -57,7 +57,7 @@ void vertex() {
 	at += sway * along * along * height * 1.6;
 	root_world = vec3(root.x, ground_height(root), root.y);
 	vec3 wpos = vec3(at.x, root_world.y - 0.004 + VERTEX.y * height, at.y);
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
+	VERTEX = wpos - MODEL_MATRIX[3].xyz;            // squares are moved, never turned
 
 	vec3 base = vec3(0.060, 0.092, 0.021);
 	// The same amounts as the ground below, so blades and ground go brown together.

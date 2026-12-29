@@ -5,6 +5,7 @@ extends UiScreen
 
 func build() -> void:
 	add_child(Backdrop.new())
+	opaque = true
 	move_child(get_child(-1), 0)
 	_fill()
 

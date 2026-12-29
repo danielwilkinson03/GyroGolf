@@ -7,6 +7,7 @@ signal quality_changed(level: StringName)
 
 const LEVELS: Array[StringName] = [&"low", &"medium", &"high"]
 const WINDOW_SECONDS := 10.0
+const REST_AFTER := 5.0        ## seconds without a touch or an event before a still picture is drawn less often
 const HOT := 2                 ## Android's "moderate": the phone has started slowing itself down
 
 var auto := true
@@ -17,6 +18,9 @@ var power_saver := false
 var _frames: PackedFloat32Array = []
 var _seconds := 0.0
 var _good_windows := 0
+var _still := 0.0
+var _resting := false
+var _covered := false
 
 
 func device_changed(info: Dictionary) -> void:
@@ -25,7 +29,33 @@ func device_changed(info: Dictionary) -> void:
 	_apply_frame_limit()
 
 
+## Every frame. covered: a menu hides the course. moving: a shot, a flyover or a swing is on.
+func watch(delta: float, covered: bool, moving: bool) -> void:
+	if covered != _covered:
+		_covered = covered
+		# Menus are redrawn only when something in them changes, and the course behind them not at all.
+		get_viewport().disable_3d = covered
+		OS.low_processor_usage_mode = covered
+		ignore_until_now()
+	_still = 0.0 if moving else _still + delta
+	if _resting != (_still > REST_AFTER and not covered):
+		_resting = not _resting
+		_apply_frame_limit()
+		ignore_until_now()
+
+
+func _input(_event: InputEvent) -> void:
+	_still = 0.0
+
+
+## Most of a round is reading the lie, walking and waiting. Swaying grass looks the same at half the frames.
+func stir() -> void:
+	_still = 0.0
+
+
 func _process(delta: float) -> void:
+	if _covered or _resting:
+		return                        # says nothing about how well the game runs
 	_frames.append(delta * 1000.0)
 	_seconds += delta
 	if _seconds >= WINDOW_SECONDS:
@@ -77,7 +107,7 @@ func _set_level(new_level: int) -> void:
 
 ## 30 steady frames a second when hot or saving power: better than an uneven 45.
 func _apply_frame_limit() -> void:
-	Engine.max_fps = 30 if thermal > HOT or power_saver else 60
+	Engine.max_fps = 30 if thermal > HOT or power_saver or _resting else 60
 
 
 static func _count(info: RenderingServer.RenderingInfo) -> int:

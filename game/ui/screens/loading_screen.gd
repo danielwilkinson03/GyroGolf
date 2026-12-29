@@ -7,6 +7,7 @@ var _bar := ProgressBar.new()
 
 func build() -> void:
 	add_child(Backdrop.new())
+	opaque = true
 	move_child(get_child(-1), 0)
 	_bar.max_value = 1.0
 	_bar.step = 0.001

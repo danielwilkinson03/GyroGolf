@@ -1,6 +1,6 @@
 """Pictures of every tree from 8 sides for drawing them far away: python art/nature/impostors.py
 
-impostor_albedo.png (with alpha) and impostor_normal.jpg: one row per tree in LAYERS order, 8 views across,
+impostor_albedo.png (with alpha) and impostor_normal.jpg (half the size): one row per tree in LAYERS order, 8 views across,
 each 256 x 512. impostors.json holds the width and height in metres that a picture covers.
 """
 import json
@@ -135,7 +135,8 @@ if __name__ == "__main__":
             row = slice(i * H, (i + 1) * H)
             new = np.load(f"{TMP}/imp_{name}.npz") if os.path.exists(f"{TMP}/imp_{name}.npz") else None
             colors.append(new["c"] if new else old[0][row])
-            normals.append(new["n"] if new else old[1][row])
+            half = slice(i * H // 2, (i + 1) * H // 2)    # normals are half as wide and high: nobody sees more on a far tree
+            normals.append(new["n"].reshape(H // 2, 2, -1, 2, 3).mean((1, 3)) if new else old[1][half])
             if new and name in SPECIES:
                 sizes[name] = json.loads(str(new["size"]))
         save(f"{OUT}/impostor_albedo.png", np.concatenate(colors))

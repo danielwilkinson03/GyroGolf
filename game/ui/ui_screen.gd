@@ -5,6 +5,8 @@ extends Control
 var ui: GameUi
 ## A sheet that leaves what is under it showing sets this to false.
 var covers := true
+## Nothing of the course can be seen through it, so the course need not be drawn.
+var opaque := false
 var body := MarginContainer.new()
 
 
@@ -48,6 +50,7 @@ func page(title: String, content: Control, extras: Array = []) -> void:
 func backing(color := Kit.INK) -> void:
 	var r := ColorRect.new()
 	r.color = color
+	opaque = color.a >= 1.0
 	r.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(r)
 	move_child(r, 0)

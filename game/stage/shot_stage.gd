@@ -120,6 +120,11 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 			_react(data)
 
 
+## Whether the camera, the ball or a replay is on the move.
+func moving() -> bool:
+	return _mode in [Mode.FLYOVER, Mode.SHOT] or replaying() or _filming
+
+
 ## Drops whatever is playing without reporting it, when the round ends or moves on.
 func stop() -> void:
 	stop_replay()

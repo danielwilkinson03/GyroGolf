@@ -115,7 +115,8 @@ func _notification(what: int) -> void:
 		_tell(&"back", {})
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	performance.watch(delta, ui.hides_course(), detector.armed or stage.moving())
 	if detector.armed:
 		ui.set_meter(detector.progress())
 
@@ -332,6 +333,7 @@ func _tell(name: StringName, data: Dictionary) -> void:
 
 ## A round event, from our own game or the host's.
 func _show(name: StringName, data: Dictionary) -> void:
+	performance.stir()
 	match name:
 		&"round":
 			_loading = false

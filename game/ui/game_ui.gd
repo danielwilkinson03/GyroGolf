@@ -212,6 +212,11 @@ func top() -> UiScreen:
 	return _sheets[-1] if not _sheets.is_empty() else _page
 
 
+## Whether a screen that lets nothing through is up and has faded in.
+func hides_course() -> bool:
+	return ([_page] + _sheets).any(func(s: UiScreen) -> bool: return s and s.opaque and s.is_visible_in_tree() and s.modulate.a >= 1.0)
+
+
 func save_settings() -> void:
 	var d := settings.to_dict()
 	# The measured swing belongs to App. Our copy may be older than the last calibration.

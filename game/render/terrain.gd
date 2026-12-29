@@ -43,7 +43,7 @@ func _process(_delta: float) -> void:
 	_last = pos
 	_last_dir = dir
 	_count = 0
-	var eye := Vector3(pos.x, maxf(pos.y - course.height_at(pos.x, pos.z), 0.0), pos.z)
+	var eye := Vector3(pos.x, maxf(pos.y - course.height_at(pos.x, pos.z) - Trees.far_hills(course, pos.x, pos.z), 0.0), pos.z)
 	var planes := camera.get_frustum()
 	var top := SMALLEST * (1 << (LEVELS - 1))
 	var cx := floorf(pos.x / top)
@@ -80,6 +80,7 @@ func _split(center: Vector2, level: int, eye: Vector3, planes: Array[Plane]) -> 
 	_buffer[o + 11] = center.y
 	_buffer[o + 12] = size
 	_buffer[o + 13] = _range(level)
+	_buffer[o + 14] = eye.y
 	_count += 1
 
 

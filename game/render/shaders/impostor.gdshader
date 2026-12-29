@@ -1,6 +1,6 @@
 shader_type spatial;
 // Far trees: one upright picture each, chosen from 8 sides, lit with its own normals.
-render_mode cull_disabled, specular_disabled, shadows_disabled;
+render_mode world_vertex_coords, cull_disabled, specular_disabled, shadows_disabled;
 
 #include "course.gdshaderinc"
 
@@ -50,7 +50,7 @@ void vertex() {
 	w.xz += right * (UV.x - 0.5) * width;
 	w.y += (1.0 - UV.y) * height;
 	w = mix(origin, w, step(near, dist));
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
+	VERTEX = w;
 	cloud = cloud_shadow(origin.xz);
 }
 

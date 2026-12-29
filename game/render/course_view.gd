@@ -5,6 +5,7 @@ extends Node3D
 
 signal progress(fraction: float)
 
+const MOST_LINES := 1080.0
 const AFTER_CAMERA := 100     ## process priority: what follows the camera moves after the stage has placed it
 
 var course: CourseData
@@ -26,6 +27,7 @@ var _undergrowth: Undergrowth
 var _weather := WeatherState.new()
 var _season := TimeOfYear.new()
 var _quality := &"high"
+var _share_of_pixels := 1.0
 var _loader: Thread
 var _work := BackgroundWork.new()
 var _share := 0.0             ## written by the worker thread, read by the loading screen
@@ -38,6 +40,11 @@ func _init() -> void:
 		add_child(node)
 	_crowd.visibility_changed.connect(_set_grass)
 	_set_sky(_weather)
+
+
+func _ready() -> void:
+	get_window().size_changed.connect(_set_resolution)
+	_set_resolution()
 
 
 ## The app can close, or a round end, while a course is still being built.
@@ -77,11 +84,11 @@ func load_course(p_course: CourseData) -> void:
 	# A thread of its own, because it waits for jobs in the worker pool and a pool worker that waits can block them.
 	_loader = Thread.new()
 	_loader.start(func() -> void:
-		var planting := WorkerThreadPool.add_task(func() -> void: made.far = _trees.plan(course))
+		var planting := WorkerThreadPool.add_task(func() -> void: made.far = _trees.plan(course), true)
 		var dressing := WorkerThreadPool.add_task(func() -> void:
 			dressed.plants = Undergrowth.plan(course)
 			dressed.animals = Wildlife.plan(course)
-			dressed.house = Company.plan(course))
+			dressed.house = Company.plan(course), true)
 		_ground.build(func(f: float) -> void: _share = f * 0.8)
 		WorkerThreadPool.wait_for_task_completion(planting)
 		WorkerThreadPool.wait_for_task_completion(dressing)
@@ -194,4 +201,11 @@ func set_quality(level: StringName) -> void:
 	_beams.allowed = step > 0
 	_light.set_shadow_reach([50.0, 70.0, 85.0][step])
 	if is_inside_tree():
-		get_viewport().scaling_3d_scale = 0.35 if plain else [0.7, 0.8, 1.0][step]
+		_share_of_pixels = 0.35 if plain else [0.7, 0.8, 1.0][step]
+		_set_resolution()
+
+
+## A television shows no more than 1080 lines, and on a phone nobody can see more, so sharper screens don't pay for it.
+func _set_resolution() -> void:
+	var short := mini(get_window().size.x, get_window().size.y)
+	get_viewport().scaling_3d_scale = _share_of_pixels * minf(1.0, MOST_LINES / maxf(short, 1.0))

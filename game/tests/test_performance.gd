@@ -47,3 +47,28 @@ func test_chosen_quality_is_left_alone() -> void:
 	guard.auto = false
 	_play(50.0, 3)
 	check(levels.is_empty(), "unchanged")
+
+
+func test_a_still_picture_is_drawn_less_often() -> void:
+	_begin()
+	guard.watch(4.0, false, false)
+	check(Engine.max_fps == 60, "not at once")
+	guard.watch(2.0, false, false)
+	check(Engine.max_fps == 30, "30 when nothing happens")
+	_play(33.4, 8)
+	check(levels.is_empty(), "which says nothing about the phone's speed")
+	guard.stir()
+	guard.watch(0.02, false, false)
+	check(Engine.max_fps == 60, "60 again as soon as something happens")
+	guard.watch(20.0, false, true)
+	check(Engine.max_fps == 60, "and during a shot or a swing")
+
+
+func test_a_course_behind_a_menu_is_not_drawn() -> void:
+	_begin()
+	guard.watch(0.02, true, false)
+	check(get_viewport().disable_3d and OS.low_processor_usage_mode, "nothing drawn that nobody sees")
+	_play(16.7, 8)
+	check(levels.is_empty(), "an easy menu doesn't raise the quality")
+	guard.watch(0.02, false, false)
+	check(not get_viewport().disable_3d and not OS.low_processor_usage_mode, "back when the menu closes")
