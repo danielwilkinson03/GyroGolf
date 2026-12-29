@@ -57,6 +57,12 @@ adb wait-for-device
 # Godot ignores start-up arguments sent to the launcher entry. The activity behind it takes them, and only root may open it.
 adb root; sleep 3; adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
+# "Booted" comes before "unlocked" on a slow machine, and until then an app can't reach its own files.
+for _ in $(seq 120); do
+  adb shell am get-started-user-state 0 | grep -q RUNNING_UNLOCKED && break
+  sleep 1
+done
+adb shell am get-started-user-state 0 | grep -q RUNNING_UNLOCKED || fail "the emulator never finished starting"
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
 # The emulator's software Vulkan can't show Godot's frames ("Couldn't present to Vulkan queue"), so the app runs on OpenGL here.
