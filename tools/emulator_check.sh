@@ -144,7 +144,7 @@ log_has "\[cast\] on" "a second screen was not noticed"
 check stance
 wait_for "stance" 180
 sleep 5; picture 16-stance-on-tv; shape 16-stance-on-tv wide
-wait_for "stance over" 60
+wait_for "stance over" 300 # the game's clock runs several times slower here
 sleep 5; picture 17-upright-again; shape 17-upright-again upright
 adb shell settings put global overlay_display_devices none
 log_has "\[cast\] off" "a removed screen was not noticed"
