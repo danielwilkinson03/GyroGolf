@@ -121,14 +121,19 @@ func _loop(clip: String, blend: float) -> void:
 	_player.play(clip, blend)
 
 
-func _hold_club(id: StringName) -> void:
-	var file := "iron"
+## Which club model stands for this club; see CLUBS.
+static func club_file(id: StringName) -> String:
 	match id:
-		&"DR": file = "driver"
-		&"3W", &"5W": file = "wood"
-		&"4H": file = "hybrid"
-		&"PW", &"GW", &"SW", &"LW": file = "wedge"
-		&"PT": file = "putter"
+		&"DR": return "driver"
+		&"3W", &"5W": return "wood"
+		&"4H": return "hybrid"
+		&"PW", &"GW", &"SW", &"LW": return "wedge"
+		&"PT": return "putter"
+	return "iron"
+
+
+func _hold_club(id: StringName) -> void:
+	var file := club_file(id)
 	if _club != file:
 		_club = file
 		if _held:

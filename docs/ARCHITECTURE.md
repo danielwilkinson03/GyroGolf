@@ -11,6 +11,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | `app/` | `App`, `Game`, `PerformanceGuard` | `App` wires everything together. `Game` runs a round and owns the truth. `PerformanceGuard` sets the picture quality and frame limit, and logs speed and heat |
 | `platform/` + `/android/` | `Platform` (autoload) | Motion sensors, vibration, casting, heat, logs, sharing, QR links |
 | `swing/` | `SwingDetector`, `Calibration` | Motion samples in, `SwingResult` out |
+| `coach/` | `SwingCoach`, `CoachScreen` | Remembers the swings made on this phone: club distances, advice, swing replay |
 | `physics/` | `BallPhysics`, `Clubs`, `Caddie` | Swing to ball flight, bounce, roll; club advice and preview |
 | `rules/` | `RoundRules` | Turn order, penalties, formats, scorecard |
 | `course/` + `importer/` | `CourseLibrary`, `DemoCourse` | Saved courses; search and import of real ones |
@@ -70,6 +71,13 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
 - `Golfer.wear(look, shirt)` on the model's root picks skin, hair, cap and trousers from 8 looks (any whole number, such as the player's place) and dyes the shirt in the player's colour.
 - Three detail levels swap by distance from the camera (`Golfer.DETAIL_ENDS`). Everything is at most 35,000 triangles up close.
 - Bone `club`: origin at the butt of the grip, +Y down the shaft, face toward -Z at address. Club models in `assets/items/club_*.glb` use the same origin and axes.
+
+## The swing coach
+- `SwingCoach` stays on this phone. It pairs a swing the detector just measured with the `shot` event that follows, so practice swings, test swings and other phones' shots never count.
+- Distances are what each swing would give on a calm day from a level fairway, worked out again with `BallPhysics`, so wind and lies don't blur the averages.
+- Advice needs 8 swings and a fault that most of them share. Limits are at the top of `swing_advice.gd`.
+- The replay's club follows the measurement; the hands and body come from the golfer's swing clip at the moment its club has turned as far. The path is approximate and the screen says so.
+- Saved in `user://swings.dat`: 20 swings a club, plus the last movement and the best of each kind, for at most 12 people told apart by name. Damaged parts are left out when it opens.
 
 ## Several phones in one round
 The guide to the messages is at the top of `game/net/session.gd`. What the other pieces need to know:
