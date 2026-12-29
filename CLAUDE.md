@@ -22,6 +22,7 @@ Godot is downloaded on first use; nothing else to install.
 - Rebuild the golfer (Python 3.13): `pip install bpy==5.3.1 numpy scipy pillow`, then in `art/golfer/` run `python build.py`, `python motion.py` and `python animate.py`. About 2 minutes. Change the scripts, not the model.
 - Native plugin alone, with its tests: `tools/build-plugin.sh` (`tools/build.sh` runs it too)
 - Rebuild the sounds from their recordings: `pip install numpy scipy pyarrow requests && python3 game/audio/source/make_sounds.py`. Needs ffmpeg. Change the script, not the sound files. Use only CC0 recordings: the repo is public, so licences that ban sharing the files don't fit.
+- Change what the caddie or commentator says: edit the lines in `game/audio/source/make_voices.py`, run it, then run it with `--check`, which listens to every recording and lists misheard ones. Its first lines say what to install. The music comes from `game/audio/source/make_music.py`.
 - Install to the phone: the owner downloads the APK straight to the phone. Never require a computer or `adb` to install, play or send logs.
 
 ## Layout

@@ -18,7 +18,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | `render/`, `assets/`, `/art/` | `CourseView` | Ground, grass, trees, water, sky, rain, and all models and materials, including the golfer |
 | `stage/` | `ShotStage` | Cameras, balls, tracer, aim line, flyover, placing and animating the golfer |
 | `ui/` | `GameUi` | Every menu, read-out and screen |
-| `audio/` | `GameAudio` | Sound |
+| `audio/` | `GameAudio` | Sound effects, the talking caddie, the commentator and the music |
 | `net/` | `Session` | Several phones in one round |
 | `practice/` | `Practice`, `PracticeBook`, `PracticePanel`, `PracticeScenery` | Driving range, putting green, contests, daily challenge: everything played with a `RoundConfig.mode` other than `round` |
 | `coach/` | `SwingCoach`, `ClubDistances` | The player's own distances, advice, swing replay |
@@ -96,6 +96,12 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - The caddie takes `PlayerInfo.club_power` into account once there are 5 full swings. It travels with the player, so it also works on a guest's turn. It decides which clubs reach; the strength asked for on a part swing is always the measured one that gets there. 100% stays the player's own full swing.
 - Setting up the swing again starts distances and advice afresh, because it changes what counts as 100% and as straight.
 - Saved as the piece `swings`: 20 swings a club, plus the last movement and the best of each kind, for at most 12 people told apart by name. Damaged parts are left out when it opens.
+
+## Voices and music
+- Every line is a recording in the app (`audio/voice/`), so nothing is synthesised on the phone and it works offline. `source/make_voices.py` holds the words and makes the recordings and `voice_lines.gd`.
+- `Booth` is the one microphone: the caddie and the commentator queue there, so they can't overlap. It starts nothing new once a player gets ready to swing, is silent from the address on, and doesn't reuse a recording within 4 holes. Facts, such as distances, are exempt.
+- `CaddieVoice` speaks before a shot and `Commentary` after it. Both only read events. The caddie tells no more than the screen: on pro difficulty nothing about wind or slope.
+- With several phones, only the host's phone, the one on the TV, has commentary and music, and each phone's caddie talks to its own player.
 
 ## Several phones in one round
 The guide to the messages is at the top of `game/net/session.gd`. What the other pieces need to know:
