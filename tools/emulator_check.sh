@@ -104,12 +104,21 @@ adb shell input keyevent BACK; sleep 3
 # This build must find a newer version. Until the default branch publishes one, build 83 stands in for it.
 RELEASES=https://github.com/${GITHUB_REPOSITORY:?}/releases/download
 TAG=pr-2; curl -fsIL "$RELEASES/latest/gyrogolf-latest.apk" >/dev/null && TAG=latest
-check "update-$TAG"
-log_has "\[update\] (newer version|no answer)" "the search for a newer version never ended"
-if adb logcat -d -s godot | grep -qE "\[update\] no answer \((403|429)\)"; then
-  echo "NOT CHECKED: GitHub is refusing questions from this machine for now, so no newer version could be found"
+answers() { adb logcat -d -s godot | grep -oE "\[update\] (newer version|no answer).*"; }
+for _ in 1 2 3; do
+  before=$(answers | wc -l) # a build of the default branch has already looked by itself
+  check "update-$TAG"
+  for _ in $(seq 40); do [ "$(answers | wc -l)" -gt "$before" ] && break; sleep 1; done
+  [ "$(answers | wc -l)" -gt "$before" ] || fail "the search for a newer version never ended"
+  FOUND=$(answers | tail -1)
+  case $FOUND in *"no answer"*) sleep 20 ;; *) break ;; esac
+done
+echo "$FOUND"
+if [[ $FOUND == *"no answer"* ]]; then
+  # GitHub being out of reach, or tired of this shared machine, says nothing about the app.
+  echo "NOT CHECKED: finding a newer version"
 else
-  log_has "\[update\] newer version: 0\.[0-9]+" "no newer version found"
+  [[ $FOUND == *"newer version: 0."* ]] || fail "no newer version found"
   sleep 3; picture 7-update
   check get-update
   covered_by 8-update-browser "chrome|browser|resolver"

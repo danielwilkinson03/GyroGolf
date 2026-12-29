@@ -41,14 +41,75 @@ func test_the_build_names_releases_the_way_the_game_reads_them() -> void:
 	check(workflow.contains("VERSION_CODE: ${{ github.run_number }}"), "build number changed")
 
 
-## This test build is not one of those that may look, as tools/build.sh decides.
-func test_other_builds_and_a_switched_off_setting_never_ask() -> void:
+## Stands in for GitHub.
+class FakeFetcher extends Fetcher:
+	var code := 200
+	var text := ""
+	var asked := 0
+
+	func fetch(_url: String, _max_bytes: int, _timeout := 30.0, _headers := PackedStringArray(), _post := "") -> Dictionary:
+		asked += 1
+		await get_tree().process_frame
+		return { code = code, body = text.to_utf8_buffer(), headers = {} }
+
+
+func _updater(news: Array) -> Updater:
 	var updater := Updater.new()
+	updater._fetcher.free()
+	updater._fetcher = FakeFetcher.new()
+	updater._fetcher.text = _release()
+	updater.add_child(updater._fetcher)
+	updater._may_look = true
+	updater.told.connect(func(name: StringName, data: Dictionary) -> void: news.append([name, data]))
 	add_child(updater)
-	updater.handle_event(&"menu", { settings = { check_updates = true } })
-	check(not updater._asking, "a test build asked")
-	updater.newer = "0.90"
-	updater.open_download()
+	return updater
+
+
+func _wait() -> void:
+	for i in 3:
+		await tree.process_frame
+
+
+func test_the_setting_works_at_once() -> void:
+	var news := []
+	var updater := _updater(news)
+	updater.set_wanted(false)
+	updater.handle_event(&"menu", {})
+	await _wait()
+	check(updater._fetcher.asked == 0, "asked while switched off")
+	updater.set_wanted(true)
+	await _wait()
+	check(news == [[&"update", { version = "0.90" }]], str(news))
+	updater.handle_event(&"menu", {})
+	updater.set_wanted(true)
+	await _wait()
+	check(updater._fetcher.asked == 1, "asked again after an answer")
+	updater.set_wanted(false)
+	check(updater.newer == "" and news[-1] == [&"update", { version = "" }], "the button stayed")
+	# Switched off while the answer is on its way.
+	updater.set_wanted(true)
+	updater.set_wanted(false)
+	await _wait()
+	check(updater.newer == "" and news.size() == 2, "a late answer brought the button back")
+
+
+func test_no_internet_is_quiet_and_tried_again_at_the_next_menu() -> void:
+	var news := []
+	var updater := _updater(news)
+	updater._fetcher.code = 0
+	updater.set_wanted(true)
+	await _wait()
+	check(news.is_empty() and updater.newer == "", "spoke up without an answer")
+	updater._fetcher.code = 200
+	updater.handle_event(&"menu", {})
+	await _wait()
+	check(updater.newer == "0.90", "never tried again")
+
+
+func test_only_builds_players_get_look_for_updates() -> void:
+	var updater := Updater.new()
+	check(not updater._may_look, "a test build may look")
+	updater.free()
 	check(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../tools/build.sh")).contains('custom_features="updates"'), "no build has the feature")
 
 

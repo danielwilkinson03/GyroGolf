@@ -13,6 +13,9 @@ var newer := ""
 
 var _url := ""
 var _fetcher := Fetcher.new()
+## tools/build.sh says which builds have this feature.
+var _may_look := OS.has_feature("updates")
+var _wanted := false
 var _asking := false
 var _answered := false
 
@@ -21,31 +24,48 @@ func _init() -> void:
 	add_child(_fetcher)
 
 
-func handle_event(name: StringName, data: Dictionary) -> void:
-	# tools/build.sh says which builds have this feature. Without an answer it asks again at the next menu.
-	if name != &"menu" or not OS.has_feature("updates"):
-		return
-	if not data.settings.check_updates:
-		newer = ""
+## The player's setting, at the start and whenever it changes.
+func set_wanted(on: bool) -> void:
+	_wanted = on
+	if on:
+		_look_once()
+	else:
 		_answered = false
-	elif not _asking and not _answered:
-		look(Platform.app_build())
+		_set_newer({})
 
 
-## Asks once whether there is a build newer than `build`. tag: `latest` is what players get.
-func look(build: int, tag := "latest") -> void:
-	_asking = true
-	var answer := await _fetcher.fetch(RELEASE % tag, MAX_BYTES, TIMEOUT_S)
-	_asking = false
-	if answer.code != 200:
-		Platform.log_line("update", "no answer (%d)" % answer.code)
+func handle_event(name: StringName, _data: Dictionary) -> void:
+	# There may have been no internet the last time.
+	if name == &"menu":
+		_look_once()
+
+
+func _look_once() -> void:
+	if not _may_look or not _wanted or _asking or _answered:
 		return
-	_answered = true
-	var found := read(answer.body.get_string_from_utf8(), build, tag)
-	Platform.log_line("update", "newer version: %s" % found.get("version", "none"))
-	if not found.is_empty():
-		newer = found.version
-		_url = found.url
+	_asking = true
+	var answer := await look(Platform.app_build())
+	_asking = false
+	# The player may have switched it off meanwhile.
+	if _wanted and answer.code == 200:
+		_answered = true
+		_set_newer(answer.found)
+
+
+## Awaitable. {code, found}: whether GitHub answered (200) and what read() made of it.
+## tag: `latest` is what players get.
+func look(build: int, tag := "latest") -> Dictionary:
+	var answer := await _fetcher.fetch(RELEASE % tag, MAX_BYTES, TIMEOUT_S)
+	var found := read(answer.body.get_string_from_utf8(), build, tag) if answer.code == 200 else {}
+	Platform.log_line("update", "newer version: %s" % found.get("version", "none") if answer.code == 200 else "no answer (%d)" % answer.code)
+	return { code = answer.code, found = found }
+
+
+func _set_newer(found: Dictionary) -> void:
+	var before := newer
+	newer = found.get("version", "")
+	_url = found.get("url", "")
+	if newer != before:
 		told.emit(&"update", { version = newer })
 
 
