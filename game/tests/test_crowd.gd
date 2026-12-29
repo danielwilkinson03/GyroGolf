@@ -133,6 +133,11 @@ func test_quiet_for_a_putt_then_a_cheer() -> void:
 	crowd.shot_time(2.0)
 	await tree.process_frame
 	check(crowd._cheer.x > 0.5 and crowd._cheer.y > 0.0, "a birdie putt is cheered")
+	check(crowd._sound.murmur > 0.5, "and they talk again")
+	check(_watched(crowd).is_equal_approx(pin), "they look at the hole, not back at where the putt came from")
+	crowd.handle_event(&"menu", {})
+	await tree.process_frame
+	check(not crowd.visible and crowd._sound.murmur == 0.0, "they are gone once the round is left")
 	crowd.queue_free()
 	camera.queue_free()
 
@@ -165,11 +170,80 @@ func test_nobody_blocks_the_player_or_the_camera() -> void:
 		var start := Time.get_ticks_usec()
 		crowd._regroup(camera)
 		print("   regroup: %.2f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
-		for group in crowd._groups:
-			for i in group.multimesh.visible_instance_count:
-				var at := group.multimesh.get_instance_transform(i).origin
-				var seat := group.multimesh.get_instance_custom_data(i).b > 0.5
-				check(seat or not Crowd._in_line(at, ball, pin, 2.4), "the line to the flag is free")
-				check(at.distance_to(ball) > 4.9 or seat, "room to swing")
+		var drawn := _standing(crowd)
+		check(drawn.size() > 5, "others are still there: %d" % drawn.size())
+		for at in drawn:
+			check(not Crowd._in_line(at, ball, pin, 2.4), "the line to the flag is free")
+			check(at.distance_to(ball) > 4.9, "room to swing")
 	crowd.queue_free()
 	camera.queue_free()
+
+
+func _watched(crowd: Crowd) -> Vector3:
+	return crowd._material.get_shader_parameter(&"watching")
+
+
+func test_talks_again_after_a_practice_swing() -> void:
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.make_current()
+	var last: HoleData = course.holes[-1]
+	var crowd := await _crowd(last)
+	var pin := course.pin_position(last)
+	camera.look_at_from_position(pin + Vector3(0, 2, 8), pin)
+	crowd.handle_event(&"turn", _turn(pin + Vector3(60, 0, 0), pin, false).to_dict())
+	crowd.handle_event(&"swing_state", { state = "down" })
+	crowd.handle_event(&"practice", {})
+	await tree.process_frame
+	check(crowd._sound.murmur > 0.5, "no longer waiting for a swing")
+	crowd.queue_free()
+	camera.queue_free()
+
+
+func test_makes_room_when_the_ball_moves_but_the_camera_does_not() -> void:
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.make_current()
+	var last: HoleData = course.holes[-1]
+	var crowd := await _crowd(last)
+	var pin := course.pin_position(last)
+	var at: Vector3 = crowd._plan.people[0].at
+	camera.look_at_from_position(pin + Vector3.UP * 2.0, at)
+	crowd.handle_event(&"turn", _turn(pin + (pin - at), pin, false).to_dict())
+	# The signal comes before the frame's own work, so wait twice.
+	await tree.process_frame
+	await tree.process_frame
+	check(_standing_near(crowd, at) > 0, "people there at first")
+	crowd.handle_event(&"turn", _turn(at, pin, false).to_dict())
+	await tree.process_frame
+	await tree.process_frame
+	check(_standing_near(crowd, at) == 0, "room to swing at the new ball")
+	crowd.queue_free()
+	camera.queue_free()
+
+
+## Where everybody drawn on their feet is. From the buffer: without a screen, Godot answers zero for each one's transform.
+func _standing(crowd: Crowd) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for group in crowd._groups:
+		var data := group.multimesh.buffer
+		for i in group.multimesh.visible_instance_count:
+			var o := i * Trees.FLOATS
+			if data[o + 18] < 0.5:
+				out.append(Vector3(data[o + 3], data[o + 7], data[o + 11]))
+	return out
+
+
+func _standing_near(crowd: Crowd, at: Vector3) -> int:
+	return Array(_standing(crowd)).filter(func(p: Vector3) -> bool: return p.distance_to(at) < 4.9).size()
+
+
+func test_the_rounds_own_settings_are_left_alone() -> void:
+	var crowd := Crowd.new()
+	add_child(crowd)
+	crowd.set_course(course)
+	var config := RoundConfig.new().to_dict()
+	crowd.handle_event(&"round", { config = config })
+	await crowd.show_hole(course.holes[-1], PackedVector3Array())
+	check(config.holes.is_empty(), "\"all holes\" stays \"all holes\"")
+	crowd.queue_free()

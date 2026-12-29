@@ -30,6 +30,7 @@ var _cold := 0.0
 var _turn: TurnInfo
 var _shot: ShotResult
 var _at_rest := false
+var _stopped_at := Vector3.INF                           ## where the last shot ended, until the next turn
 var _outcome := {}
 var _ball := Vector3.INF                                 ## what to keep clear of people: where the shot is played from
 var _over_ball := false                                  ## a player is about to swing
@@ -87,6 +88,8 @@ func _clear() -> void:
 		_ropes.queue_free()
 		_ropes = null
 	_turn = null
+	_over_ball = false
+	_stopped_at = Vector3.INF
 	_ball = Vector3.INF
 	_forget_shot()
 	_clap = Vector2.ZERO
@@ -99,7 +102,7 @@ func _clear() -> void:
 ## `others` are things that already stand on the course: x, z and radius.
 func show_hole(hole: HoleData, others: PackedVector3Array) -> void:
 	_clear()
-	var order := _order
+	var order := _order.duplicate()            # arrays are shared, and this one belongs to the round's settings
 	if order.is_empty():
 		for h in course.holes:
 			order.append(h.number)
@@ -146,24 +149,29 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"round":
 			var config: RoundConfig = RoundConfig.new().from_dict(data.config)
 			_practice = config.mode != &"round"
-			_order = config.holes
+			_order = config.holes.duplicate()
 		&"turn":
 			_turn = TurnInfo.new().from_dict(data)
 			_ball = _turn.ball
 			_over_ball = false
+			_stopped_at = Vector3.INF
+			_look_again()
 			_forget_shot()
 		&"swing_state":
 			_over_ball = String(data.get("state", "")) in ["address", "back", "down"]
 		&"shot":
 			_forget_shot()
 			_shot = ShotResult.new().from_dict(data.shot)
+			_look_again()
 		&"outcome":
 			_outcome = data
 			# On a guest's phone this can arrive while its own ball is still rolling.
 			if not _shot or _at_rest:
 				_react()
-		&"scorecard", &"round_over":
+		&"practice", &"scorecard", &"round_over":
 			_over_ball = false
+		&"menu":
+			_clear()
 
 
 ## Each frame while a shot plays, 0 = impact.
@@ -188,6 +196,8 @@ func _react() -> void:
 	var data := _outcome
 	var shot := _shot
 	_forget_shot()
+	if shot:
+		_stopped_at = shot.end
 	if not visible or not shot or not _turn:
 		return
 	var mood := mood_for(shot, _turn, int(data.get("strokes", 99)))
@@ -246,6 +256,11 @@ func _show() -> void:
 	visible = _outside and _level > 0 and not _rows.is_empty()
 	if not visible:
 		_sound.stop()
+	_look_again()
+
+
+## The ball or the people changed, so who may be seen is worked out again even if the camera stands still.
+func _look_again() -> void:
 	_seen_from.origin.x = INF
 
 
@@ -268,7 +283,7 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if not camera:
 		return
-	var quiet := _over_ball or (_turn != null and _turn.putting and not _at_rest)
+	var quiet := _over_ball or (_turn != null and _turn.putting and not _at_rest and not _stopped_at.is_finite())
 	_clap.y -= delta
 	_cheer.y -= delta
 	_groan.y -= delta
@@ -278,7 +293,7 @@ func _process(delta: float) -> void:
 	_fade(&"still", float(quiet), delta * 1.5)
 	_material.set_shader_parameter(&"chilly", _cold)
 	if _turn and not _shot:
-		_watch(_turn.ball)
+		_watch(_stopped_at if _stopped_at.is_finite() else _turn.ball)
 	_sound.murmur = 0.0 if quiet else _nearness()
 	var now := camera.global_transform
 	# From far off the same groups do for longer.

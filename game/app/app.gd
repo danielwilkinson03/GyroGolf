@@ -113,6 +113,7 @@ func _process(_delta: float) -> void:
 
 func _show_menu() -> void:
 	_tell(&"menu", { settings = settings.to_dict(), courses = library.list(), can_resume = FileAccess.file_exists(ROUND_PATH) })
+	view.handle_event(&"menu", {})
 
 
 func _on_command(name: StringName, args: Dictionary) -> void:
