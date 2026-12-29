@@ -229,3 +229,29 @@ func test_every_club_reaches_the_ground() -> void:
 				for corner in part.mesh.get_faces():
 					lowest = minf(lowest, (here * corner).y)
 			check(absf(lowest) < 0.02, "%s from %d m (%s): sole at %.3f m" % [id, away, golfer._kind, lowest])
+
+
+## Each player keeps their own golfer, and left-overs from the last round are gone.
+func test_every_player_has_their_own_golfer() -> void:
+	var golfer := StageGolfer.new()
+	add_child(golfer)
+	var players: Array[PlayerInfo] = []
+	for i in 3:
+		players.append(PlayerInfo.new())
+		players[i].id = "p%d" % i
+	players[1].look.chosen = true
+	players[1].look.body = &"b"
+	players[1].look.legs = &"shorts"
+	golfer.cast(players)
+	golfer.cast(players)
+	await tree.process_frame
+	check(golfer.find_children("*", "Skeleton3D", true, false).size() == 3, "one golfer each")
+	var turn := TurnInfo.new()
+	turn.ball = course.tee_position(course.holes[0], 0)
+	for i: int in [0, 1, 2, 1]:
+		golfer.address(course, players[i], i, turn, true)
+		await tree.process_frame
+		var shown := golfer.get_children().filter(func(c: Node) -> bool: return c is Golfer and c.visible)
+		check(shown.size() == 1 and shown[0].scene_file_path == Golfer.MODELS[players[i].look.body], "player %d stands there alone" % i)
+		check(golfer._hand.get_child_count() == 1 and golfer._held.is_inside_tree(), "holding a club")
+	check(golfer._model.find_child("shorts_0", true, false).visible, "in the shorts they picked")

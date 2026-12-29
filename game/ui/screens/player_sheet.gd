@@ -12,13 +12,15 @@ const HINTS := {
 
 var _player: PlayerInfo
 var _changed: Callable
+var _order: int                        ## place in the round
 var _name := LineEdit.new()
 
 
-func _init(player: PlayerInfo, changed: Callable) -> void:
+func _init(player: PlayerInfo, changed: Callable, order := 0) -> void:
 	super()
 	_player = player
 	_changed = changed
+	_order = order
 
 
 func build() -> void:
@@ -28,35 +30,13 @@ func build() -> void:
 	_name.custom_minimum_size = Vector2(560, Kit.TAP)
 	_name.select_all_on_focus = true
 	var hint := Kit.label(HINTS[_player.difficulty], "Small", true)
-	var swatches := Kit.row([], 16)
-	var group := ButtonGroup.new()
+	var colors := {}
 	for c in Kit.PLAYER_COLORS:
-		var b := Kit.button("", func() -> void: _player.color = c)
-		b.toggle_mode = true
-		b.button_group = group
-		var off := Kit.box(c)
-		var on := off.duplicate()
-		on.border_color = Kit.INK
-		on.set_border_width_all(12)
-		on.expand_margin_left = 6
-		on.expand_margin_right = 6
-		on.expand_margin_top = 6
-		on.expand_margin_bottom = 6
-		for state in ["normal", "hover"]:
-			b.add_theme_stylebox_override(state, off)
-		for state in ["pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(state, on)
-		b.button_pressed = c.is_equal_approx(_player.color)
-		if b.button_pressed:
-			b.icon = preload("res://ui/icons/check.svg")
-		b.toggled.connect(func(pressed: bool) -> void: b.icon = preload("res://ui/icons/check.svg") if pressed else null)
-		for state in ["icon_normal_color", "icon_pressed_color", "icon_hover_color", "icon_hover_pressed_color"]:
-			b.add_theme_color_override(state, Kit.INK)
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		swatches.add_child(b)
+		colors[c] = c
 	page("Player", Kit.scroll(Kit.column([
 		Kit.setting("Name", _name),
-		Kit.setting("Ball colour", swatches),
+		Kit.setting("Ball colour", Kit.swatches(colors, _player.color, func(c: Color) -> void: _player.color = c)),
+		Kit.setting("Looks and clubs", Kit.choice_buttons([["Golfer", _open_golfer], ["Clubs", _open_bag]])),
 		Kit.setting("Swings", Kit.choice({ false: "Right-handed", true: "Left-handed" }, _player.left_handed, func(v: bool) -> void: _player.left_handed = v)),
 		Kit.setting("Hits it like", Kit.choice(LEVELS, _player.level, func(v: StringName) -> void: _player.level = v)),
 		Kit.setting("Difficulty", Kit.column([Kit.choice(DIFFICULTIES, _player.difficulty, func(v: StringName) -> void:
@@ -64,6 +44,14 @@ func build() -> void:
 			hint.text = HINTS[v]), hint], 8)),
 		Kit.setting("Tee", Kit.choice({ 0: "Back", 1: "Middle", 2: "Front" }, _player.tee_index, func(v: int) -> void: _player.tee_index = v)),
 	])), [Kit.button("Done", back, "Primary")])
+
+
+func _open_golfer() -> void:
+	ui.open(GolferSheet.new(_player, _changed, _order))
+
+
+func _open_bag() -> void:
+	ui.open(BagSheet.new(_player, _changed))
 
 
 func back() -> void:

@@ -68,6 +68,7 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 			for d: Dictionary in data.players:
 				var p: PlayerInfo = PlayerInfo.new().from_dict(d)
 				_players[p.id] = p
+			_golfer.cast(_players.values())
 		&"hole":
 			_start_flyover(HoleData.new().from_dict(data.hole))
 		&"turn":

@@ -72,11 +72,53 @@ func _pictures(out: String) -> void:
 			player.seek(clip[1], true)
 			player.pause()
 		await _save(out, "looks_" + clip[0])
+	await _choices(out)
 	# The lighter models, from where the game first shows them.
 	for level: int in [1, 2]:
 		_camera.look_at_from_position(Vector3(Golfer.DETAIL_ENDS[level - 1] + 1.0, 1.6, 3.3), Vector3(-0.9, 0.95, 3.3))
 		_camera.fov = [0.0, 10.0, 3.8][level]
 		await _save(out, "lighter_%d" % level)
+
+
+## Every hairstyle bare-headed and in both hats, then every shirt, skin and pair of legs, on both bodies.
+func _choices(out: String) -> void:
+	for golfer in _everyone.slice(1):
+		golfer.hide()
+	_golfer.hide()
+	var hairs := Golfer.HAIRS.keys()
+	for body: StringName in Golfer.BODIES:
+		var row: Array[Golfer] = []
+		for i in hairs.size():
+			row.append(_add_golfer(Vector3(0.0, 0.0, i * 0.6), body))
+		for headwear: StringName in Golfer.HEADWEAR:
+			for i in row.size():
+				_dress(row[i], { hair = hairs[i], headwear = headwear, skin = Golfer.SKINS.keys()[i % Golfer.SKINS.size()] }, i)
+			for view: Array in [["front", 7.0], ["back", -7.0]]:
+				_camera.look_at_from_position(Vector3(view[1], 1.8, 2.7), Vector3(-0.9, 1.6, 2.7))
+				_camera.fov = 12
+				await _save(out, "hair_%s_%s_%s" % [body, headwear, view[0]])
+		for i in row.size():
+			_dress(row[i], { hair = hairs[i], shirt = Golfer.SHIRTS.keys()[i % Golfer.SHIRTS.size()], legs = Golfer.LEGS.keys()[i % 2],
+				headwear = Golfer.HEADWEAR.keys()[i % 3], legs_color = [Color("d9ccb6"), Color("26365a"), Color("f5f5f2"), Color("1d2026")][i / 2 % 4],
+				shoes_color = Color.WHITE if i % 3 else Color("3a3c40"), skin = Golfer.SKINS.keys()[i % Golfer.SKINS.size()] }, i)
+		for clip: Array in [["idle", 0.7], ["address_iron", 0.0], ["swing_driver", 1.0], ["swing_driver", 2.2]]:
+			for golfer in row:
+				var player: AnimationPlayer = golfer.get_node("AnimationPlayer")
+				player.play(clip[0])
+				player.seek(clip[1], true)
+				player.pause()
+			_camera.look_at_from_position(Vector3(8.0, 1.6, 2.7), Vector3(-0.9, 0.95, 2.7))
+			_camera.fov = 24
+			await _save(out, "clothes_%s_%s_%.0f" % [body, clip[0], clip[1]])
+		for golfer in row:
+			golfer.hide()
+	for golfer in _everyone.slice(0, Golfer.LOOKS.size()):
+		golfer.show()
+
+
+func _dress(golfer: Golfer, choices: Dictionary, i: int) -> void:
+	golfer.dress(GolferLook.new().from_dict(choices.merged({ hair_color = [Color("0c0a08"), Color("5a3a22"), Color("a87b45"), Color("8f8b86")][i % 4] })),
+		[Color("ffffff"), Color("ff8a3d"), Color("5cc8ff"), Color("ff7ac8"), Color("b6e34b"), Color("c39bff")][i % 6])
 
 
 ## Every clip in turn, for --write-movie.
@@ -118,8 +160,8 @@ func _show_club(kind: String) -> void:
 	_club.position = Vector3(0.0, length * 0.5, 0.0)
 
 
-func _add_golfer(at: Vector3) -> Golfer:
-	var golfer: Golfer = (load("res://assets/golfer/golfer.glb") as PackedScene).instantiate()
+func _add_golfer(at: Vector3, body: StringName = &"a") -> Golfer:
+	var golfer: Golfer = Golfer.create(body)
 	golfer.position = at
 	add_child(golfer)
 	_everyone.append(golfer)

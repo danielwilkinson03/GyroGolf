@@ -255,12 +255,12 @@ func _strike(club: StringName, swing: SwingResult, shot: ShotResult) -> void:
 
 
 static func _club_sound(club: StringName) -> StringName:
-	match club:
-		&"DR":
+	match Clubs.family(club):
+		&"driver":
 			return &"strike_driver"
-		&"3W", &"5W", &"4H":
+		&"wood", &"hybrid":
 			return &"strike_wood"
-		&"PW", &"GW", &"SW", &"LW":
+		&"wedge":
 			return &"strike_wedge"
 	return &"strike_iron"
 

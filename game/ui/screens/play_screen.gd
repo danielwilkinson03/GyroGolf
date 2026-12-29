@@ -317,7 +317,7 @@ func _process(_delta: float) -> void:
 
 
 func _step_club(step: int) -> void:
-	_pick_club(Clubs.next(turn.setup.club_id, step))
+	_pick_club(Clubs.next(turn.setup.club_id, step, Clubs.bag(ui.players.get(turn.player_id, ui.settings.player))))
 
 
 func _pick_club(id: StringName) -> void:

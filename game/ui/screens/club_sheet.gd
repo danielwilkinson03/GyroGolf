@@ -16,7 +16,7 @@ func build() -> void:
 	backing(Color(Kit.INK, 0.95))
 	var grid := GridContainer.new()
 	grid.columns = 4
-	for id in Clubs.ORDER:
+	for id in Clubs.bag(ui.players.get(_turn.player_id, ui.settings.player)):
 		var b := Kit.button(Clubs.display_name(id), func() -> void:
 			ui.close(self)
 			_pick.call(id), "Choice")

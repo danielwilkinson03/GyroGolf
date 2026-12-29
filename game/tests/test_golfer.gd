@@ -12,10 +12,15 @@ var _skeleton: Skeleton3D
 
 
 func _ready() -> void:
-	_golfer = (load("res://assets/golfer/golfer.glb") as PackedScene).instantiate()
+	_golfer = Golfer.create(_body())
 	add_child(_golfer)
 	_player = _golfer.get_node("AnimationPlayer")
 	_skeleton = _golfer.find_children("*", "Skeleton3D", true, false)[0]
+
+
+## test_golfer_b.gd runs all of this again on the other model.
+func _body() -> StringName:
+	return &"a"
 
 
 func _pose(clip: String, seconds: float) -> void:
@@ -109,31 +114,93 @@ func test_carried_club_clears_the_ground() -> void:
 
 ## Mirrored for a left-hander, a double-sided material is lit inside out.
 func test_left_handers_are_lit_properly() -> void:
-	for part: String in ["skin", "shirt", "trousers", "glove", "belt", "shoes", "cap", "hair", "hair_cap"]:
-		check(_part(part).cull_mode == BaseMaterial3D.CULL_BACK, part + " is double-sided")
+	for legs: StringName in Golfer.LEGS:
+		for headwear: StringName in Golfer.HEADWEAR:
+			_golfer.dress(_look({ legs = legs, headwear = headwear }), Color.RED)
+			for part: String in _worn():
+				if part not in ["brows", "lashes"]:
+					check(_part(part).cull_mode == BaseMaterial3D.CULL_BACK, part + " is double-sided")
 
 
 func test_weight() -> void:
-	var triangles := {}
-	for mesh: MeshInstance3D in _golfer.find_children("*", "MeshInstance3D", true, false):
-		var level := mesh.name.right(1).to_int()
-		if mesh.visible:
-			triangles[level] = triangles.get(level, 0) + mesh.mesh.get_faces().size() / 3
-	check(triangles.size() == Golfer.DETAIL_ENDS.size(), "detail levels: %s" % triangles)
-	check(triangles[0] < MOST_TRIANGLES, "too heavy: %s" % triangles)
-	check(triangles[1] < triangles[0] / 2 and triangles[2] < triangles[1] / 2, "lighter models: %s" % triangles)
+	for legs: StringName in Golfer.LEGS:
+		for headwear: StringName in Golfer.HEADWEAR:
+			for hair: StringName in Golfer.HAIRS:
+				_golfer.dress(_look({ legs = legs, headwear = headwear, hair = hair }), Color.RED)
+				var triangles := {}
+				for mesh: MeshInstance3D in _golfer.find_children("*", "MeshInstance3D", true, false):
+					var level := mesh.name.right(1).to_int()
+					if mesh.visible:
+						triangles[level] = triangles.get(level, 0) + _triangles(mesh.mesh)
+				var name := "%s, %s, %s: %s" % [legs, headwear, hair, triangles]
+				check(triangles.size() == Golfer.DETAIL_ENDS.size(), "detail levels: " + name)
+				check(triangles[0] < MOST_TRIANGLES, "too heavy: " + name)
+				check(triangles[1] < triangles[0] / 2 and triangles[2] < triangles[1] / 2, "lighter models: " + name)
 
 
-func test_every_look() -> void:
+static func _triangles(mesh: ArrayMesh) -> int:
+	var sum := 0
+	for i in mesh.get_surface_count():
+		sum += mesh.surface_get_array_index_len(i) / 3
+	return sum
+
+
+func test_every_ready_made_look() -> void:
 	for look in Golfer.LOOKS.size() + 1:
 		_golfer.wear(look, Color.RED)
-		var shirt := _part("shirt")
-		check(shirt.albedo_color.r > 0.8 and shirt.albedo_color.g > 0.02, "shirt is not a cloth red in look %d" % look)
-		for part: String in ["skin", "shirt", "trousers", "belt", "hair", "hair_cap"]:
-			check(_part(part).albedo_texture != null, "%s has no picture in look %d" % [part, look])
-		var cap: MeshInstance3D = _golfer.find_child("cap_0", true, false)
-		var hair: MeshInstance3D = _golfer.find_child("hair_0", true, false)
-		check(cap.visible != hair.visible, "cap or full hair, not both, in look %d" % look)
+		var shirt := _part("shirt").albedo_color
+		check(shirt.r > 0.8 and shirt.g > 0.02, "shirt is not a cloth red in look %d" % look)
+		_check_worn("look %d" % look)
+
+
+## Every choice on its own: a picture for every part, one hairstyle at most, and never a bare gap.
+func test_every_choice() -> void:
+	var choices := { skin = Golfer.SKINS, shirt = Golfer.SHIRTS, legs = Golfer.LEGS, hair = Golfer.HAIRS, headwear = Golfer.HEADWEAR }
+	for key: String in choices:
+		for value: StringName in choices[key]:
+			for headwear: StringName in Golfer.HEADWEAR:
+				var picked := { headwear = headwear }
+				picked[key] = value
+				_golfer.dress(_look(picked), Color.RED)
+				_check_worn("%s %s with %s" % [key, value, headwear])
+	_golfer.dress(_look({ shirt_matches_ball = false, shirt_color = Color.BLUE }), Color.RED)
+	check(_part("shirt").albedo_color.b > 0.8, "a shirt of its own colour")
+	_golfer.dress(_look({ hair = &"none", headwear = &"none" }), Color.RED)
+	check(not _worn().any(func(p: String) -> bool: return p.begins_with("hair")), "a shaved head has no hair")
+
+
+## Another phone may send anything.
+func test_unknown_choices_are_harmless() -> void:
+	var odd := _look({ body = &"../x", skin = &"../../x", hair = &"beehive", headwear = &"", shirt = &"tuxedo", legs = &"skirt", hair_color = Color(0, 0, 0, 0) })
+	_golfer.dress(odd, Color(1, 0, 0, 0))
+	_check_worn("unknown choices")
+	for part in _worn():
+		check(_part(part).albedo_color.a == 1.0, part + " is see-through")
+	var golfer := Golfer.create(odd.body)
+	check(golfer != null, "an unknown body gives the usual one")
+	golfer.free()
+
+
+func _look(choices: Dictionary) -> GolferLook:
+	return GolferLook.new().from_dict(choices)
+
+
+func _worn() -> Array:
+	return _golfer.find_children("*_0", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.visible) \
+		.map(func(m: MeshInstance3D) -> String: return String(m.name).left(-2))
+
+
+func _check_worn(what: String) -> void:
+	var worn := _worn()
+	for part: String in worn:
+		check(_part(part) != null and _part(part).albedo_texture != null, "%s has no picture: %s" % [part, what])
+	for part: String in ["skin", "eyes", "shirt", "glove", "belt", "shoes"]:
+		check(part in worn, "%s is missing: %s" % [part, what])
+	check(("trousers" in worn) != ("shorts" in worn and "legs" in worn and "socks" in worn), "trousers or shorts: %s" % what)
+	check(not ("cap" in worn and "bucket" in worn), "one hat: %s" % what)
+	var hat := "cap" in worn or "bucket" in worn
+	var hair := worn.filter(func(p: String) -> bool: return p.begins_with("hair_") or p.begins_with("under_"))
+	check(hair.size() <= 1 and hair.all(func(p: String) -> bool: return p.begins_with("under_") == hat), "hair fits under the hat: %s wears %s" % [what, hair])
 
 
 func _part(part: String) -> StandardMaterial3D:

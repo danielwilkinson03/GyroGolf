@@ -1,36 +1,74 @@
 class_name Golfer
 extends Node3D
-## Dresses the golfer model. This script is on the root of golfer.glb (set in its import options).
-## Call wear() to pick one of LOOKS; the model starts in the first.
+## Dresses a golfer model. This script is on the root of golfer.glb and golfer_b.glb (set in their import
+## options). Make one with Golfer.create(body), then dress() it in a GolferLook, or wear() one of the
+## ready-made LOOKS.
 
+## The choices for each part of a GolferLook, with their names on screen. The first is the default.
+const BODIES := { &"a": "Man", &"b": "Woman" }
+const SKINS := { &"a": Color("e3b9a0"), &"ab": Color("d4a183"), &"b": Color("c08a68"), &"c": Color("96684c"), &"cd": Color("734a36"), &"d": Color("4b3028") }
+const HAIRS := { &"short": "Short", &"crop": "Cropped", &"slick": "Swept back", &"quiff": "Quiff", &"wavy": "Wavy", &"curly": "Curly",
+	&"bob": "Bob", &"ponytail": "Ponytail", &"bun": "Bun", &"none": "Shaved" }
+const HEADWEAR := { &"cap": "Cap", &"bucket": "Bucket hat", &"none": "None" }
+const SHIRTS := { &"plain": "Plain", &"stripe": "Stripes", &"pin": "Fine stripes", &"block": "Two-tone", &"band": "Chest band", &"check": "Check" }
+const LEGS := { &"trousers": "Trousers", &"shorts": "Shorts" }
+
+const MODELS := { &"a": "res://assets/golfer/golfer.glb", &"b": "res://assets/golfer/golfer_b.glb" }
 const TEXTURES := "res://assets/golfer/textures/"
+## Pictures that fit only this body, by the start of their names. The man's are with the shared ones.
+const FITTED: Array[String] = ["skin", "glove", "shirt", "trousers"]
+const TEXTURES_B := "res://assets/golfer/textures_b/"
+## Parts drawn with another part's pictures.
+const SHARED := { "legs": "skin", "shorts": "trousers", "socks": "shoes", "bucket": "cap" }
 ## Metres from the camera at which the next, lighter model takes over.
 const DETAIL_ENDS: Array[float] = [22.0, 60.0, 0.0]
 
 ## Parts whose inside can be seen: at sleeves, waist and cuffs, and through hair. It is a pass of its own, up
 ## close only, because a CULL_DISABLED material is lit inside out when a left-hander's model is mirrored.
-const OPEN: Array[String] = ["shirt", "trousers", "glove", "hair", "hair_cap"]
+const OPEN: Array[String] = ["shirt", "trousers", "glove", "hair"]
 
 const BLACK := Color(0.045, 0.036, 0.03)
 const BROWN := Color(0.11, 0.065, 0.035)
 const BLOND := Color(0.42, 0.29, 0.15)
 const GREY := Color(0.38, 0.36, 0.34)
+const WHITE := Color(0.92, 0.92, 0.9)
+const STONE := Color(0.85, 0.80, 0.715)
+const NAVY := Color(0.293, 0.325, 0.40)
+const SLATE := Color(0.606, 0.612, 0.624)
 
-## skin and trousers name a texture; belt, hair and cap are colours; no cap shows the hair.
-const LOOKS: Array[Dictionary] = [
-	{ skin = "a", hair = BROWN, cap = Color(0.92, 0.92, 0.9), shirt = "plain", trousers = "stone", belt = Color(0.10, 0.06, 0.04) },
-	{ skin = "d", hair = BLACK, cap = Color(0.10, 0.12, 0.17), shirt = "stripe", trousers = "white", belt = Color(0.8, 0.8, 0.78) },
-	{ skin = "b", hair = BLACK, cap = null, shirt = "block", trousers = "navy", belt = Color(0.05, 0.05, 0.05) },
-	{ skin = "c", hair = BLACK, cap = Color(0.92, 0.92, 0.9), shirt = "plain", trousers = "grey", belt = Color(0.05, 0.05, 0.05) },
-	{ skin = "a", hair = BLOND, cap = null, shirt = "stripe", trousers = "navy", belt = Color(0.8, 0.8, 0.78) },
-	{ skin = "b", hair = BLACK, cap = Color(0.35, 0.08, 0.08), shirt = "plain", trousers = "stone", belt = Color(0.10, 0.06, 0.04) },
-	{ skin = "c", hair = GREY, cap = null, shirt = "block", trousers = "stone", belt = Color(0.10, 0.06, 0.04) },
-	{ skin = "d", hair = BLACK, cap = Color(0.92, 0.92, 0.9), shirt = "block", trousers = "grey", belt = Color(0.05, 0.05, 0.05) },
+## Skin, hair, hair colour, cap colour (null: bare-headed), shirt and trouser colour.
+const LOOKS: Array[Array] = [
+	[&"a", &"short", BROWN, WHITE, &"plain", STONE],
+	[&"d", &"short", BLACK, Color(0.10, 0.12, 0.17), &"stripe", WHITE],
+	[&"b", &"slick", BLACK, null, &"block", NAVY],
+	[&"c", &"short", BLACK, WHITE, &"plain", SLATE],
+	[&"a", &"slick", BLOND, null, &"stripe", NAVY],
+	[&"b", &"short", BLACK, Color(0.35, 0.08, 0.08), &"plain", STONE],
+	[&"c", &"slick", GREY, null, &"block", STONE],
+	[&"d", &"short", BLACK, WHITE, &"block", SLATE],
 ]
 
 var _materials := {}           ## part name: StandardMaterial3D, this golfer's own
 var _insides := {}             ## part name: ShaderMaterial, for the OPEN parts
 var _parts := {}               ## part name: Array of MeshInstance3D, one for each detail level
+
+
+static func create(body: StringName = &"a") -> Golfer:
+	return (load(MODELS.get(body, MODELS[&"a"])) as PackedScene).instantiate()
+
+
+## The ready-made look for a player's place in the round (any whole number).
+static func stock(place: int) -> GolferLook:
+	var l: Array = LOOKS[posmod(place, LOOKS.size())]
+	var look := GolferLook.new()
+	look.skin = l[0]
+	look.hair = l[1]
+	look.hair_color = l[2]
+	look.headwear = &"cap" if l[3] != null else &"none"
+	look.headwear_color = l[3] if l[3] != null else WHITE
+	look.shirt = l[4]
+	look.legs_color = l[5]
+	return look
 
 
 func _ready() -> void:
@@ -39,37 +77,44 @@ func _ready() -> void:
 		var level := mesh.name.right(1).to_int()
 		if not _parts.has(part):
 			_parts[part] = []
-			_materials[part] = _material(part)
-			if part in OPEN:
-				_insides[part] = ShaderMaterial.new()
-				_insides[part].shader = load("res://assets/golfer/inside.gdshader")
 		_parts[part].append(mesh)
-		mesh.material_override = _materials[part]
-		if level == 0:
-			mesh.material_overlay = _insides.get(part)
 		mesh.visibility_range_begin = 0.0 if level == 0 else DETAIL_ENDS[level - 1]
 		mesh.visibility_range_end = DETAIL_ENDS[level]
 		mesh.extra_cull_margin = 1.0                # a swing reaches outside the resting shape
-	for part: String in ["glove", "shoes"]:
-		_paint(part, part + ".jpg", Color.WHITE)
 	wear(0, Color(0.16, 0.29, 0.46))
 
 
-## look: any whole number, so a player's place in the round will do. shirt: the player's colour.
+## look: a player's place in the round, or any whole number. shirt: the player's colour.
 func wear(look: int, shirt: Color) -> void:
-	var l := LOOKS[posmod(look, LOOKS.size())]
-	_paint("skin", "skin_%s.jpg" % l.skin, Color.WHITE)
-	_paint("shirt", "shirt_%s.jpg" % l.shirt, cloth(shirt))
-	_paint("trousers", "trousers_%s.jpg" % l.trousers, Color.WHITE)
-	_paint("belt", "belt.jpg", l.belt)
-	_paint("hair", "hair.png", l.hair)
-	_paint("hair_cap", "hair_cap.png", l.hair)
-	var capped: bool = l.cap != null
-	if capped:
-		_paint("cap", "cap.jpg", l.cap)
-	for part: String in ["cap", "hair_cap", "hair"]:
+	dress(stock(look), shirt)
+
+
+## ball: the player's colour. The look's body is not used here: that takes another model, see create().
+func dress(look: GolferLook, ball: Color) -> void:
+	var skin := "skin_%s.jpg" % _known(look.skin, SKINS)
+	var hair := _known(look.hair, HAIRS)
+	var headwear := _known(look.headwear, HEADWEAR)
+	var legs := cloth(look.legs_color)
+	var worn := {
+		"eyes": ["eyes.jpg", Color.WHITE], "brows": ["brows.png", Color.WHITE], "lashes": ["lashes.png", Color.WHITE],
+		"skin": [skin, Color.WHITE], "glove": ["glove.jpg", Color.WHITE],
+		"shirt": ["shirt_%s.jpg" % _known(look.shirt, SHIRTS), cloth(ball if look.shirt_matches_ball else look.shirt_color)],
+		"belt": ["belt.jpg", WHITE if legs.v > 0.88 else Color(0.10, 0.06, 0.04) if legs.v > 0.7 else Color(0.05, 0.05, 0.05)],
+		"shoes": ["shoes.jpg", look.shoes_color],
+	}
+	if _known(look.legs, LEGS) == "shorts":
+		worn.merge({ "shorts": ["trousers.jpg", legs], "legs": [skin, Color.WHITE], "socks": ["shoes.jpg", Color.WHITE] })
+	else:
+		worn["trousers"] = ["trousers.jpg", legs]
+	if headwear != "none":
+		worn[headwear] = ["cap.jpg", cloth(look.headwear_color)]
+	if hair != "none":
+		worn[("hair_" if headwear == "none" else "under_") + hair] = ["hair_%s.png" % hair, look.hair_color]
+	for part: String in _parts:
 		for mesh: MeshInstance3D in _parts[part]:
-			mesh.visible = capped != (part == "hair")
+			mesh.visible = worn.has(part)
+	for part: String in worn:
+		_paint(part, worn[part][0], worn[part][1])
 
 
 ## A screen colour as cloth: real dye is never pure or fully bright.
@@ -77,14 +122,38 @@ static func cloth(color: Color) -> Color:
 	return Color.from_hsv(color.h, color.s * 0.8, clampf(color.v, 0.12, 0.92))
 
 
+static func _known(id: StringName, choices: Dictionary) -> String:
+	return id if choices.has(id) else choices.keys()[0]
+
+
+## The part whose pictures and kind of material this one has.
+static func _kind(part: String) -> String:
+	return "hair" if part.begins_with("hair_") or part.begins_with("under_") else SHARED.get(part, part)
+
+
+func _picture(file: String) -> Texture2D:
+	var fitted := scene_file_path == MODELS[&"b"] and FITTED.any(func(start: String) -> bool: return file.begins_with(start))
+	return load((TEXTURES_B if fitted else TEXTURES) + file)
+
+
+## Parts get their materials the first time they are worn.
 func _paint(part: String, file: String, tint: Color) -> void:
+	var open := _kind(part) in OPEN
+	if not _materials.has(part):
+		_materials[part] = _material(_kind(part))
+		if open:
+			_insides[part] = ShaderMaterial.new()
+			_insides[part].shader = load("res://assets/golfer/inside.gdshader")
+		for mesh: MeshInstance3D in _parts[part]:
+			mesh.material_override = _materials[part]
+			if mesh.visibility_range_begin == 0.0:
+				mesh.material_overlay = _insides.get(part)
 	var m: StandardMaterial3D = _materials[part]
-	m.albedo_texture = load(TEXTURES + file)
-	m.albedo_color = tint
-	if part in OPEN:
-		var inside: ShaderMaterial = _insides[part]
-		inside.set_shader_parameter("picture", m.albedo_texture)
-		inside.set_shader_parameter("tint", tint)
+	m.albedo_texture = _picture(file)
+	m.albedo_color = Color(tint, 1.0)
+	if open:
+		_insides[part].set_shader_parameter("picture", m.albedo_texture)
+		_insides[part].set_shader_parameter("tint", tint)
 
 
 func _material(part: String) -> StandardMaterial3D:
@@ -93,14 +162,12 @@ func _material(part: String) -> StandardMaterial3D:
 	m.metallic_specular = 0.4
 	match part:
 		"eyes":
-			m.albedo_texture = load(TEXTURES + "eyes.jpg")
 			m.roughness = 0.15
-		"hair", "hair_cap", "brows", "lashes":
+		"hair", "brows", "lashes":
 			m.roughness = 0.6
 			if part in ["brows", "lashes"]:         # too fine to cut out, and tiny, so blending is cheap
 				m.cull_mode = BaseMaterial3D.CULL_DISABLED
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				m.albedo_texture = load(TEXTURES + part + ".png")
 			else:
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				m.alpha_scissor_threshold = 0.4
@@ -109,7 +176,7 @@ func _material(part: String) -> StandardMaterial3D:
 			_relief(m, part)
 		_:
 			_relief(m, part)
-			var surface: Texture2D = load(TEXTURES + part + "_surface.png")
+			var surface: Texture2D = _picture(part + "_surface.png")
 			m.ao_enabled = true
 			m.ao_texture = surface
 			m.ao_light_affect = 0.3
@@ -124,4 +191,4 @@ func _material(part: String) -> StandardMaterial3D:
 
 func _relief(m: StandardMaterial3D, part: String) -> void:
 	m.normal_enabled = true
-	m.normal_texture = load(TEXTURES + part + "_normal.png")
+	m.normal_texture = _picture(part + "_normal.png")
