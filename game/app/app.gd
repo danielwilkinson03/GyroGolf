@@ -94,6 +94,7 @@ func _ready() -> void:
 	detector.backswing_started.connect(func() -> void: _swing_state(&"back"))
 	detector.top_reached.connect(func() -> void: _swing_state(&"down"))
 	detector.missed.connect(func(reason: String) -> void: _swing_state(&"missed", reason))
+	coach.watch(detector, settings)  # first, so that wants_motion() is true when _on_swung rests the sensors
 	detector.swung.connect(_on_swung)
 	_apply_settings()
 	_show_menu()
@@ -240,9 +241,19 @@ func _resume_round() -> void:
 	var ready := await _load_for_round(RoundConfig.new().from_dict(saved.config))
 	if ready.is_empty():
 		return
+	_fill_club_powers(players)
 	_new_game()
 	if not game.resume(_course, saved, ready.weather):
 		_refuse_save()
+
+
+## The swing may have been set up again since the round was saved.
+func _fill_club_powers(saved_players: Array) -> void:
+	for d: Dictionary in saved_players:
+		var p: PlayerInfo = PlayerInfo.new().from_dict(d)
+		if p.rival == &"" and (session.my_id == "" or p.id == session.my_id):
+			coach.fill(p)
+			d.club_power = p.club_power
 
 
 func _refuse_save() -> void:
@@ -421,6 +432,7 @@ func _cancel_calibration() -> void:
 	if calibration:
 		calibration.cancel()
 		calibration = null
+		audio.handle_event(&"swing_state", { state = &"idle" })  # the music was waiting for the swings
 	_rest_sensors()
 
 
@@ -432,6 +444,10 @@ func _calibrate() -> void:
 		Store.write(SETTINGS_PATH, settings.to_dict())
 		calibration = null
 		_rest_sensors()
+		if game:
+			for id in coach.local_ids:
+				if game.rules.player(id):
+					coach.fill(game.rules.player(id))
 		_tell(&"calibration", { done = Calibration.SWINGS, total = Calibration.SWINGS, message = "Calibrated", finished = true }))
 	Platform.start_motion()
 	calibration.start(settings.profile)
@@ -446,6 +462,7 @@ func _apply_settings() -> void:
 	audio.set_switches(settings.caddie_voice, settings.commentary, settings.music)
 	Platform.haptics_on = settings.haptics
 	scenery.units = settings.units
+	updater.set_wanted(settings.check_updates)
 
 
 func _load_settings() -> void:

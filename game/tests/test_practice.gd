@@ -244,6 +244,22 @@ func test_panel_starts_afresh_and_names_people() -> void:
 	g.queue_free()
 
 
+## Menus only offer these for rounds, but the daily hole has to be the same test for everyone.
+func test_daily_flag_moves_and_allows_no_second_chance() -> void:
+	var moved := 0
+	for i in 10:
+		var config := _config(&"daily")
+		config.day = "2027-03-%02d" % (i + 1)
+		var course := DailyChallenge.prepare(config)
+		var rules := Practice.rules_for(config)
+		rules.start(course, _players(1), config)
+		var own := course.hole(config.holes[0]).pin
+		moved += int(rules.hole().pin != own)
+		check(course.surface_at(rules.hole().pin.x, rules.hole().pin.y) == Surface.GREEN, "%s: on the green" % config.day)
+		check(rules.mulligans_left("p0") == 0 and config.gimme_m == 0.0, "no mulligans or gimmes")
+	check(moved >= 5, "the flag moves on most days: %d of 10" % moved)
+
+
 func test_contest_holes_on_every_course() -> void:
 	for file in DirAccess.get_files_at(CourseLibrary.BUILTIN):
 		var c := CourseLibrary.read_file(CourseLibrary.BUILTIN.path_join(file))
@@ -274,8 +290,12 @@ func test_same_date_same_challenge() -> void:
 		var one := DailyChallenge.prepare(a)
 		var two := DailyChallenge.prepare(b)
 		check(a.holes == b.holes and a.holes.size() == 1 and a.course_id == b.course_id, "%s: same hole" % day)
-		var pin := one.hole(a.holes[0]).pin
-		check(pin == two.hole(b.holes[0]).pin, "same flag")
+		var first := Practice.rules_for(a)
+		var second := Practice.rules_for(b)
+		first.start(one, _players(1), a)
+		second.start(two, _players(1), b)
+		var pin := first.hole().pin
+		check(pin == second.hole().pin, "same flag")
 		check(one.surface_at(pin.x, pin.y) == Surface.GREEN, "on the green")
 		pins[pin] = true
 	check(pins.size() == 6, "a new one every day")

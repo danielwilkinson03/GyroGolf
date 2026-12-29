@@ -29,6 +29,7 @@ func start(p_course: CourseData, p_players: Array[PlayerInfo], p_config: RoundCo
 	super(p_course, p_players, p_config)
 	var chosen := hole_numbers[0] if not p_config.holes.is_empty() else best_hole(course, config.mode)
 	hole_numbers = PackedInt32Array([chosen])
+	_set_up.clear()
 	_tee_off()
 
 

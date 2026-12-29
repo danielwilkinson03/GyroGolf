@@ -14,8 +14,6 @@ func build() -> void:
 		if not play.turn.putting and play.turn.stroke > 1 and ui.config.mode not in Practice.CONTESTS:
 			var cost := "Two penalty strokes to get out of the bunker, or one if you must play again from the same spot." if play.turn.lie == Surface.BUNKER else "One penalty stroke. You play from a fair spot nearby."
 			left.add_child(_item("Unplayable ball, take a drop", _ask.bind("Take a drop?", cost, "Drop the ball", &"drop")))
-		if play.turn.mulligans_left > 0 and ui.is_local(play.turn.mulligan_for):
-			left.add_child(_item("Take a mulligan", _ask.bind("Take that shot again?", "Your last shot won't count. Mulligans left: %d." % play.turn.mulligans_left, "Take it again", &"mulligan")))
 		if ui.config.mode in Practice.CONTESTS:
 			left.add_child(_item("Skip my other tries", _ask.bind("Skip your other tries?", "Your best so far still counts.", "Skip them", &"pick_up")))
 		else:

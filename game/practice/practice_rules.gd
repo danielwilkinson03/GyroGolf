@@ -28,6 +28,7 @@ func flies_over() -> bool:
 func start(p_course: CourseData, p_players: Array[PlayerInfo], p_config: RoundConfig) -> void:
 	super(p_course, p_players.slice(0, 1), p_config)
 	hole_numbers.clear()
+	_set_up.clear()
 	for h in course.holes:
 		hole_numbers.append(h.number)
 	set_spot({ kind = &"range", target = 2 } if config.mode == &"range" else { kind = &"putt", distance_m = 3.048, slope = &"flat", way = &"uphill" })

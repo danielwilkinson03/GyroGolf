@@ -9,7 +9,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 |---|---|---|
 | `contracts/` | all the shared data types | Data only, and `BackgroundWork` for running slow work on a thread. Shared: see "Changing a contract" |
 | `app/` | `App`, `Game`, `PerformanceGuard`, `Companion` | `App` wires everything together. `Game` runs a round and owns the truth. `PerformanceGuard` sets the picture quality and frame limit, and logs speed and heat |
-| `platform/` + `/android/` | `Platform` (autoload) | Motion sensors, vibration, casting, heat, logs, sharing, QR links |
+| `platform/` + `/android/` | `Platform` (autoload), `Updater` | Motion sensors, vibration, casting, heat, logs, sharing, QR links, finding a newer version |
 | `swing/` | `SwingDetector`, `Calibration` | Motion samples in, `SwingResult` out |
 | `physics/` | `BallPhysics`, `Clubs`, `Caddie` | Swing to ball flight, bounce, roll; club advice and preview |
 | `rules/` | `RoundRules` | Turn order, penalties, formats, scorecard |
@@ -18,7 +18,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | `render/`, `assets/`, `/art/` | `CourseView` | Ground, grass, trees, water, sky, rain, and all models and materials, including the golfer |
 | `stage/` | `ShotStage` | Cameras, balls, tracer, aim line, flyover, placing and animating the golfer |
 | `ui/` | `GameUi` | Every menu, read-out and screen |
-| `audio/` | `GameAudio` | Sound |
+| `audio/` | `GameAudio` | Sound effects, the talking caddie, the commentator and the music |
 | `net/` | `Session` | Several phones in one round |
 | `practice/` | `Practice`, `PracticeBook`, `PracticePanel`, `PracticeScenery` | Driving range, putting green, contests, daily challenge: everything played with a `RoundConfig.mode` other than `round` |
 | `coach/` | `SwingCoach`, `ClubDistances` | The player's own distances, advice, swing replay |
@@ -40,10 +40,10 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 | `swing_state` | player_id, state: idle, arming, address, back, down, missed. text: a short tip after missed |
 | `practice` | like `shot`, for a ghost ball; nothing is recorded |
 | `shot` | player_id, club_id, aim_deg, swing (SwingResult), shot (ShotResult). The stage plays it, then says `shot_finished` |
-| `outcome` | player_id, strokes, penalty, message, lie, pos, done; optional gimme; from practice and contests also mark_m (distance to the flag, or of the drive; -1 if it does not count), best_m and new_best (contests; everyone's tries so far are in the TurnInfo), side_m, tries and holed (practice ground). Shown 1.8 s |
+| `outcome` | player_id, strokes, penalty, message, lie, pos, done; optional gimme, and mulligan when the last shot was taken back; from practice and contests also mark_m (distance to the flag, or of the drive; -1 if it does not count), best_m and new_best (contests; everyone's tries so far are in the TurnInfo), side_m, tries and holed (practice ground). Shown 1.8 s |
 | `scorecard`, `round_over` | see `RoundRules.scorecard()`; contest rows also have marks and best_m, and the card has tries |
 
-`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `update` (version: a newer one is ready), `coach` (the swing coach's report), `replay` (playing, angles, angle, slow), `video` (fraction, done, ok, error), `leaderboard` (title, round, rounds, cut, rows [{position, name, to_par, thru, today, you}]), `device` (thermal, battery, charging, power_saver).
+`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `update` (version: a newer one is ready, or "" for none), `coach` (the swing coach's report), `replay` (playing, angles, angle, slow), `video` (fraction, done, ok, error), `leaderboard` (title, round, rounds, cut, rows [{position, name, to_par, thru, today, you}]), `device` (thermal, battery, charging, power_saver).
 
 ### Commands to `Game`
 From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state, text}, `swing` {swing, practice}, `drop` (unplayable), `pick_up`. From whoever `TurnInfo.mulligan_for` names: `mulligan`.
@@ -58,8 +58,11 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - **Other things than a round** (`RoundConfig.mode`) run in the same `Game`. `Practice.rules_for` gives rules that extend `RoundRules` and override what differs; `saves()` false keeps them away from the saved round, `flies_over()` false skips the flyover. The driving range and greens are one built course, `PracticeGround`, with a hole for every target. Contests also work with other phones, which see the tries, the leader and the result; the practice ground and the daily challenge are for one phone.
 - **The daily challenge** has no server: `DailyChallenge` works out the hole, the weather and (with `FlagPicker`) the flag from the date alone. Changing how it picks, or changing a built-in course, changes the challenge for that version of the game, so friends need the same version.
 - **Computer golfers** are players with `PlayerInfo.rival` set. `Rivals` sends their swings to `Game.command` with their id. Nobody else can play for them, and players from other phones never have it set.
+- **Mulligans**: `RoundRules` keeps how things stood before the last shot and goes back to it. Allowed until the next player starts a swing, and after the hole's last shot from the scorecard.
+- **Team formats** (scramble, best ball): `RoundRules.teams` says who plays with whom, from `RoundConfig.teams`. A scorecard row is then a team, with each player's own card in `members`. In a scramble every team mate's entry in `balls` moves to the best ball once all have played.
+- **Chosen weather and light**: `WeatherService.for_round` puts the sun where it is at that time of day, today, at the course.
 - **The flag** may stand somewhere else than on the course's own spot. Use the hole from the `hole` event or `RoundRules.hole()`, never `course.hole(n).pin`.
-- **Clubs**: `Clubs.ORDER` is every club there is; `Clubs.bag(player)` is what this player carries.
+- **Clubs**: `Clubs.ORDER` is every club there is; `Clubs.bag(player)` is what this player carries, at most 14 with the putter. `Clubs.family(id)` says how a club looks, swings and sounds.
 - **Saved files**: `Store.save_piece("name", {…})` for anything the player would miss. A backup takes that whole folder and the settings.
 - **Pictures of screens**: add `tests/gallery_<piece>.gd` with a static `scenes(gallery)`, and the tests and `tools/ui_pictures.sh` find it.
 
@@ -76,15 +79,31 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - **Multiplayer is several phones on one Wi-Fi or hotspot, or passing one phone around.** The host's phone runs `Game` and is the one that casts. Up to 4 players.
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.
 - **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
-- **Outside services** (HTTPS only): `nominatim.openstreetmap.org` for course search, `overpass.private.coffee` (first, it welcomes apps) or `overpass-api.de` for course maps, `s3.amazonaws.com/elevation-tiles-prod` for heights, `dataforgood-fb-data.s3.amazonaws.com` for tree heights, `api.open-meteo.com` for weather. Google Play services supplies the QR scanner and may send Google its own usage statistics.
+- **Outside services** (HTTPS only): `nominatim.openstreetmap.org` for course search, `overpass.private.coffee` (first, it welcomes apps) or `overpass-api.de` for course maps, `s3.amazonaws.com/elevation-tiles-prod` for heights, `dataforgood-fb-data.s3.amazonaws.com` for tree heights, `api.open-meteo.com` for weather, `api.github.com` to see if a newer version of the game is out. Google Play services supplies the QR scanner and may send Google its own usage statistics.
 
 ## The golfer model
 `stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).
-- `assets/golfer/golfer.glb` clips: `idle`, `celebrate`, `react_bad`, and `address_` and `swing_` for each of `driver`, `iron`, `chip`, `putt`.
+- `assets/golfer/golfer.glb` (a man) and `golfer_b.glb` (a woman) have the same parts and clips: `idle`, `celebrate`, `react_bad`, and `address_` and `swing_` for each of `driver`, `iron`, `chip`, `putt`.
 - Every swing clip: 0.0 s address, 1.0 top, 1.25 impact, 2.2 finish, held to 3.0.
-- `Golfer.wear(look, shirt)` on the model's root picks skin, hair, cap and trousers from 8 looks (any whole number, such as the player's place) and dyes the shirt in the player's colour.
+- `Golfer.create(body)` makes one. `dress(player, place)` shows the player's own design (`PlayerInfo.look`), or one of 8 ready-made looks by place in the round if they have none. `wear(look, shirt)` is a ready-made look for scenery. The choices are the tables at the top of `golfer.gd`; an unknown name from a newer app shows the first one.
+- Looks and bags travel in `round`, so every phone and the TV dress each golfer the same.
 - Three detail levels swap by distance from the camera (`Golfer.DETAIL_ENDS`). Everything is at most 35,000 triangles up close.
 - Bone `club`: origin at the butt of the grip, +Y down the shaft, face toward -Z at address. Club models in `assets/items/club_*.glb` use the same origin and axes.
+
+## The swing coach
+- `SwingCoach` stays on this phone. It pairs a swing the detector just measured with the `shot` event that follows, so practice swings, test swings and other phones' shots never count.
+- Distances are what each swing would give on a calm day from a level fairway, worked out again with `BallPhysics`, so wind and lies don't blur the averages.
+- Advice needs 8 swings and a fault that most of them share. Limits are at the top of `swing_advice.gd`.
+- The replay's club follows the measurement; the hands and body come from the golfer's swing clip at the moment its club has turned as far. The path is approximate and the screen says so.
+- The caddie takes `PlayerInfo.club_power` into account once there are 5 full swings. It travels with the player, so it also works on a guest's turn. It decides which clubs reach; the strength asked for on a part swing is always the measured one that gets there. 100% stays the player's own full swing.
+- Setting up the swing again starts distances and advice afresh, because it changes what counts as 100% and as straight.
+- Saved as the piece `swings`: 20 swings a club, plus the last movement and the best of each kind, for at most 12 people told apart by name. Damaged parts are left out when it opens.
+
+## Voices and music
+- Every line is a recording in the app (`audio/voice/`), so nothing is synthesised on the phone and it works offline. `source/make_voices.py` holds the words and makes the recordings and `voice_lines.gd`.
+- `Booth` is the one microphone: the caddie and the commentator queue there, so they can't overlap. It starts nothing new once a player gets ready to swing, is silent from the address on, and doesn't reuse a recording within 4 holes. Facts, such as distances, are exempt.
+- `CaddieVoice` speaks before a shot and `Commentary` after it. Both only read events. The caddie tells no more than the screen: on pro difficulty nothing about wind or slope.
+- With several phones, only the host's phone, the one on the TV, has commentary and music, and each phone's caddie talks to its own player.
 
 ## Several phones in one round
 The guide to the messages is at the top of `game/net/session.gd`. What the other pieces need to know:

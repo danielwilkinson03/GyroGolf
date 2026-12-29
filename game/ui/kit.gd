@@ -24,8 +24,9 @@ const TEXT_BOLD := preload("fonts/barlow_semibold.ttf")
 const NARROW := preload("fonts/condensed_semibold.ttf")
 const NARROW_BOLD := preload("fonts/condensed_bold.ttf")
 
-const FORMATS := { &"stroke": "Stroke play", &"match": "Match play", &"skins": "Skins", &"stableford": "Stableford" }
-const WEATHERS := { &"live": "Live", &"calm": "Calm", &"windy": "Windy", &"wet": "Wet" }
+const FORMATS := { &"stroke": "Stroke play", &"match": "Match play", &"skins": "Skins", &"stableford": "Stableford", &"scramble": "Scramble", &"best_ball": "Best ball" }
+const TEAM_FORMATS: Array[StringName] = [&"scramble", &"best_ball"]
+const WEATHERS := { &"live": "Live", &"calm": "Calm", &"windy": "Windy", &"wet": "Wet", &"own": "Your own" }
 
 
 static func theme() -> Theme:
@@ -237,6 +238,36 @@ static func choice(options: Dictionary, current: Variant, changed: Callable) -> 
 		var b := button(options[value], changed.bind(value), "Choice")
 		b.toggle_mode = true
 		b.button_group = group
+		b.button_pressed = value == current
+		flow.add_child(b)
+	grow(flow)
+	return flow
+
+
+## One colour out of a few. options: value -> Color. changed(value).
+static func swatches(options: Dictionary, current: Variant, changed: Callable) -> HFlowContainer:
+	var flow := HFlowContainer.new()
+	var group := ButtonGroup.new()
+	var check := preload("res://ui/icons/check.svg")
+	for value: Variant in options:
+		var color: Color = options[value]
+		var b := button("", changed.bind(value))
+		b.toggle_mode = true
+		b.button_group = group
+		var off := box(color)
+		off.border_color = LINE               # so a dark colour shows against the backing
+		off.set_border_width_all(3)
+		var on := off.duplicate()
+		on.border_color = CHALK
+		on.set_border_width_all(6)
+		for state in ["normal", "hover"]:
+			b.add_theme_stylebox_override(state, off)
+		for state in ["pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(state, on)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		for state in ["icon_normal_color", "icon_pressed_color", "icon_hover_color", "icon_hover_pressed_color"]:
+			b.add_theme_color_override(state, INK if color.get_luminance() > 0.35 else CHALK)
+		b.toggled.connect(func(pressed: bool) -> void: b.icon = check if pressed else null)
 		b.button_pressed = value == current
 		flow.add_child(b)
 	grow(flow)

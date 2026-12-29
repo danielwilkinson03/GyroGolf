@@ -38,6 +38,8 @@ var putting := false
 var armed := false
 ## Of the last swing: see SwingProfile.lift_bias_deg.
 var lift_deg := 0.0
+## The movement of the last swing, for the swing coach.
+var last_track: SwingTrack
 
 var _phase: StringName = &"settling"    ## what the player has been told
 var _tracks: Array[SwingTrack] = []     ## oldest first, at most two
@@ -179,6 +181,7 @@ func _report() -> void:
 			armed = false
 			_tracks.clear()
 			lift_deg = track.lift_deg
+			last_track = track
 			swung.emit(track.result)
 			return
 		if track.phase == SwingTrack.Phase.FAILED:

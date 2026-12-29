@@ -36,8 +36,8 @@ static func course_id(day: String) -> String:
 	return str(_pick(day, ids)).get_basename()
 
 
-## Slow: call from a worker thread. The course with the day's flag in place and `holes` in `config`
-## filled in, or null if it can't be read.
+## Slow: call from a worker thread. The day's course, or null if it can't be read. Fills in its
+## hole and flag in `config`.
 static func prepare(config: RoundConfig) -> CourseData:
 	if not is_day(config.day):
 		config.day = today()
@@ -45,11 +45,11 @@ static func prepare(config: RoundConfig) -> CourseData:
 	if not course:
 		return null
 	var number: int = _pick(config.day, course.holes.map(func(h: HoleData) -> int: return h.number))
-	var hole := course.hole(number)
-	hole.pin = FlagPicker.pick(course, hole, _number(config.day, "flag") & 0x7fffffff)
 	config.course_id = course.id
 	config.holes = PackedInt32Array([number])
 	config.format = &"stroke"
+	# Never 0, which would leave the flag where it is.
+	config.pin_seed = 1 + _number(config.day, "flag") % 1000000000
 	# The day brings its own, see weather(). This only keeps the game from asking for the real one.
 	config.weather = &"calm"
 	return course

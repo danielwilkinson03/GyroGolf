@@ -101,7 +101,9 @@ static func event(name: StringName, data: Dictionary) -> Dictionary:
 			ok = not data.holes.is_empty() and not data.rows.is_empty() and data.get("summary") is String and data.holes.all(func(h: Variant) -> bool: return h is Dictionary and h.get("number") is int and h.get("par") is int) \
 				and data.rows.all(func(r: Variant) -> bool: return r is Dictionary and r.get("id") is String and r.get("name") is String \
 					and r.get("scores") is Dictionary and r.get("total") is int and r.get("to_par") is int \
-					and r.get("color") is Color and _numbers(r.get("marks", [])) and _number(r.get("best_m", 0.0)) and r.get("picked_up", []) is Array)
+					and r.get("color") is Color and _numbers(r.get("marks", [])) and _number(r.get("best_m", 0.0)) and r.get("picked_up", []) is Array \
+					and r.get("members", []) is Array and r.get("members", []).all(func(m: Variant) -> bool: return m is Dictionary \
+						and m.get("name") is String and m.get("scores") is Dictionary and m.get("picked_up") is Array))
 	return out if ok else {}
 
 
