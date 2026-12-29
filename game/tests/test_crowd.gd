@@ -247,3 +247,20 @@ func test_the_rounds_own_settings_are_left_alone() -> void:
 	await crowd.show_hole(course.holes[-1], PackedVector3Array())
 	check(config.holes.is_empty(), "\"all holes\" stays \"all holes\"")
 	crowd.queue_free()
+
+
+func test_the_grass_makes_way_on_high_quality() -> void:
+	var view := CourseView.new()
+	add_child(view)
+	await view.load_course(course)
+	view.set_quality(&"high")
+	var full := view._grass.density
+	var w := WeatherState.new()
+	w.sun_elevation_deg = 40.0
+	await view.set_weather(w)
+	view.show_hole(course.holes[-1])
+	check(await wait_until(func() -> bool: return view._crowd.visible, 10.0), "a crowd at the last green")
+	check(view._grass.density < full, "fewer blades with a crowd")
+	view.show_hole(course.holes[0])
+	check(view._grass.density == full, "all of them without")
+	view.queue_free()

@@ -6,7 +6,8 @@ extends Node3D
 
 const KINDS := 6              ## models in assets/crowd
 const LEVELS := 4             ## detail levels of each
-const LEVEL_ENDS: Array[float] = [12.0, 26.0, 55.0]      ## metres
+const LEVEL_ENDS: Array[float] = [12.0, 24.0, 42.0]      ## metres
+const STAND_ENDS: Array[float] = [32.0, 130.0]
 const NEAREST := 14           ## at most this many at full detail
 const SHADOW_END := 60.0
 const FARTHEST := 420.0
@@ -59,7 +60,7 @@ func _make() -> void:
 		for level in LEVELS:
 			var mesh: Mesh = (scene.find_child("lod%d" % level) as MeshInstance3D).mesh
 			_groups.append(_group(mesh))
-			if level == 2:
+			if level == LEVELS - 1:
 				casters.append(_group(mesh))
 				casters[-1].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		scene.free()
@@ -131,6 +132,12 @@ func show_hole(hole: HoleData, others: PackedVector3Array) -> void:
 		var node: Node3D = load("res://assets/items/grandstand.glb").instantiate()
 		node.position = stand.at
 		node.rotation.y = atan2(-stand.facing.x, -stand.facing.y)
+		# Every closing green shows them whole, so they lose detail sooner than other course items.
+		var detail: Array[Node] = [node.find_child("lod0"), node.find_child("lod1"), node.find_child("lod2")]
+		detail[0].visibility_range_end = STAND_ENDS[0]
+		detail[1].visibility_range_begin = STAND_ENDS[0]
+		detail[1].visibility_range_end = STAND_ENDS[1]
+		detail[2].visibility_range_begin = STAND_ENDS[1]
 		add_child(node)
 		_stands.append(node)
 	var ropes := PackedFloat32Array()

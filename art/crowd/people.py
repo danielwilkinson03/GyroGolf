@@ -8,6 +8,7 @@ shader mixes them (game/render/shaders/crowd.gdshader):
   TEXCOORD_2 to 7, read by Godot as CUSTOM0 to 2: seated, clapping with hands apart, hands together, arms in the air.
 Vertex colour: r = layer of people.png / 32, g = what it is / 8 (0 as it is, 1 skin, 2 shirt, 3 trousers, 4 hair,
 5 cap), b = how much it turns with the head.
+Keep "Generate LODs" off in the .import files: Godot would then count a whole group as one person in its drawing cost.
 Each file has four detail levels, lod0 to lod3. The origin is the ground under the hips; people look towards -z.
 """
 import sys

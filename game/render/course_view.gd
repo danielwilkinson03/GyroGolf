@@ -36,6 +36,7 @@ func _init() -> void:
 	add_child(_falling)
 	for node: Node in [_items, _clouds, _beams, _wildlife, _company, _crowd, _work]:
 		add_child(node)
+	_crowd.visibility_changed.connect(_set_grass)
 	_set_sky(_weather)
 
 
@@ -152,6 +153,12 @@ func shot_time(t: float) -> void:
 	_crowd.shot_time(t)
 
 
+## On a hole with spectators the farthest ring of grass blades goes, so both fit in what a phone can draw.
+func _set_grass() -> void:
+	if _grass:
+		_grass.density = { &"low": 0.25, &"medium": 0.5 }.get(_quality, 0.5 if _crowd.visible else 1.0)
+
+
 ## low, medium or high. The game lowers it when the phone gets hot or slow.
 func set_quality(level: StringName) -> void:
 	_quality = level
@@ -171,15 +178,14 @@ func set_quality(level: StringName) -> void:
 		if _grass:
 			_grass.hide()
 			_grass.set_process(false)
-	if _grass:
-		_grass.density = [0.25, 0.5, 1.0][step]
+	_crowd.set_level(step)
+	_set_grass()
 	if _trees:
 		_trees.set_reach([0.55, 0.75, 1.0][step])
 	if _undergrowth:
 		_undergrowth.set_reach([0.4, 0.75, 1.0][step])
 	_wildlife.set_level(step)
 	_company.set_level(step)
-	_crowd.set_level(step)
 	_beams.allowed = step > 0
 	_light.set_shadow_reach([50.0, 70.0, 85.0][step])
 	if is_inside_tree():
