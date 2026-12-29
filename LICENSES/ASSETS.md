@@ -30,7 +30,7 @@ The models in `game/assets/items/` are original, made by the scripts in `art/ite
 | Used on | Poly Haven asset |
 |---|---|
 | Bridge | https://polyhaven.com/a/rough_wood |
-| Bench, litter bin, tee peg, clubhouse door | https://polyhaven.com/a/oak_veneer_01 |
+| Bench, litter bin, tee peg, clubhouse door, ball tray on the driving range | https://polyhaven.com/a/oak_veneer_01 |
 | Clubhouse stone | https://polyhaven.com/a/rustic_stone_wall_02 |
 | Clubhouse roof | https://polyhaven.com/a/roof_slates_02 |
 | Clubhouse terrace | https://polyhaven.com/a/grey_stone_path |
