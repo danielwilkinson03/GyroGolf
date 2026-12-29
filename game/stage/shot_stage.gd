@@ -6,6 +6,7 @@ extends Node3D
 signal flyover_finished
 signal shot_finished                    ## the ball has stopped on screen
 signal told(name: StringName, data: Dictionary)   ## `replay` and `video`, for this phone's screen
+signal replay_moved(shot: ShotResult, t: float)   ## the same for a shot shown again; null when it ends
 signal shot_time(t: float)              ## each frame while a shot plays, 0 = impact
 
 const FAR := 2500.0
@@ -56,6 +57,7 @@ func _ready() -> void:
 	add_child(camera)
 	add_child(_live)
 	add_child(_replay)
+	_replay.moved.connect(replay_moved.emit)
 	add_child(_work)
 	add_child(_video)
 	_video.progress.connect(func(f: float) -> void: told.emit(&"video", { fraction = f, done = false }))

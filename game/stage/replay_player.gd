@@ -2,6 +2,8 @@ class_name ReplayPlayer
 extends Node3D
 ## Shows a planned replay on the course: its own golfer, ball and tracer, and the camera it is given.
 
+signal moved(shot: ShotResult, t: float)   ## each step of the replay; null when it ends
+
 var replay: ShotReplay
 var plan: ReplayDirector.Plan
 var clock := 0.0                    ## screen time since the replay began
@@ -46,6 +48,7 @@ func end() -> void:
 	visible = false
 	_speaker.stop()
 	_show.clear()
+	moved.emit(null, 0.0)
 
 
 func finished() -> bool:
@@ -63,6 +66,7 @@ func advance(seconds: float, camera: Camera3D, real_seconds := seconds) -> void:
 	_show.pace = (t - before) / real_seconds if real_seconds > 0.0 else 1.0
 	_show.show_at(t, camera)
 	_golfer.pose(t)
+	moved.emit(replay.shot, t)
 	# The camera that flies after the ball passes right by the golfer.
 	_golfer.visible = camera.global_position.distance_to(_golfer.global_position + Vector3.UP) > 2.4
 	while _next_cue < _cues.size() and _cues[_next_cue].at <= clock:

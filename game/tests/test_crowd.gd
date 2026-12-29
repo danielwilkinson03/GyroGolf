@@ -264,3 +264,30 @@ func test_the_grass_makes_way_on_high_quality() -> void:
 	view.show_hole(course.holes[0])
 	check(view._grass.density == full, "all of them without")
 	view.queue_free()
+
+
+func test_a_grandstand_never_hides_a_replay() -> void:
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.make_current()
+	var last: HoleData = course.holes[-1]
+	var crowd := await _crowd(last)
+	check(not crowd._plan.stands.is_empty(), "the last green has a stand")
+	var pin := course.pin_position(last)
+	crowd.handle_event(&"turn", _turn(pin + Vector3(3, 0, 0), pin, true).to_dict())
+	var stand: Dictionary = crowd._plan.stands[0]
+	# From right behind the stand, looking at a ball on the green.
+	camera.look_at_from_position(stand.at - Vector3(stand.facing.x, 0, stand.facing.y) * 14.0 + Vector3.UP * 1.5, pin)
+	var again := _shot(pin + (pin - stand.at), pin)
+	crowd.replay_moved(again, 1.0)
+	await tree.process_frame
+	await tree.process_frame
+	check(not crowd._stands[0].visible, "out of the way")
+	check(_watched(crowd).is_equal_approx(again.position_at(1.0)), "they watch the replay")
+	crowd.replay_moved(null, 0.0)
+	camera.look_at_from_position(pin + Vector3.UP * 2.0, stand.at)
+	await tree.process_frame
+	await tree.process_frame
+	check(crowd._stands[0].visible, "back afterwards")
+	crowd.queue_free()
+	camera.queue_free()

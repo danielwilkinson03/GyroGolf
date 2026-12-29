@@ -153,6 +153,11 @@ func shot_time(t: float) -> void:
 	_crowd.shot_time(t)
 
 
+## Each frame while a shot is shown again; `shot` is null when that ends.
+func replay_moved(shot: ShotResult, t: float) -> void:
+	_crowd.replay_moved(shot, t)
+
+
 ## On a hole with spectators the farthest ring of grass blades goes, so both fit in what a phone can draw.
 func _set_grass() -> void:
 	if _grass:

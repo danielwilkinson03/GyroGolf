@@ -34,6 +34,8 @@ var _at_rest := false
 var _stopped_at := Vector3.INF                           ## where the last shot ended, until the next turn
 var _outcome := {}
 var _ball := Vector3.INF                                 ## what to keep clear of people: where the shot is played from
+var _replay: ShotResult                                  ## a shot being shown again
+var _replay_at := Vector3.INF                            ## where its ball is now
 var _over_ball := false                                  ## a player is about to swing
 var _clap := Vector2.ZERO                                ## how strong and how many seconds more
 var _cheer := Vector2.ZERO
@@ -193,6 +195,14 @@ func shot_time(t: float) -> void:
 			_react()
 
 
+## A replay changes nothing for the crowd, but they watch it and keep out of its cameras' way.
+func replay_moved(shot: ShotResult, t: float) -> void:
+	if shot != _replay:
+		_look_again()
+	_replay = shot
+	_replay_at = shot.position_at(t) if shot else Vector3.INF
+
+
 func _forget_shot() -> void:
 	_shot = null
 	_at_rest = false
@@ -299,7 +309,9 @@ func _process(delta: float) -> void:
 	_fade(&"sorry", _groan.x if _groan.y > 0.0 else 0.0, delta * 3.0)
 	_fade(&"still", float(quiet), delta * 1.5)
 	_material.set_shader_parameter(&"chilly", _cold)
-	if _turn and not _shot:
+	if _replay:
+		_watch(_replay_at)
+	elif _turn and not _shot:
 		_watch(_stopped_at if _stopped_at.is_finite() else _turn.ball)
 	_sound.murmur = 0.0 if quiet else _nearness()
 	var now := camera.global_transform
@@ -322,11 +334,12 @@ func _regroup(camera: Camera3D) -> void:
 	var narrow := ahead.length() > 0.5
 	ahead = ahead.normalized()
 	var limit := cos(minf(deg_to_rad(camera.fov) * 0.95 + 0.25, 2.6))
-	var pin := _turn.pin if _turn else Vector3.INF
-	var target := _shot.end if _shot else _ball if _ball.is_finite() else from
+	var ball := _replay.points[0] if _replay else _ball
+	var pin := _turn.pin if _turn and not _replay else Vector3.INF
+	var target := _replay.end if _replay else _shot.end if _shot else _ball if _ball.is_finite() else from
 	var gone: Array[bool] = []
 	for i in _stands.size():
-		gone.append(blocks(_plan.stands[i], from, target) or (_ball.is_finite() and blocks(_plan.stands[i], _ball, pin)))
+		gone.append(blocks(_plan.stands[i], from, target) or blocks(_plan.stands[i], from, _replay_at) or (ball.is_finite() and blocks(_plan.stands[i], ball, pin)))
 		_stands[i].visible = not gone[i]
 	var buffers: Array[PackedFloat32Array] = []
 	buffers.resize(_groups.size())
@@ -343,7 +356,7 @@ func _regroup(camera: Camera3D) -> void:
 		var away := view.distance_to(p)
 		if away > FARTHEST or (narrow and away > 6.0 and (p - view).dot(ahead) < away * limit):
 			continue
-		if person.stand < 0 and (_in_line(at, from, target, 0.9) or (_ball.is_finite() and (_in_line(at, _ball, pin, 2.5) or Heading.dist(at, _ball) < 5.0))):
+		if person.stand < 0 and (_in_line(at, from, target, 0.9) or (ball.is_finite() and (_in_line(at, ball, pin, 2.5) or Heading.dist(at, ball) < 5.0))):
 			continue
 		var level := 0
 		while level < LEVELS - 1 and away > LEVEL_ENDS[level]:
