@@ -60,6 +60,8 @@ var _hosting := false
 
 var _outcome := {}                     ## what the ending sounds need, held until the ball is at rest
 
+## yards or metres, for what the caddie says.
+var units: StringName = &"yards"
 
 func _ready() -> void:
 	_make_bus(EFFECTS)
@@ -188,6 +190,11 @@ func shot_time(t: float) -> void:
 		_at_rest = true
 		if not _outcome.is_empty():
 			_finish_shot()
+
+
+## Three separate switches from the settings. STUB: group 5.
+func set_switches(_caddie: bool, _commentary: bool, _music: bool) -> void:
+	pass
 
 
 func set_volume(effects: float, ambience: float) -> void:
