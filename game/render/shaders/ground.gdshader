@@ -162,7 +162,7 @@ void fragment() {
 	// Mown turf.
 	vec2 mow = texture(course_mow, uv).rg * 2.0 - 1.0;
 	float stripes = length(mow) > 0.3 ? 1.0 : 0.3;      // very short means faint, as on a links
-	stripes *= 1.0 - 0.6 * course_season.w;             // brown grass barely shows them
+	stripes *= 1.0 - 0.6 * course_season.w * (1.0 - course_sown);             // brown grass barely shows them
 	float stripe_width = length(mow) > 0.75 || length(mow) < 0.3 ? 5.5 : 1.3;
 	mow = length(mow) > 0.03 ? normalize(mow) : vec2(0.0, 1.0);
 	vec2 cross_mow = vec2(-mow.y, mow.x);
