@@ -105,6 +105,22 @@ await page.click('#go');
 const holed = await finished;
 await picture('9-last');
 const memory = await page.evaluate(() => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null));
+// Files the browser really kept, by asking after the page has closed and opened again.
+await page.reload();
+const kept = await page.evaluate(async () => {
+	const names = [];
+	for (const { name } of await indexedDB.databases()) {
+		const db = await new Promise((done) => { const ask = indexedDB.open(name); ask.onsuccess = () => done(ask.result); });
+		for (const store of db.objectStoreNames) {
+			const ask = db.transaction(store).objectStore(store).getAllKeys();
+			names.push(...await new Promise((done) => { ask.onsuccess = () => done(ask.result); }));
+		}
+	}
+	return names.filter((n) => /GyroGolf\//.test(n) && !/shader_cache|logs/.test(n)).map((n) => n.split('GyroGolf/')[1]);
+});
+console.log(`kept after closing the page: ${kept.join(', ') || 'nothing'}`);
+if (!kept.some((n) => /\.dat$/.test(n)) || kept.some((n) => /\.(new|part)$/.test(n))) faults.push('saved files were not kept');
+
 await browser.close();
 server.close();
 console.log(`reached: ${reached.join(', ')}; page memory ${memory} MB; ${faults.length} faults`);
