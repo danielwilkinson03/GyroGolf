@@ -96,7 +96,7 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - `SwingCoach` stays on this phone. It pairs a swing the detector just measured with the `shot` event that follows, so practice swings, test swings and other phones' shots never count.
 - Distances are what each swing would give on a calm day from a level fairway, worked out again with `BallPhysics`, so wind and lies don't blur the averages.
 - Advice needs 8 swings and a fault that most of them share. Limits are at the top of `swing_advice.gd`.
-- The replay's club follows the measurement; the hands and body come from the golfer's swing clip at the moment its club has turned as far. The path is approximate and the screen says so.
+- The replay's club follows the measurement; the hands and body come from the golfer's swing clip at the moment its club has turned as far. The path is approximate and the screen says so. The golfer is the player's own, saved with their swings.
 - The caddie takes `PlayerInfo.club_power` into account once there are 5 full swings. It travels with the player, so it also works on a guest's turn. It decides which clubs reach; the strength asked for on a part swing is always the measured one that gets there. 100% stays the player's own full swing.
 - Setting up the swing again starts distances and advice afresh, because it changes what counts as 100% and as straight.
 - Saved as the piece `swings`: 20 swings a club, plus the last movement and the best of each kind, for at most 12 people told apart by name. Damaged parts are left out when it opens.
