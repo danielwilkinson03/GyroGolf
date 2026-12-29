@@ -35,7 +35,7 @@ func _init() -> void:
 func start(p_course: CourseData, players: Array[PlayerInfo], config: RoundConfig, p_weather: WeatherState) -> void:
 	course = p_course
 	weather = p_weather
-	rules = RoundRules.new()
+	rules = Practice.rules_for(config)
 	rules.start(course, players, config)
 	_announce_round()
 	_begin_hole()
@@ -77,10 +77,7 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 					_swing(swing, args.get("practice") == true)
 		&"drop", &"pick_up":
 			if phase == Phase.AIMING and _may_play(player_id):
-				var result := rules.take_drop(turn.player_id) if name == &"drop" else rules.pick_up(turn.player_id)
-				if not result.is_empty():
-					_turn_serial += 1
-					_finish_stroke(turn.player_id, result)
+				_play_no_shot(turn.player_id, rules.take_drop(turn.player_id) if name == &"drop" else rules.pick_up(turn.player_id))
 		&"mulligan":
 			_mulligan(player_id)
 		&"shot_shown":
@@ -93,6 +90,9 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 				else:
 					phase = Phase.OVER
 					event.emit(&"round_over", rules.scorecard())
+		&"practice_spot":
+			if phase == Phase.AIMING and player_id == "":
+				_move_spot(args)
 		&"remove_player":
 			if player_id == "" and rules and rules.players.size() > 1:
 				_remove_player(str(args.get("id", "")))
@@ -103,12 +103,15 @@ func _mulligan(player_id: String) -> void:
 	if not phase in [Phase.PREPARING, Phase.AIMING, Phase.OUTCOME, Phase.SCORECARD] or _swinging:
 		return
 	var id := rules.mulligan_for()
-	if (player_id != "" and player_id != id) or not rules.take_mulligan(id):
+	if id == "" or not player_id in ["", id]:
 		return
-	_turn_serial += 1
-	# After a shot the next turn is already on its way.
+	var result := rules.take_mulligan(id)
 	if phase != Phase.OUTCOME:
-		_next_turn()
+		_play_no_shot(id, result)
+	elif not result.is_empty():
+		# The next turn is already on its way.
+		result.player_id = id
+		event.emit(&"outcome", result)
 
 
 func _remove_player(id: String) -> void:
@@ -121,6 +124,13 @@ func _remove_player(id: String) -> void:
 			_send_turn()
 	elif phase == Phase.AIMING or phase == Phase.PREPARING:
 		_next_turn()
+
+
+## A drop, pick-up or mulligan. `result` is {} when it wasn't allowed.
+func _play_no_shot(id: String, result: Dictionary) -> void:
+	if not result.is_empty():
+		_turn_serial += 1
+		_finish_stroke(id, result)
 
 
 ## The swing may come from another phone, so its numbers can't be trusted. But a real one must always
@@ -139,7 +149,8 @@ static func _tidy(s: SwingResult) -> bool:
 
 
 func _may_play(player_id: String) -> bool:
-	return player_id == "" or player_id == turn.player_id
+	# Nobody plays for a computer golfer: Rivals sends its shots under its own id.
+	return player_id == turn.player_id or (player_id == "" and rules.player(turn.player_id).rival == &"")
 
 
 func _announce_round() -> void:
@@ -156,7 +167,19 @@ func _begin_hole() -> void:
 		next_weather = null
 	if weather.live and Time.get_unix_time_from_system() - weather.read_at > LIVE_S:
 		weather.live = false
-	event.emit(&"hole", { hole = rules.hole().to_dict(), index = rules.hole_index, count = rules.hole_numbers.size(), weather = weather.to_dict() })
+	event.emit(&"hole", { hole = rules.hole().to_dict(), index = rules.hole_index, count = rules.hole_numbers.size(), weather = weather.to_dict(), fly_over = rules.flies_over() })
+
+
+## Practice moves to another spot, maybe on another hole.
+func _move_spot(args: Dictionary) -> void:
+	var before := rules.hole_index
+	if not rules.set_spot(args):
+		return
+	_turn_serial += 1
+	if rules.hole_index != before:
+		_begin_hole()
+	else:
+		_next_turn()
 
 
 func _next_turn() -> void:
@@ -209,7 +232,7 @@ func _change_setup(name: StringName, args: Dictionary) -> void:
 				s.aim_deg = fposmod(s.aim_deg + delta, 360.0)
 		&"club":
 			var id := StringName(str(args.get("id", "")))
-			if id in Clubs.ORDER:
+			if id in Clubs.bag(rules.player(turn.player_id)):
 				s.club_id = id
 		&"shape":
 			var key := str(args.get("key", ""))

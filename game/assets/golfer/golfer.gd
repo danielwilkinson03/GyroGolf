@@ -55,6 +55,11 @@ func _ready() -> void:
 	wear(0, Color(0.16, 0.29, 0.46))
 
 
+## The player's own design, or the look of their `place` in the round. STUB: group 10 reads player.look.
+func dress(player: PlayerInfo, place: int) -> void:
+	wear(place, player.color)
+
+
 ## look: any whole number, so a player's place in the round will do. shirt: the player's colour.
 func wear(look: int, shirt: Color) -> void:
 	var l := LOOKS[posmod(look, LOOKS.size())]

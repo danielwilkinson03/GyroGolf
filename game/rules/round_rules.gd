@@ -80,6 +80,22 @@ func start(p_course: CourseData, p_players: Array[PlayerInfo], p_config: RoundCo
 	_tee_off()
 
 
+## Whether a round like this is kept to resume later.
+func saves() -> bool:
+	return true
+
+
+## Whether the camera flies over each hole before play.
+func flies_over() -> bool:
+	return true
+
+
+## Practice only: a new place to hit from (plain values, from PracticePanel). May change hole_index.
+## False if nothing changes.
+func set_spot(_args: Dictionary) -> bool:
+	return false
+
+
 ## The hole being played, with the flag where it is today. Use this, not the course's own copy.
 func hole() -> HoleData:
 	if not _set_up.has(hole_index):
@@ -87,7 +103,7 @@ func hole() -> HoleData:
 		if config.pin_seed != 0:
 			var own := h.pin
 			h = HoleData.new().from_dict(h.to_dict())
-			h.pin = PinPlacer.pick(course, h, config.pin_seed)
+			h.pin = FlagPicker.pick(course, h, config.pin_seed)
 			# from_dict shares the course's list, which must not change.
 			h.line = h.line.duplicate()
 			if h.line[-1].distance_to(own) < 1.0:
@@ -140,7 +156,7 @@ func other_balls(player_id: String) -> Dictionary:
 	return out
 
 
-## Records a shot. Returns {strokes, penalty, message, lie, pos, done, gimme}.
+## Records a shot. Returns {strokes, penalty, message, lie, pos, done, gimme}, and mulligan = true after one.
 func apply_shot(player_id: String, shot: ShotResult) -> Dictionary:
 	_before = { player = player_id, balls = balls.duplicate(true), scores = scores.duplicate(true), pickups = pickups.duplicate(true) }
 	var b: Dictionary = balls[player_id]
@@ -174,9 +190,9 @@ func apply_shot(player_id: String, shot: ShotResult) -> Dictionary:
 
 
 ## Who may take their last shot again now, or "". Nobody once someone else has played, dropped or
-## picked up, and nobody whose ball went in.
+## picked up, and nobody whose ball went in. Computer golfers live with their shots.
 func mulligan_for() -> String:
-	if _before.is_empty() or mulligans_left(_before.player) <= 0:
+	if _before.is_empty() or mulligans_left(_before.player) <= 0 or player(_before.player).rival:
 		return ""
 	return _before.player
 
@@ -185,16 +201,19 @@ func mulligans_left(player_id: String) -> int:
 	return maxi(0, config.mulligans - mulligans_used.get(player_id, 0))
 
 
-## Puts everything back to before this player's last shot. False if they may not.
-func take_mulligan(player_id: String) -> bool:
+## Puts everything back to before this player's last shot. Returns the same as apply_shot, or {} if
+## they may not.
+func take_mulligan(player_id: String) -> Dictionary:
 	if player_id == "" or mulligan_for() != player_id:
-		return false
+		return {}
 	balls = _before.balls
 	scores = _before.scores
 	pickups = _before.pickups
 	_before = {}
 	mulligans_used[player_id] += 1
-	return true
+	var result := _result(balls[player_id], 0, "Mulligan. Play it again")
+	result.mulligan = true
+	return result
 
 
 ## The player calls their ball unplayable: a penalty drop at the nearest clear spot, no nearer the
@@ -381,9 +400,10 @@ static func from_dict(p_course: CourseData, d: Dictionary) -> RoundRules:
 	for key: String in blank:
 		if typeof(d.get(key)) != typeof(blank[key]):
 			return null
-	var r := RoundRules.new()
+	var saved: RoundConfig = RoundConfig.new().from_dict(d.config)
+	var r := Practice.rules_for(saved)
 	r.course = p_course
-	r.config = RoundConfig.new().from_dict(d.config)
+	r.config = saved
 	r.hole_numbers = d.hole_numbers.duplicate()
 	r.hole_index = d.hole_index
 	r.balls = d.balls.duplicate(true)

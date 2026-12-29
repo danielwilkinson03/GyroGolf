@@ -511,7 +511,8 @@ func test_mulligan_buttons() -> void:
 	var g := await _gallery()
 	for scene: String in ["mulligan", "mulligan_pass_phone", "mulligan_scorecard"]:
 		g.show_scene(scene)
-		check(g.press("Mulligan") and g.sent.pop_back()[0] == &"mulligan", scene)
+		g.sent.clear()
+		check(g.press("Mulligan") and g.sent.is_empty() and g.press("Take it again") and g.sent.pop_back()[0] == &"mulligan", scene)
 	g.turn()
 	check(g.ui.top() is PlayScreen, "the card makes way when the hole opens again")
 	g.show_scene("tee")

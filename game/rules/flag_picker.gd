@@ -1,4 +1,4 @@
-class_name PinPlacer
+class_name FlagPicker
 ## Moves the flag around the green from round to round, only to places a real greenkeeper would use.
 
 ## Clear green all around the flag. The Rules' advice to committees is at least four paces.

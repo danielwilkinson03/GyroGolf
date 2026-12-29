@@ -23,6 +23,6 @@ var preview_carry_m := 0.0
 var target_power := 1.0
 ## Other players' balls: id -> Vector3 (holed balls left out).
 var balls := {}
-## Who may take their last shot again now, often not the player whose turn it is; "" = nobody.
+## Who may take the last shot again now, "" for nobody, and how many mulligans they have left.
 var mulligan_for := ""
 var mulligans_left := 0

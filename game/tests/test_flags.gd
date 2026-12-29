@@ -15,11 +15,11 @@ func test_flags_on_every_bundled_course() -> void:
 		for h in course.holes:
 			var places := {}
 			for day in range(1, 11):
-				var p := PinPlacer.pick(course, h, day)
+				var p := FlagPicker.pick(course, h, day)
 				places[p] = true
 				far += p.distance_to(h.pin) / 10.0 / course.holes.size()
 				if p != h.pin:
-					check(PinPlacer.suits(course, p), "%s hole %d: flag by the edge or on a slope" % [entry.name, h.number])
+					check(FlagPicker.suits(course, p), "%s hole %d: flag by the edge or on a slope" % [entry.name, h.number])
 			total += 1
 			if places.size() == 1:
 				kept += 1
@@ -35,5 +35,5 @@ func test_same_seed_same_flag() -> void:
 	var a := DemoCourse.build()
 	var b := DemoCourse.build()
 	for i in a.holes.size():
-		check(PinPlacer.pick(a, a.holes[i], 5) == PinPlacer.pick(b, b.holes[i], 5), "repeatable on hole %d" % (i + 1))
-	check(PinPlacer.pick(a, a.holes[0], 5) != PinPlacer.pick(a, a.holes[0], 6), "another number, another flag")
+		check(FlagPicker.pick(a, a.holes[i], 5) == FlagPicker.pick(b, b.holes[i], 5), "repeatable on hole %d" % (i + 1))
+	check(FlagPicker.pick(a, a.holes[0], 5) != FlagPicker.pick(a, a.holes[0], 6), "another number, another flag")

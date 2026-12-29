@@ -356,16 +356,17 @@ func test_giving_up_the_hole() -> void:
 
 func test_mulligan() -> void:
 	var r := _round(&"stroke", ["a", "b"], [], { mulligans = 2 })
-	check(r.mulligan_for() == "" and not r.take_mulligan("a"), "nothing to take back yet")
+	check(r.mulligan_for() == "" and r.take_mulligan("a").is_empty(), "nothing to take back yet")
 	_shot(r, "a", Vector3(0, 0, -215), ShotResult.WATER)
 	check(r.mulligan_for() == "a" and r.mulligans_left("a") == 2, "a may play that again")
-	check(not r.take_mulligan("b"), "b may not take back a's shot")
-	check(r.take_mulligan("a"), "taken")
+	check(r.take_mulligan("b").is_empty(), "b may not take back a's shot")
+	var again := r.take_mulligan("a")
+	check(again.mulligan and again.strokes == 0 and again.pos == Vector3.ZERO and again.penalty == 0, "taken: %s" % again)
 	check(r.balls.a.strokes == 0 and r.balls.a.pos == Vector3.ZERO and r.current_player() == "a", "as if it never happened: %s" % r.balls.a)
 	check(r.mulligan_for() == "" and r.mulligans_left("a") == 1, "one left, and nothing more to take back")
 	_shot(r, "a", Vector3(0, 0, -150))
 	_shot(r, "b", Vector3(0, 0, -100))
-	check(r.mulligan_for() == "b" and not r.take_mulligan("a"), "too late once b has played")
+	check(r.mulligan_for() == "b" and r.take_mulligan("a").is_empty(), "too late once b has played")
 	_shot(r, "b", Vector3(0, 0, -160))
 	r.pick_up("a")
 	check(r.mulligan_for() == "", "a pick-up can't be taken back")
@@ -387,7 +388,7 @@ func test_mulligan_undoes_a_finished_hole() -> void:
 		_shot(r, "a", Vector3(0, 0, -100))
 	_shot(r, "a", Vector3(0, 0, -300))
 	check(r.hole_complete() and r.scorecard().mulligan_for == "a", "out of points, but one may be taken back")
-	check(r.take_mulligan("a") and not r.hole_complete(), "the hole is open again")
+	check(not r.take_mulligan("a").is_empty() and not r.hole_complete(), "the hole is open again")
 	check(r.balls.a.strokes == 4 and r.scores.a.is_empty() and r.pickups.a.is_empty(), "with a clean card: %s" % r.scores)
 
 
@@ -413,7 +414,7 @@ func test_moved_flags() -> void:
 		other.pin = Vector2(200, 0)
 	r._set_up.clear()
 	var h := r.hole()
-	check(h.pin != r.course.holes[0].pin and PinPlacer.suits(r.course, h.pin), "a new, fair flag: %s" % h.pin)
+	check(h.pin != r.course.holes[0].pin and FlagPicker.suits(r.course, h.pin), "a new, fair flag: %s" % h.pin)
 	check(h.line[-1] == h.pin and r.course.holes[0].line[-1] == r.course.holes[0].pin, "the line follows, the course is untouched")
 	check(RoundRules.from_dict(r.course, r.to_dict()).hole().pin == h.pin, "the same after resuming")
 	check(_round(&"stroke", ["a"]).hole().pin == r.course.holes[0].pin, "the course's own unless chosen")
@@ -475,7 +476,7 @@ func test_scramble_odd_moments() -> void:
 	r.next_hole()
 	_shot(r, "a", Vector3(0, 0, -150))
 	_shot(r, "b", Vector3(0, 0, -120))
-	check(r.take_mulligan("b") and r.balls.a.waiting and r.current_player() == "b", "a mulligan takes back the team's move too")
+	check(not r.take_mulligan("b").is_empty() and r.balls.a.waiting and r.current_player() == "b", "a mulligan takes back the team's move too")
 	_shot(r, "b", Vector3(0, 0, -399.5))
 	check(r.hole_complete() and r.scores.a[2] == 2, "a close ball is given once everyone has played: %s" % r.scores)
 	r.next_hole()
@@ -573,7 +574,7 @@ func test_resume_keeps_options() -> void:
 	_shot(r, "a", Vector3(0, 0, -100))
 	var copy := RoundRules.from_dict(r.course, bytes_to_var(var_to_bytes(r.to_dict())))
 	check(copy.current_player() == "b" and copy.balls.a.waiting, "in the middle of the team's stroke")
-	check(copy.mulligans_left("a") == 1 and copy.mulligan_for() == "a" and copy.take_mulligan("a"), "the last shot can still be taken back")
+	check(copy.mulligans_left("a") == 1 and copy.mulligan_for() == "a" and not copy.take_mulligan("a").is_empty(), "the last shot can still be taken back")
 	check(copy.balls.a.strokes == 0 and copy.config.gimme_m == 1.0 and copy.hole().number == 3, "with the same options")
 
 

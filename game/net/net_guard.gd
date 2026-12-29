@@ -117,6 +117,13 @@ static func player(d: Dictionary, id: String) -> PlayerInfo:
 	if not p.difficulty in [&"easy", &"normal", &"pro"]:
 		p.difficulty = &"normal"
 	p.tee_index = clampi(p.tee_index, 0, 2)
+	# Computer golfers only play where the round runs.
+	p.rival = &""
+	p.bag = Clubs.tidy_bag(p.bag)
+	p.club_power = ClubDistances.tidy(p.club_power)
+	for key: String in p.look.to_dict():
+		if p.look.get(key) is Color:
+			p.look.set(key, Color(p.look.get(key).clamp(), 1.0))
 	return p
 
 

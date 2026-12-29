@@ -16,11 +16,26 @@ var mulligans := 0                     ## how many the first player has left
 
 func _ready() -> void:
 	ui.command.connect(func(name: StringName, args: Dictionary) -> void: sent.append([name, args]))
+	ui.coach = SwingCoach.new()
+	ui.records = Records.new()
+	ui.rivals = Rivals.new()
+	ui.updater = Updater.new()
+	ui.practice_book = PracticeBook.new()
+	for c: Companion in [ui.coach, ui.records, ui.rivals, ui.practice_book, ui.updater]:
+		add_child(c)
 	add_child(ui)
 
 
 ## name -> what to do. Each starts from a fresh menu.
 func scenes() -> Dictionary:
+	var all := _scenes()
+	for file in DirAccess.get_files_at("res://tests"):
+		if file.begins_with("gallery_") and file.ends_with(".gd"):
+			all.merge(load("res://tests/" + file).scenes(self))
+	return all
+
+
+func _scenes() -> Dictionary:
 	return {
 		"home_first_time": func() -> void: menu(false, false),
 		"home": func() -> void: menu(),
@@ -40,20 +55,6 @@ func scenes() -> Dictionary:
 			ui.courses = []
 			ui.show_page(SetupScreen.new()),
 		"setup": func() -> void: ui.show_page(SetupScreen.new("big")),
-		"setup_team_game": func() -> void:
-			ui.settings.last_round.format = &"scramble"
-			ui.settings.last_round.weather = &"own"
-			ui.settings.last_round.course_id = "big"
-			ui.settings.last_round.holes = PackedInt32Array([2, 5, 7, 11, 12, 16, 18])
-			lobby(true, "a")
-			ui.show_page(SetupScreen.new())
-			if ui.page().find_child("Team0", true, false) == null:
-				press("Two teams"),
-		"setup_more_options": func() -> void:
-			ui.show_page(SetupScreen.new("big"))
-			_scroll_down.call_deferred(ui.page()),
-		"holes": func() -> void: ui.open(HolesSheet.new(18, PackedInt32Array([2, 5, 7]), func(_h: PackedInt32Array) -> void: pass)),
-		"own_weather": func() -> void: ui.open(OwnWeatherSheet.new(RoundConfig.new(), func() -> void: pass)),
 		"player": func() -> void: ui.open(PlayerSheet.new(ui.settings.player, func() -> void: pass)),
 		"lobby_choice": func() -> void: ui.show_page(LobbyScreen.new()),
 		"lobby_host": func() -> void:
@@ -115,19 +116,6 @@ func scenes() -> Dictionary:
 			start_hole()
 			turn()
 			press("Conditions"),
-		"mulligan": func() -> void:
-			start_hole()
-			mulligans = 2
-			turn(0, 118.0, Surface.BUNKER),
-		"mulligan_pass_phone": func() -> void:
-			start_hole(4)
-			mulligans = 1
-			turn(1),
-		"mulligan_scorecard": func() -> void:
-			start_hole(4)
-			var c := card(18, 1, 4, &"stroke")
-			c.mulligan_for = "a"
-			ui.handle_event(&"scorecard", c),
 		"pass_phone": func() -> void:
 			start_hole(4)
 			turn(1),
@@ -186,9 +174,6 @@ func scenes() -> Dictionary:
 		"round_over": func() -> void:
 			start_hole(4)
 			ui.handle_event(&"round_over", card(18, 18, 4, &"stroke")),
-		"team_card": func() -> void:
-			start_hole(4)
-			ui.handle_event(&"scorecard", team_card()),
 		"round_over_alone": func() -> void:
 			start_hole()
 			ui.handle_event(&"round_over", card(9, 9, 1, &"stroke")),
@@ -347,25 +332,6 @@ func card(holes: int, played: int, count: int, format: StringName) -> Dictionary
 			par += list[i].par
 		rows.append({ id = p.id, name = p.name, color = p.color, scores = scores, total = total, to_par = total - par, points = 21 - rows.size(), picked_up = [5] if rows.is_empty() and played > 5 else [], position = rows.size() + 1 })
 	return { format = format, holes = list, rows = rows, leader = "a", summary = "", finished = played == holes }
-
-
-## Two teams at best ball, with everyone's own scores under their team.
-func team_card() -> Dictionary:
-	var c := card(18, 11, 4, &"best_ball")
-	var teams := []
-	for pair: Array in [c.rows.slice(0, 2), c.rows.slice(2)]:
-		var row: Dictionary = pair[0].duplicate()
-		row.name = "%s & %s" % [pair[0].name, pair[1].name]
-		row.members = pair
-		teams.append(row)
-	c.rows = teams
-	return c
-
-
-func _scroll_down(page: Control) -> void:
-	await get_tree().process_frame
-	if is_instance_valid(page):
-		page.find_children("*", "ScrollContainer", true, false)[0].scroll_vertical = 10000
 
 
 ## Presses the button with this text or node name on whatever is on top. False if there is none.

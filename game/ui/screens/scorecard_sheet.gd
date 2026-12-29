@@ -23,10 +23,16 @@ func build() -> void:
 	elif _kind == &"scorecard":
 		action = [Kit.label("The host starts the next hole")]
 	if _kind == &"scorecard" and card.get("mulligan_for", "") in ui.players and ui.is_local(card.mulligan_for):
-		var again := Kit.button("Take a mulligan", func() -> void: send(&"mulligan"))
+		var again := Kit.button("Take a mulligan", func() -> void: ui.open(ConfirmSheet.mulligan(self)))
 		again.name = "Mulligan"
 		action.push_front(again)
 	var bar := Kit.row([Kit.grow(Kit.label(_title(card), "Title"))] + action)
+	if _kind != &"look":
+		bar.add_child(Kit.button("Best shot", func() -> void: ui.open(ReplaySheet.new(&"best"))))
+		bar.move_child(bar.get_child(-1), 1)
+	if _kind == &"round_over":
+		bar.add_child(Kit.button("Share", func() -> void: ui.records.share_card(card)))
+		bar.move_child(bar.get_child(-1), 1)
 	if _kind == &"look":
 		bar.add_child(Kit.button("", back, "Quiet", "close"))
 		bar.move_child(bar.get_child(-1), 0)
@@ -36,7 +42,7 @@ func build() -> void:
 
 func handle_event(name: StringName, _data: Dictionary) -> void:
 	# A mulligan opens the hole again.
-	if name == &"turn" and _kind == &"scorecard":
+	if name in [&"outcome", &"turn"] and _kind == &"scorecard":
 		ui.close(self)
 
 

@@ -18,6 +18,11 @@ func _init(title: String, text: String, yes: String, action: Callable) -> void:
 	covers = false
 
 
+## The same question wherever a mulligan is offered.
+static func mulligan(from: UiScreen) -> ConfirmSheet:
+	return ConfirmSheet.new("Take that shot again?", "The last shot won't count, wherever it went.", "Take it again", func() -> void: from.send(&"mulligan"))
+
+
 func build() -> void:
 	backing(Color(Kit.INK, 0.75))
 	var yes := Kit.button(_yes, func() -> void:
