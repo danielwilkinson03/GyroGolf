@@ -126,7 +126,7 @@ func _show_lobby() -> void:
 		people.add_child(PlayerRow.new(p, about, buttons))
 	if ui.hosting:
 		var next := Kit.button("Choose course and start", func() -> void: ui.show_page(SetupScreen.new()), "Primary")
-		var side := Kit.column([Kit.scroll(people), next])
+		var side := Kit.column([Kit.scroll(people), next, Kit.button("Closest to the pin or longest drive", func() -> void: ui.show_page(PracticeMenu.new()))])
 		if ui.can_resume:
 			side.add_child(Kit.button("Resume saved round", func() -> void: send(&"resume_round")))
 		_content.add_child(Kit.row([Kit.grow(_invitation(), 1.2), Kit.grow(side)], 72))

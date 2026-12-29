@@ -20,6 +20,8 @@ const ITEMS := {
 	"bridge": [Vector3(2.0, 2.1, 6.1), 10000],
 	"golf_cart": [Vector3(1.27, 1.87, 2.53), 25000],
 	"clubhouse": [Vector3(30.0, 12.8, 18.0), 30000],
+	"range_sign": [Vector3(2.37, 2.4, 0.15), 1000],
+	"ball_pyramid": [Vector3(0.27, 0.16, 0.27), 12000],
 }
 ## Name: length from the butt of the grip to the sole, along the shaft.
 const CLUBS := { "club_driver": 1.14, "club_wood": 1.14, "club_hybrid": 0.94, "club_iron": 0.94, "club_wedge": 0.90, "club_putter": 0.86 }

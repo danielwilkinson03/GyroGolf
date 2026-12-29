@@ -13,7 +13,7 @@ func test_a_practice_mode_runs_in_game_without_a_scorecard() -> void:
 	var config := RoundConfig.new()
 	config.mode = &"range"
 	Engine.time_scale = 50.0
-	g.start(DemoCourse.build(), [_player("a")], config, WeatherState.new())
+	g.start(PracticeGround.build(), [_player("a")], config, WeatherState.new())
 	g.command("", &"intro_done", {})
 	for i in 3:
 		await wait_until(func() -> bool: return g.phase == Game.Phase.AIMING, 10.0)
