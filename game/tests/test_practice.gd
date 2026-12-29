@@ -197,6 +197,53 @@ func test_contest_when_someone_leaves_or_gives_up() -> void:
 	check(rules.current_player() == "" and rules.scorecard().summary == "No ball in play", "over, without a winner")
 
 
+func test_contest_tee_stays_when_the_first_player_leaves() -> void:
+	var rules: ContestRules = _start(&"longest", 3)
+	var tee: Vector3 = rules.balls["p0"].pos
+	rules.remove_player("p0")
+	check(rules.balls["p1"].pos == tee, "p1 plays from the tee the contest began on")
+
+
+func test_giving_up_keeps_the_best() -> void:
+	var rules: ContestRules = _start(&"closest", 2)
+	var flag := rules.course.pin_position(rules.hole())
+	rules.apply_shot("p0", _shot(flag + Vector3(1.2, 0, 0)))
+	var given_up := rules.pick_up("p0")
+	check(is_equal_approx(given_up.best_m, 1.2) and given_up.mark_m == ContestRules.NO_MARK, "%s" % given_up)
+	check(is_equal_approx(rules.best_in(rules.marks_so_far()["p0"], true), 1.2), "and everyone still hears of it")
+
+
+func test_odd_contest_news_is_refused() -> void:
+	var rules := _start(&"closest", 2)
+	var card := rules.scorecard()
+	for change: Dictionary in [{ holes = [] }, { rows = [] }, { summary = 3 }]:
+		check(NetGuard.event(&"round_over", card.merged(change, true)).is_empty(), "%s" % change)
+	for change: Dictionary in [{ marks = "x" }, { marks = ["x"] }, { best_m = "x" }, { color = 1 }, { picked_up = 2 }]:
+		check(NetGuard.event(&"round_over", card.merged({ rows = [card.rows[0].merged(change, true)] }, true)).is_empty(), "%s" % change)
+	var good := { player_id = "a", strokes = 1, penalty = 0, message = "", done = false, mark_m = 1.0 }
+	check(not NetGuard.event(&"outcome", good).is_empty(), "a good outcome")
+	for change: Dictionary in [{ mark_m = "x" }, { best_m = [] }, { tries = 1.5 }, { new_best = 1 }]:
+		check(NetGuard.event(&"outcome", good.merged(change, true)).is_empty(), "%s" % change)
+	var t := TurnInfo.new()
+	t.marks = { a = ["x"] }
+	check(NetGuard.event(&"turn", t.to_dict()).is_empty(), "turn with odd marks")
+
+
+## A guest that has the course goes straight from one contest to the next.
+func test_panel_starts_afresh_and_names_people() -> void:
+	var g := UiGallery.new()
+	add_child(g)
+	g.show_scene("contest_wait")
+	var words := func() -> String: return " | ".join([g.ui.page()._panel._status.text, g.ui.page()._panel._detail.text, g.ui.page()._panel._more.text])
+	check(words.call() == "Try 2 of 3 | Sam's best: 8 ft 4 in | Alex leads with 6 ft 7 in", words.call())
+	var old := g.ui.page()
+	g.ui.handle_event(&"round", { course_id = "demo", course_name = "Links", config = _config(&"closest").to_dict(), weather = g.weather.to_dict(), players = g.people(2) })
+	g.ui.handle_event(&"hole", { hole = g.course.holes[0].to_dict(), index = 0, count = 1 })
+	g.turn(0)
+	check(g.ui.page() != old and words.call() == "Try 1 of 3 |  | ", words.call())
+	g.queue_free()
+
+
 func test_contest_holes_on_every_course() -> void:
 	for file in DirAccess.get_files_at(CourseLibrary.BUILTIN):
 		var c := CourseLibrary.read_file(CourseLibrary.BUILTIN.path_join(file))

@@ -15,9 +15,7 @@ var _change: Button
 var _left := VBoxContainer.new()
 var _mark := Pennant.new()
 var _mark_text := Kit.label("", "Title")
-var _tries := {}                       ## player id -> tries taken
-var _best := {}                        ## player id -> best mark
-var _names := {}
+var _marks := {}                       ## as in the last TurnInfo
 
 
 func _init(p_ui: GameUi) -> void:
@@ -43,8 +41,6 @@ func _init(p_ui: GameUi) -> void:
 	_mark.grow_horizontal = GROW_DIRECTION_BOTH
 	_mark.grow_vertical = GROW_DIRECTION_BEGIN
 	_mark.visible = false
-	for id: String in ui.players:
-		_names[id] = ui.players[id].name
 	_left.visible = false
 	_show_status("")
 
@@ -58,14 +54,13 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 	match name:
 		&"turn":
 			_mark.visible = false
+			_marks = data.get("marks", {})
 			_show_status(data.player_id)
 		&"outcome":
 			var mark: float = data.get("mark_m", ContestRules.NO_MARK)
-			_tries[data.player_id] = data.get("tries", _tries.get(data.player_id, 0) + 1)
-			_best[data.player_id] = data.get("best_m", ContestRules.NO_MARK)
 			if not _contest():
 				_note_try(data)
-			_mark_text.text = mark_text(ui.config.mode, mark, ui.settings.units) + ("" if _contest() else " away") + ("  Best so far" if data.get("new_best", false) and _tries[data.player_id] > 1 else "")
+			_mark_text.text = mark_text(ui.config.mode, mark, ui.settings.units) + ("" if _contest() else " away") + ("  Best so far" if data.get("new_best", false) and not _marks.get(data.player_id, []).is_empty() else "")
 			# The play screen already shows a message about a ball that didn't count, or went in.
 			_mark.visible = mark >= 0.0 and data.get("message", "") == ""
 
@@ -97,20 +92,28 @@ func _show_status(id: String) -> void:
 		_more.visible = _more.text != ""
 		return
 	var each := clampi(ui.config.attempts, 1, ContestRules.MAX_TRIES)
-	_status.text = "Try %d of %d" % [mini(_tries.get(id, 0) + 1, each), each]
+	_status.text = "Try %d of %d" % [mini(_marks.get(id, []).size() + 1, each), each]
 	var leader := ""
 	_detail.text = ""
 	_more.text = ""
-	for other: String in _best:
-		var m: float = _best[other]
-		if m >= 0.0 and (leader == "" or ContestRules.beats(m, _best[leader], ui.config.mode == &"closest")):
+	var closest := ui.config.mode == &"closest"
+	var lead := ContestRules.NO_MARK
+	for other: String in _marks:
+		var m := ContestRules.best_in(_marks[other], closest)
+		if m >= 0.0 and (leader == "" or ContestRules.beats(m, lead, closest)):
 			leader = other
-	if _best.get(id, ContestRules.NO_MARK) >= 0.0:
-		_detail.text = "Your best: " + mark_text(ui.config.mode, _best[id], ui.settings.units)
+			lead = m
+	var best := ContestRules.best_in(_marks.get(id, []), closest)
+	if best >= 0.0:
+		_detail.text = "%s best: %s" % ["Your" if ui.is_local(id) else _name(id) + "'s", mark_text(ui.config.mode, best, ui.settings.units)]
 	if leader != "" and leader != id:
-		_more.text = "%s leads with %s" % [_names.get(leader, "?"), mark_text(ui.config.mode, _best[leader], ui.settings.units)]
+		_more.text = "%s leads with %s" % [_name(leader), mark_text(ui.config.mode, lead, ui.settings.units)]
 	_detail.visible = _detail.text != ""
 	_more.visible = _more.text != ""
+
+
+func _name(id: String) -> String:
+	return ui.players[id].name if ui.players.has(id) else "Someone"
 
 
 func _note_try(data: Dictionary) -> void:

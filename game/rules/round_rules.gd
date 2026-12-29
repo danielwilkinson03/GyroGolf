@@ -67,6 +67,11 @@ func flies_over() -> bool:
 	return true
 
 
+## Contests only, for TurnInfo.marks.
+func marks_so_far() -> Dictionary:
+	return {}
+
+
 ## Practice only: a new place to hit from (plain values, from PracticePanel). May change hole_index.
 ## False if nothing changes.
 func set_spot(_args: Dictionary) -> bool:

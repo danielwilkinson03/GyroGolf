@@ -104,6 +104,7 @@ func _remove_player(id: String) -> void:
 	if not turn:
 		return
 	turn.balls.erase(id)
+	turn.marks.erase(id)
 	if id != turn.player_id:
 		if phase == Phase.AIMING:
 			_send_turn()
@@ -193,6 +194,7 @@ func _next_turn() -> void:
 	for p in rules.players:
 		if p.id != id and not rules.balls[p.id].done:
 			t.balls[p.id] = rules.balls[p.id].pos
+	t.marks = rules.marks_so_far()
 	turn = t
 	_turn_serial += 1
 	var serial := _turn_serial

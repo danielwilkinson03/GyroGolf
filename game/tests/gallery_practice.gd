@@ -40,17 +40,15 @@ static func scenes(g: UiGallery) -> Dictionary:
 			g.ui.top()._show(),
 		"contest_turn": func() -> void:
 			_start(g, &"closest", 3)
-			g.turn()
-			_outcome(g, { mark_m = 6.31, best_m = 6.31, new_best = true })
-			g.turn(1)
-			_outcome(g, { mark_m = 2.54, best_m = 2.54, new_best = true }, "b")
-			g.turn(0)
+			_contest_turn(g, { a = [6.31], b = [2.54], c = [-1.0] })
 			g.press("I'm ready"),
+		"contest_wait": func() -> void:
+			g.lobby(true, "a")
+			_start(g, &"closest", 3)
+			_contest_turn(g, { a = [6.31, 2.0], b = [2.54], c = [-1.0, 9.0] }, 1),
 		"contest_mark": func() -> void:
 			_start(g, &"longest")
-			g.turn()
-			_outcome(g, { mark_m = 214.0, best_m = 214.0, new_best = true })
-			g.turn()
+			_contest_turn(g, { a = [214.0] })
 			g.ui.handle_event(&"shot", g.shot())
 			_outcome(g, { mark_m = 231.0, best_m = 231.0, new_best = true }),
 		"contest_board": func() -> void:
@@ -87,6 +85,12 @@ static func _start(g: UiGallery, mode: StringName, count := 1) -> void:
 	config.day = DailyChallenge.today()
 	g.ui.handle_event(&"round", { course_id = "demo", course_name = "GyroGolf Links", config = config.to_dict(), weather = g.weather.to_dict(), players = g.people(count) })
 	g.ui.handle_event(&"hole", { hole = g.course.holes[0].to_dict(), index = 0, count = 1 })
+
+
+static func _contest_turn(g: UiGallery, marks: Dictionary, player := 0) -> void:
+	var t := g.turn(player)
+	t.marks = marks
+	g.ui.handle_event(&"turn", t.to_dict())
 
 
 static func _outcome(g: UiGallery, extra: Dictionary, id := "a") -> void:

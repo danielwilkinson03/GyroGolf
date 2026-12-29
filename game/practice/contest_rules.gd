@@ -14,6 +14,8 @@ const WAIT_M := 3.0
 
 ## player id -> [metres or NO_MARK, one for each try].
 var marks := {}
+## The first player's, so that everyone plays the same shot. It stays when they leave.
+var _tee_index := 0
 
 
 func saves() -> bool:
@@ -23,6 +25,7 @@ func saves() -> bool:
 func start(p_course: CourseData, p_players: Array[PlayerInfo], p_config: RoundConfig) -> void:
 	for p in p_players:
 		marks[p.id] = []
+	_tee_index = p_players[0].tee_index if p_players else 0
 	super(p_course, p_players, p_config)
 	var chosen := hole_numbers[0] if not p_config.holes.is_empty() else best_hole(course, config.mode)
 	hole_numbers = PackedInt32Array([chosen])
@@ -81,7 +84,13 @@ func pick_up(player_id: String) -> Dictionary:
 		marks[player_id].append(NO_MARK)
 	b.done = true
 	_tee_up()
-	return _result(b, 0, "No more tries")
+	var result := _result(b, 0, "No more tries")
+	result.merge({ mark_m = NO_MARK, best_m = best_of(player_id), new_best = false })
+	return result
+
+
+func marks_so_far() -> Dictionary:
+	return marks.duplicate(true)
 
 
 func next_hole() -> bool:
@@ -95,9 +104,13 @@ func remove_player(player_id: String) -> void:
 
 
 func best_of(player_id: String) -> float:
+	return best_in(marks[player_id], is_closest())
+
+
+static func best_in(list: Array, closest: bool) -> float:
 	var best := NO_MARK
-	for m: float in marks[player_id]:
-		if m != NO_MARK and (best == NO_MARK or beats(m, best, is_closest())):
+	for m: float in list:
+		if m >= 0.0 and (best == NO_MARK or beats(m, best, closest)):
 			best = m
 	return best
 
@@ -194,9 +207,8 @@ func _ranks_before(a: float, b: float) -> bool:
 	return beats(a, b, is_closest())
 
 
-## The first player's tee, so that everyone plays the same shot.
 func _tee() -> Vector3:
-	return course.tee_position(hole(), hole().tee_for(players[0].tee_index if players else 0))
+	return course.tee_position(hole(), hole().tee_for(_tee_index))
 
 
 func _tee_off() -> void:
