@@ -1,9 +1,9 @@
 class_name SwingBook
 extends RefCounted
-## Everything the coach remembers, for each person who swings this phone, in user://swings.dat.
+## Everything the coach remembers, for each person who swings this phone, saved with Store.
 ## People are told apart by name, because players sharing a phone have no other identity.
 
-const PATH := "user://swings.dat"
+const PIECE := "swings"
 const VERSION := 1
 ## The newest swings kept with each club: distances and advice should be about today's swing.
 const PER_CLUB := 20
@@ -161,23 +161,12 @@ static func from_dict(d: Dictionary) -> SwingBook:
 
 
 ## Call on a snapshot, from a worker thread.
-func save(path := PATH) -> void:
-	# Write beside it, then swap, so a crash can't leave half a file.
-	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
-	if not f:
-		return
-	var ok := f.store_var(to_dict()) and f.get_error() == OK
-	f.close()
-	if ok:
-		DirAccess.rename_absolute(path + ".new", path)
-	else:
-		DirAccess.remove_absolute(path + ".new")
+func save(piece := PIECE) -> void:
+	Store.save_piece(piece, to_dict())
 
 
-static func open(path := PATH) -> SwingBook:
-	var f := FileAccess.open(path, FileAccess.READ)
-	var d: Variant = f.get_var() if f and f.get_length() > 0 else null
-	return from_dict(d) if d is Dictionary else SwingBook.new()
+static func open(piece := PIECE) -> SwingBook:
+	return from_dict(Store.load_piece(piece))
 
 
 static func _new_person(name: String) -> Dictionary:

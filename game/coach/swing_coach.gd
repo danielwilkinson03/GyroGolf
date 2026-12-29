@@ -1,8 +1,9 @@
 class_name SwingCoach
-extends Node
+extends Companion
 ## Remembers the swings made on this phone, and answers with distances, advice and a replay.
-## App passes it the motion samples (before the detector gets them), the detector and the round's
-## events. Everything stays on this phone.
+## App passes it the motion samples (before the detector gets them), the detector and every event.
+## Everything stays on this phone, except the club strengths in PlayerInfo.club_power, which the caddie
+## on the host's phone needs.
 
 ## The follow-through is recorded; the sensors may rest again.
 signal motion_done
@@ -12,10 +13,11 @@ const GAP_MS := 100.0
 const WAIT_MS := 1500
 
 var book := SwingBook.open()
-var book_path := SwingBook.PATH
+var save_name := SwingBook.PIECE
 
 var _detector: SwingDetector
-var _players := {}                     ## id -> PlayerInfo, people only
+var _settings := GameSettings.new()    ## App's own: always the current swing set-up
+var _players := {}                     ## id -> PlayerInfo, people on this phone
 var _turn: TurnInfo
 var _batch := PackedFloat64Array()
 ## The swing just made on this phone: { result, track, calibration, last_t, last_gyro, since }.
@@ -32,8 +34,9 @@ func _init() -> void:
 
 
 ## Call before anything else listens to `detector`, so that wants_motion() is true in time.
-func watch(detector: SwingDetector) -> void:
+func watch(detector: SwingDetector, settings: GameSettings) -> void:
 	_detector = detector
+	_settings = settings
 	detector.swung.connect(_on_swung)
 
 
@@ -47,16 +50,24 @@ func feed(samples: PackedFloat64Array) -> void:
 		_follow()
 
 
-## `local`: does this event's player swing this phone?
-func handle_event(name: StringName, data: Dictionary, local := true) -> void:
+## The saved file was replaced from a backup.
+func reload() -> void:
+	book = SwingBook.open(save_name)
+
+
+## Puts how strong the player's usual full swings are into `player`, for the caddie.
+func fill(player: PlayerInfo) -> void:
+	player.club_power = book.club_power(player.name, player.level, calibration_id(_settings.profile))
+
+
+func handle_event(name: StringName, data: Dictionary) -> void:
 	match name:
 		&"round":
 			_turn = null
 			_players.clear()
 			for d: Dictionary in data.players:
-				if str(d.get("rival", "")) == "":
-					var p: PlayerInfo = PlayerInfo.new().from_dict(d)
-					_players[p.id] = p
+				if d.id in local_ids:
+					_players[d.id] = PlayerInfo.new().from_dict(d)
 		&"turn":
 			_turn = TurnInfo.new().from_dict(data)
 		&"practice":
@@ -65,18 +76,22 @@ func handle_event(name: StringName, data: Dictionary, local := true) -> void:
 		&"shot":
 			var made := _swing
 			_swing = {}
-			if local and not made.is_empty() and _turn and _players.has(data.player_id) and _same(made.result, data.swing):
+			if not made.is_empty() and _turn and _players.has(data.player_id) and _same(made.result, data.swing):
 				_remember(made, _turn, _players[data.player_id])
 
 
-## Everything the coach's screen shows about one person, as plain values. `profile` is this phone's
-## swing set-up.
-func report(name: String, profile: SwingProfile) -> Dictionary:
+## The screen asks about someone, by name.
+func report(player_name: String) -> void:
+	told.emit(&"coach", describe(player_name))
+
+
+## Everything the coach's screen shows about one person, as plain values.
+func describe(name: String) -> Dictionary:
 	var names := book.people.values().map(func(p: Dictionary) -> String: return p.name)
 	names.reverse()
 	var person: Dictionary = book.people.get(SwingBook.key(name), SwingBook._new_person(name))
 	var swings: Array[SwingRecord] = person.swings
-	var id := calibration_id(profile)
+	var id := calibration_id(_settings.profile)
 	var out := { name = person.name, names = names, left_handed = person.left_handed,
 		clubs = book.distances(name, person.level, id), caddie = not book.club_power(name, person.level, id).is_empty(),
 		full = SwingAdvice.look(swings, false, person.left_handed, id), putts = SwingAdvice.look(swings, true, person.left_handed, id),
@@ -153,5 +168,5 @@ func _save() -> void:
 	while _changed:
 		_changed = false
 		var copy := book.snapshot()  # kept here, because a Callable does not keep it alive
-		await _work.run(copy.save.bind(book_path))
+		await _work.run(copy.save.bind(save_name))
 	_saving = false

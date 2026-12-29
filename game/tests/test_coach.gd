@@ -1,7 +1,9 @@
 extends TestCase
 ## Made-up swing histories with a known fault, club averages, and what is saved.
 
-const FILE := "user://test_swings.dat"
+const PIECE := "test_swings"
+const FILE := Store.FOLDER + PIECE + ".dat"
+const GALLERY := preload("res://tests/gallery_coach.gd")
 
 var _rng := RandomNumberGenerator.new()
 
@@ -166,9 +168,10 @@ func _swing_with(coach: SwingCoach, detector: SwingDetector, m: SwingMaker) -> v
 func _coach(detector: SwingDetector) -> SwingCoach:
 	var coach := SwingCoach.new()
 	coach.book = SwingBook.new()
-	coach.book_path = FILE
+	coach.save_name = PIECE
 	add_child(coach)
-	coach.watch(detector)
+	coach.watch(detector, GameSettings.new())
+	coach.local_ids = ["p1"]
 	var guest := _player()
 	guest.id = "p1"
 	coach.handle_event(&"round", { players = [guest.to_dict()] })
@@ -201,7 +204,7 @@ func test_a_whole_swing_is_remembered_and_saved() -> void:
 		check(done[0] == 1 and not coach.wants_motion(), "the sensors may rest afterwards")
 		coach.handle_event(&"shot", { player_id = "p1", swing = results[0].to_dict() })
 		check(await wait_until(func() -> bool: return FileAccess.file_exists(FILE) and not coach._saving, 10.0), "saved")
-		var book := SwingBook.open(FILE)
+		var book := SwingBook.open(PIECE)
 		check(book.swings("alex").size() == 1, "read back")
 		var path: SwingPath = book.people["alex"].last.path
 		check(path.usable() and path.times[-1] > 0.6 and path.times[0] < -1.0, "the path covers the whole swing: %.2f to %.2f" % [path.times[0], path.times[-1]])
@@ -229,7 +232,7 @@ func test_what_does_not_count() -> void:
 	coach.handle_event(&"practice", shot)
 	coach.handle_event(&"shot", shot)
 	_swing_with(coach, detector, SwingMaker.new())
-	coach.handle_event(&"shot", shot, false)
+	coach.handle_event(&"shot", { player_id = "p2", swing = shot.swing })
 	_swing_with(coach, detector, SwingMaker.new())
 	coach.handle_event(&"shot", { player_id = "p1", swing = SwingResult.new().to_dict() })
 	for i in 30:
@@ -278,12 +281,13 @@ func test_damaged_files_are_survived() -> void:
 	book.add(_player(), _history(1)[0], _path())
 	var good := book.to_dict()
 	check(SwingBook.from_dict(good).to_dict() == good, "a good file reads back the same")
+	DirAccess.make_dir_recursive_absolute(Store.FOLDER)
 	var f := FileAccess.open(FILE, FileAccess.WRITE)
 	f.store_buffer(PackedByteArray([1, 2, 3, 4, 5, 6, 7, 8, 9]))
 	f.close()
-	check(SwingBook.open(FILE).people.is_empty(), "rubbish opens as an empty book")
+	check(SwingBook.open(PIECE).people.is_empty(), "rubbish opens as an empty book")
 	DirAccess.remove_absolute(FILE)
-	check(SwingBook.open(FILE).people.is_empty(), "so does no file")
+	check(SwingBook.open(PIECE).people.is_empty(), "so does no file")
 	for broken: Variant in [{}, { people = 3 }, { people = { a = 1, b = { name = 5 }, c = { name = "C", swings = [1, {}, { power = NAN }, { club = &"XX" }], last = 7, best = { iron = { swing = {}, path = {} } } } } }]:
 		var read := SwingBook.from_dict(broken)
 		for p: Dictionary in read.people.values():
@@ -303,7 +307,7 @@ func test_replay_meets_the_ball_smoothly() -> void:
 			m.speed = kind[2]
 			m.follow = minf(1.5, kind[1])
 			m.left_handed = left
-			var made := UiGallery.swing_path(m, kind[0] == &"PT", left)
+			var made := GALLERY.swing_path(m, kind[0] == &"PT", left)
 			var path: SwingPath = made[1]
 			var record := SwingRecord.new()
 			record.club = kind[0]
@@ -339,18 +343,22 @@ func test_setting_up_again_starts_afresh() -> void:
 func test_everyone_gets_their_own_report() -> void:
 	var coach := SwingCoach.new()
 	coach.book = SwingBook.new()
-	var profile := SwingProfile.new()
-	profile.calibrated = true
-	var id := SwingCoach.calibration_id(profile)
+	var settings := GameSettings.new()
+	settings.profile.calibrated = true
+	coach.watch(SwingDetector.new(), settings)
+	var id := SwingCoach.calibration_id(settings.profile)
 	var junior := _player(&"junior", "Kim")
 	junior.left_handed = true
 	for s in _history(12, func(s: SwingRecord) -> void: s.face_deg += 9.0; s.path_deg += 6.0; s.level = &"junior"; s.calibration = id):
 		coach.book.add(junior, s, _path())
-	var kim := coach.report("kim", profile)
+	var kim := coach.describe("kim")
 	check(kim.left_handed and kim.clubs.size() == 1 and "to the left" in kim.full.seen, "with their own hand and level")
-	var sam := coach.report("Sam", profile)
+	var sam := coach.describe("Sam")
 	check(sam.name == "Sam" and sam.last.is_empty() and sam.clubs.is_empty() and sam.full.state == &"too_few", "nobody sees another player's swings as their own")
-	check(coach.report("Kim", SwingProfile.new()).full.state == &"set_up", "without a set-up, that comes first")
+	coach.fill(junior)
+	check(junior.club_power.size() == Clubs.ORDER.size() - 1, "and the caddie hears about them")
+	settings.profile = SwingProfile.new()
+	check(coach.describe("Kim").full.state == &"set_up", "without a set-up, that comes first")
 	var read := SwingBook.from_dict(coach.book.to_dict())
 	check(read.people["kim"].left_handed and read.people["kim"].level == &"junior", "hand and level are saved")
 	coach.free()
@@ -368,3 +376,71 @@ func test_pro_putts_are_not_judged_on_pace() -> void:
 		s.power = 0.9
 		swings.append(SwingRecord.from_swing(s, turn, pro, 1))
 	check(SwingAdvice.look(swings, true, false, 1).state == &"steady", "uphill putts are allowed to be firm")
+
+
+## A player whose full swings come up short needs more club, and must get there with it.
+func test_the_caddie_knows_your_distances() -> void:
+	var course := DemoCourse.build()
+	var hole := course.holes[0]
+	var weather := SwingRecord._calm_day()
+	var book_player := _player()
+	var short := _player()
+	for club in Clubs.ORDER:
+		if not Clubs.is_putter(club):
+			short.club_power[club] = 0.85
+	var longer := 0
+	for back: float in [75.0, 90.0, 105.0, 120.0]:
+		var way := (hole.tees[0] - hole.pin).normalized() * back
+		var ball := course.ground(hole.pin.x + way.x, hole.pin.y + way.y)
+		var usual := Caddie.suggest(course, hole, ball, Surface.FAIRWAY, weather, book_player)
+		var mine := Caddie.suggest(course, hole, ball, Surface.FAIRWAY, weather, short)
+		check(Clubs.ORDER.find(mine.club_id) <= Clubs.ORDER.find(usual.club_id), "never a shorter club")
+		longer += int(mine.club_id != usual.club_id)
+		var full := ShotSetup.new()
+		full.club_id = &"7I"
+		full.aim_deg = Heading.between(ball, course.pin_position(hole))
+		var swing := SwingResult.new()
+		swing.power = 0.85
+		var real := BallPhysics.simulate(course, ball, BallPhysics.launch(swing, full, Surface.FAIRWAY, short), full.aim_deg, weather, Vector3.INF, 0, true)
+		var told := Caddie.predict(course, hole, ball, Surface.FAIRWAY, full, weather, short)
+		check_near(told.carry_m, real.carry_m, 1.0, "the aim line shows your own carry")
+	check(longer >= 3, "a longer club for a shorter hitter: %d of 4" % longer)
+	var hard := _player()
+	hard.club_power = { &"7I": 1.05 }
+	check_near(Caddie._usual(1.0, &"7I", hard), 1.1, 0.001, "a long hitter gets the whole 5% extra")
+	check_near(Caddie._usual(0.5, &"7I", short), 0.4625, 0.001, "half a swing is taken more at its word")
+
+
+## The real app: a measured swing on the first tee, then the coach from the pause menu.
+func test_real_app() -> void:
+	DirAccess.remove_absolute(App.ROUND_PATH)
+	var app: App = load("res://app/app.tscn").instantiate()
+	app.coach.save_name = PIECE
+	app.coach.book = SwingBook.new()
+	add_child(app)
+	app.settings.profile.lift_bias_deg = 0.0
+	var config := RoundConfig.new()
+	config.course_id = "demo"
+	config.weather = &"calm"
+	app._on_command(&"start_round", { config = config.to_dict(), players = [] })
+	check(await wait_until(func() -> bool: return app.ui.page() is PlayScreen, 60.0), "reached the hole")
+	app._on_command(&"skip", {})
+	var play: PlayScreen = app.ui.page()
+	check(await wait_until(func() -> bool: return play.mode == PlayScreen.Mode.AIM and not play.turn.preview.is_empty(), 60.0), "reached the tee")
+	app._on_command(&"arm", { practice = false, putting = false })
+	var samples := SwingMaker.new().samples()
+	for i in range(0, samples.size(), SwingDetector.STRIDE * 5):
+		Platform.motion.emit(samples.slice(i, i + SwingDetector.STRIDE * 5))
+	check(await wait_until(func() -> bool: return not app.coach.book.people.is_empty(), 10.0), "the coach remembers the swing")
+	check(await wait_until(func() -> bool: return play.mode == PlayScreen.Mode.FLIGHT, 10.0), "and the ball flies")
+	app._tell(&"back", {})
+	app.ui.open(CoachScreen.new())
+	var screen: CoachScreen = app.ui.top()
+	check(not screen._report.is_empty() and not screen._report.last.is_empty(), "the coach's screen gets its report")
+	screen._show_tab(&"replay")
+	check(screen.find_children("*", "SubViewportContainer", true, false).size() == 1, "with the swing in 3D")
+	await wait_until(func() -> bool: return not app.coach._saving, 10.0)
+	app.queue_free()
+	await tree.process_frame
+	DirAccess.remove_absolute(FILE)
+	DirAccess.remove_absolute(App.ROUND_PATH)

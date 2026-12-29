@@ -12,3 +12,11 @@ var ambience_volume := 0.6
 var haptics := true
 ## Bigger text for watching on a TV: auto (on while casting), on, off.
 var tv_layout: StringName = &"auto"
+
+var caddie_voice := true
+var commentary := true
+var music := true
+## Show the best shot of each hole again before the scorecard.
+var best_replay := true
+## Look for a newer version of the game when it starts.
+var check_updates := true
