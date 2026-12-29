@@ -93,6 +93,11 @@ for _ in $(seq 120); do
   sleep 1
 done
 adb shell am get-started-user-state 0 | grep -q RUNNING_UNLOCKED || fail "the emulator never finished starting"
+# Even then Android is still telling its services, and an app opened meanwhile can be closed again.
+for _ in $(seq 120); do
+  adb logcat -d | grep -q "onCompletedEventUser-0_{|.*Unlocked" && break
+  sleep 1
+done
 adb install -r "$APK" || fail "could not install"
 adb logcat -c
 # The emulator's software Vulkan can't show Godot's frames ("Couldn't present to Vulkan queue"), so the app runs on OpenGL here.
