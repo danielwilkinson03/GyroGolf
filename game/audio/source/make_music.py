@@ -18,7 +18,7 @@ CACHE = Path.home() / ".cache/gyrogolf-music"
 SOURCE = "https://huggingface.co/datasets/Lucasgitguy-co/FMA-CC0-Text-to-Music/resolve/main/"
 CC0 = "http://creativecommons.org/publicdomain/zero/1.0/"
 LOUDNESS = -20.0  # LUFS
-PIECES = []
+PIECES = [152647, 133438, 152615, 65669, 152296, 133442, 152618, 152297]
 
 
 def main() -> None:

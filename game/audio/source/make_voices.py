@@ -245,7 +245,8 @@ def check() -> None:
 
     def listen(item):
         _, _, name, text = item
-        heard = "".join(s.text for s in ear.transcribe(str(OUT / f"{name}.ogg"), beam_size=1, language="en")[0]).strip()
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(OUT / f"{name}.ogg"), "-f", "f32le", "-ar", "16000", "-"], capture_output=True, check=True).stdout
+        heard = "".join(s.text for s in ear.transcribe(np.frombuffer(raw, np.float32), beam_size=1, language="en")[0]).strip()
         spelled = re.sub(r"\d+", lambda m: words(int(m[0])) if int(m[0]) < 1000 else m[0], heard)
         return name, text, heard, plain(spelled) == plain(text)
 
