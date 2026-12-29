@@ -333,6 +333,13 @@ func test_sounds_match_the_shot() -> void:
 	check(loud.call(0.5, 1.0) > 0.0005, "the course can be heard")
 
 
+func test_no_hole_number_on_the_practice_ground() -> void:
+	var r := _replay(course.tee_position(course.holes[0], 0), &"DR", -15.0, 0.9)
+	check("par" in r.caption(&"yards").where, "a hole says so")
+	r.course = PracticeGround.build()
+	check(r.caption(&"yards").where == Clubs.display_name(&"DR"), "the range names only the club")
+
+
 func test_a_shot_taken_back_is_not_replayed() -> void:
 	var on := _on_stage()
 	var stage: ShotStage = on.stage

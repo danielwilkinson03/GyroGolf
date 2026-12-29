@@ -42,6 +42,7 @@ var updater: Updater
 
 var _root := Control.new()
 var _page: UiScreen
+var _new_round := false
 var _sheets: Array[UiScreen] = []
 var _notices := VBoxContainer.new()
 var _warned := {}
@@ -134,12 +135,17 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			if config.weather == &"live" and not weather.live:
 				notice("Live weather can't be reached, so this is saved or typical weather.")
 			card = {}
+			# On a guest's phone the last round can still be up, perhaps of another kind.
+			_new_round = true
 			_read_players(data.players)
 		&"hole":
 			if data.has("weather"):
 				weather = WeatherState.new().from_dict(data.weather)
-			close_all()
-			if not _page is PlayScreen:
+			# Another practice shot can be on another green, and the player is still choosing.
+			if not top() is SpotSheet:
+				close_all()
+			if not _page is PlayScreen or _new_round:
+				_new_round = false
 				show_page(PlayScreen.new())
 		&"scorecard", &"round_over":
 			card = data

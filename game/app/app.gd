@@ -468,6 +468,7 @@ func _apply_settings() -> void:
 	audio.units = settings.units
 	audio.set_switches(settings.caddie_voice, settings.commentary, settings.music)
 	Platform.haptics_on = settings.haptics
+	scenery.units = settings.units
 	updater.set_wanted(settings.check_updates)
 
 

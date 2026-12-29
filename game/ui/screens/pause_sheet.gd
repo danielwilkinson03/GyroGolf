@@ -9,18 +9,22 @@ func build() -> void:
 	if not ui.card.is_empty():
 		left.add_child(_item("Scorecard", func() -> void: ui.open(ScorecardSheet.new(&"look"))))
 	var play := ui.page() as PlayScreen
-	if play and play.mode == PlayScreen.Mode.AIM:
-		if not play.turn.putting and play.turn.stroke > 1:
+	# On the practice ground every ball is a fresh one.
+	if play and play.mode == PlayScreen.Mode.AIM and ui.config.mode not in Practice.GROUNDS:
+		if not play.turn.putting and play.turn.stroke > 1 and ui.config.mode not in Practice.CONTESTS:
 			var cost := "Two penalty strokes to get out of the bunker, or one if you must play again from the same spot." if play.turn.lie == Surface.BUNKER else "One penalty stroke. You play from a fair spot nearby."
 			left.add_child(_item("Unplayable ball, take a drop", _ask.bind("Take a drop?", cost, "Drop the ball", &"drop")))
-		left.add_child(_item("Pick up", _ask.bind("Pick up your ball?", "Your hole ends here and scores as a pick-up.", "Pick up", &"pick_up")))
+		if ui.config.mode in Practice.CONTESTS:
+			left.add_child(_item("Skip my other tries", _ask.bind("Skip your other tries?", "Your best so far still counts.", "Skip them", &"pick_up")))
+		else:
+			left.add_child(_item("Pick up", _ask.bind("Pick up your ball?", "Your hole ends here and scores as a pick-up.", "Pick up", &"pick_up")))
 	if ui.replays.last:
 		left.add_child(_item("Watch the last shot again", func() -> void: ui.open(ReplaySheet.new(&"last"))))
 	left.add_child(_item("On your TV" if ui.casting else "Cast to TV", func() -> void: send(&"cast")))
 	left.add_child(_item("Swing coach", func() -> void: ui.open(CoachScreen.new())))
 	left.add_child(_item("How to play", func() -> void: ui.open(HelpSheet.new(0))))
 	left.add_child(_item("Settings", func() -> void: ui.open(SettingsSheet.new())))
-	left.add_child(_item("Leave round", _leave))
+	left.add_child(_item("Leave practice" if ui.config.mode in Practice.GROUNDS else "Leave round", _leave))
 	var people := Kit.column([Kit.label(ui.course_name, "Heading")], 12)
 	if ui.course and ui.course.attribution != "":
 		people.add_child(Kit.label(ui.course.attribution, "Small", true))
@@ -49,6 +53,10 @@ func _ask(title: String, text: String, yes: String, command: StringName) -> void
 
 func _leave() -> void:
 	var text := "The round closes for everyone." if ui.hosting else "The others play on without you." if ui.my_id != "" else "You can resume it later from the start of this hole."
+	if ui.config.mode in Practice.GROUNDS:
+		return ui.leave_round()
+	if ui.config.mode != Practice.ROUND and ui.my_id == "":
+		text = "It can't be resumed, but you can start it again."
 	ui.open(ConfirmSheet.new("Leave this round?", text, "Leave round", ui.leave_round))
 
 
