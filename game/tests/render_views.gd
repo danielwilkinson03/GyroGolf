@@ -51,7 +51,11 @@ func _ready() -> void:
 					_look_at(camera, course, view, id, v)
 				elif id.begins_with("crowd"):
 					# Only the closing greens have one, so pass the last hole.
-					await get_tree().create_timer(1.0).timeout
+					# It is planned beside the game over a few frames, which take seconds each here unless nothing is drawn.
+					RenderingServer.render_loop_enabled = false
+					for i in 100:
+						await get_tree().process_frame
+						OS.delay_msec(10)
 					_look_at_crowd(camera, course, view, hole, id, v)
 				else:
 					_place(camera, course, hole, v)
