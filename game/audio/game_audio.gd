@@ -136,6 +136,11 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"shot":
 			_strike(StringName(str(data.club_id)), SwingResult.new().from_dict(data.swing), ShotResult.new().from_dict(data.shot), data.aim_deg)
 		&"outcome":
+			if data.get("mulligan", false):
+				# The shot was taken back, so nobody comments on it.
+				_booth.stop()
+				_end_shot()
+				return
 			_outcome = data
 			# On a guest's phone this can arrive while its own ball is still in the air.
 			if not _shot or _at_rest:
@@ -345,12 +350,12 @@ func _strike(club: StringName, swing: SwingResult, shot: ShotResult, aim_deg: fl
 
 
 static func _club_sound(club: StringName) -> StringName:
-	match club:
-		&"DR":
+	match Clubs.family(club):
+		&"driver":
 			return &"strike_driver"
-		&"3W", &"5W", &"4H":
+		&"wood", &"hybrid":
 			return &"strike_wood"
-		&"PW", &"GW", &"SW", &"LW":
+		&"wedge":
 			return &"strike_wedge"
 	return &"strike_iron"
 

@@ -432,6 +432,7 @@ func _cancel_calibration() -> void:
 	if calibration:
 		calibration.cancel()
 		calibration = null
+		audio.handle_event(&"swing_state", { state = &"idle" })  # the music was waiting for the swings
 	_rest_sensors()
 
 

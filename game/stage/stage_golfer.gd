@@ -3,7 +3,6 @@ extends Node3D
 ## Places the golfer at the ball and plays the swing in step with the player's own.
 ## The model's origin is the ground under the ball, facing -Z, right-handed. See docs/ARCHITECTURE.md.
 
-const MODEL := preload("res://assets/golfer/golfer.glb")
 const CLUBS := "res://assets/items/club_%s.glb"
 const TOP := 1.0              ## seconds into every swing clip
 const IMPACT := 1.25
@@ -14,9 +13,11 @@ const LENGTHS := { driver = 1.14, wood = 1.14, hybrid = 0.94, iron = 0.94, wedge
 ## Waits here, just before the ball, until the measured shot arrives.
 const READY := 1.12
 
+## player id -> a Golfer already dressed, so passing the turn on never waits for pictures to load.
+var _golfers := {}
 var _model: Golfer
 var _player: AnimationPlayer
-var _hand := BoneAttachment3D.new()
+var _hand: BoneAttachment3D
 var _held: Node3D
 var _club := ""
 var _kind := "driver"
@@ -24,23 +25,59 @@ var _swinging := false
 var _until := 0.0
 
 
-func _ready() -> void:
-	_model = MODEL.instantiate()
-	add_child(_model)
-	_player = _model.find_children("*", "AnimationPlayer", true, false)[0]
+## Everybody in the round, in playing order. Call it while the course is loading.
+func cast(players: Array) -> void:
+	for golfer: Golfer in _golfers.values():
+		golfer.queue_free()
+	_golfers.clear()
+	_model = null
+	_swinging = false
+	for i in players.size():
+		_add(players[i], i)
+
+
+## `order`: the player's place in the round.
+func _add(player: PlayerInfo, order: int) -> void:
+	var golfer := Golfer.create(Golfer.look_of(player, order).body)
+	add_child(golfer)
+	golfer.dress(player, order)
+	_animations(golfer).active = false
+	golfer.hide()
+	_golfers[player.id] = golfer
+
+
+func _bring_on(golfer: Golfer) -> void:
+	if golfer == _model:
+		return
+	if _model:
+		_model.hide()
+		_player.active = false
+		_hand.queue_free()
+	_model = golfer
+	_model.show()
+	_player = _animations(golfer)
+	_player.active = true
 	for clip in _player.get_animation_list():
 		if clip == "idle" or clip.begins_with("address_"):
 			_player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-	var skeleton: Skeleton3D = _model.find_children("*", "Skeleton3D", true, false)[0]
+	_hand = BoneAttachment3D.new()
 	_hand.bone_name = "club"
-	skeleton.add_child(_hand)
+	golfer.find_children("*", "Skeleton3D", true, false)[0].add_child(_hand)
+	_held = null
+	_club = ""
 
 
-## `look` is the player's place in the round. `cut` = the camera cuts too, so nothing needs easing.
-func address(course: CourseData, player: PlayerInfo, look: int, turn: TurnInfo, cut: bool) -> void:
+static func _animations(golfer: Golfer) -> AnimationPlayer:
+	return golfer.find_children("*", "AnimationPlayer", true, false)[0]
+
+
+## `order`: the player's place in the round. `cut` = the camera cuts too, so nothing needs easing.
+func address(course: CourseData, player: PlayerInfo, order: int, turn: TurnInfo, cut: bool) -> void:
 	visible = true
 	_kind = swing_kind(turn)
-	_model.dress(player, look)
+	if not _golfers.has(player.id):
+		_add(player, order)
+	_bring_on(_golfers[player.id])
 	_hold_club(turn.setup.club_id)
 	place(course, turn.ball, turn.setup.aim_deg, player.left_handed)
 	_loop("address_" + _kind, 0.0 if cut else 0.25)
@@ -63,6 +100,8 @@ func place(course: CourseData, ball: Vector3, aim_deg: float, left_handed: bool)
 
 
 func swing_state(state: StringName) -> void:
+	if not _model:
+		return
 	match state:
 		&"back":
 			_start_swing()
@@ -80,6 +119,8 @@ func swing_state(state: StringName) -> void:
 
 ## The shot is known: carry on through the ball. Returns the seconds until impact.
 func strike() -> float:
+	if not _model:
+		return IMPACT
 	if not _swinging:
 		_start_swing()
 	elif _player.current_animation_position < TOP:
@@ -90,13 +131,15 @@ func strike() -> float:
 
 
 func react(happy: bool) -> void:
+	if not _model:
+		return
 	_loop("celebrate" if happy else "react_bad", 0.3)
 
 
 static func swing_kind(turn: TurnInfo) -> String:
 	if turn.putting:
 		return "putt"
-	if turn.setup.club_id in [&"DR", &"3W", &"5W"]:
+	if Clubs.family(turn.setup.club_id) in [&"driver", &"wood"]:
 		return "driver"
 	if turn.distance_m < 35.0 and turn.lie != Surface.TEE:
 		return "chip"
@@ -121,19 +164,8 @@ func _loop(clip: String, blend: float) -> void:
 	_player.play(clip, blend)
 
 
-## Which club model stands for this club; see CLUBS.
-static func club_file(id: StringName) -> String:
-	match id:
-		&"DR": return "driver"
-		&"3W", &"5W": return "wood"
-		&"4H": return "hybrid"
-		&"PW", &"GW", &"SW", &"LW": return "wedge"
-		&"PT": return "putter"
-	return "iron"
-
-
 func _hold_club(id: StringName) -> void:
-	var file := club_file(id)
+	var file := String(Clubs.family(id))
 	if _club != file:
 		_club = file
 		if _held:

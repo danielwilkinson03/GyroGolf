@@ -176,9 +176,9 @@ func _show_people() -> void:
 			var d: Dictionary = ui.lobby[i]
 			_people.add_child(PlayerRow.new(PlayerInfo.new().from_dict(d), "" if d.get("online", true) else "Reconnecting", _team_button(i, count)))
 		return
-	_people.add_child(_editable(ui.settings.player, false, _team_button(0, count)))
+	_people.add_child(_editable(ui.settings.player, 0, _team_button(0, count)))
 	for i in _friends.size():
-		_people.add_child(_editable(_friends[i], true, _team_button(i + 1, count)))
+		_people.add_child(_editable(_friends[i], i + 1, _team_button(i + 1, count)))
 	if _friends.size() + 1 < MAX_PLAYERS:
 		var add := Kit.button("Add a player", _add_friend, "Quiet", "plus")
 		add.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -222,9 +222,9 @@ func _teams(count: int) -> PackedInt32Array:
 	return out
 
 
-func _editable(p: PlayerInfo, friend: bool, extra: Array) -> Control:
-	var buttons: Array = extra + [Kit.button("", func() -> void: ui.open(PlayerSheet.new(p, _changed)), "Quiet", "pencil")]
-	if friend:
+func _editable(p: PlayerInfo, order: int, extra: Array) -> Control:
+	var buttons: Array = extra + [Kit.button("", func() -> void: ui.open(PlayerSheet.new(p, _changed, order)), "Quiet", "pencil")]
+	if order > 0:
 		buttons.append(Kit.button("", func() -> void:
 			_friends.erase(p)
 			_team_of.erase(p)
@@ -242,7 +242,7 @@ func _add_friend() -> void:
 			break
 	_friends.append(p)
 	_show_people()
-	ui.open(PlayerSheet.new(p, _changed))
+	ui.open(PlayerSheet.new(p, _changed, _friends.size()))
 
 
 func _add_rival(p: PlayerInfo) -> void:

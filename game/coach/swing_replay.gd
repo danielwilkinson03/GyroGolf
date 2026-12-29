@@ -211,7 +211,7 @@ static func _grip_at(clip: Dictionary, t: float) -> Transform3D:
 
 
 func _club_model(club: StringName, color: Color) -> Node3D:
-	var file := StageGolfer.club_file(club)
+	var file := String(Clubs.family(club))
 	var node := Node3D.new()
 	var model: Node3D = (load(StageGolfer.CLUBS % file) as PackedScene).instantiate()
 	model.position.y = StageGolfer.CLIP_LENGTHS[_kind] - StageGolfer.LENGTHS[file]

@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dr6ccifygllfd"
-path.s3tc="res://.godot/imported/hair_cap.png-d7ec9ce45532f1842633d05a5bf40c3d.s3tc.ctex"
-path.etc2="res://.godot/imported/hair_cap.png-d7ec9ce45532f1842633d05a5bf40c3d.etc2.ctex"
+uid="uid://dw2pgq2ilb06i"
+path.s3tc="res://.godot/imported/hair_wavy.png-76ec1056d2b0aa65e5eeaed5ef320fc7.s3tc.ctex"
+path.etc2="res://.godot/imported/hair_wavy.png-76ec1056d2b0aa65e5eeaed5ef320fc7.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/golfer/textures/hair_cap.png"
-dest_files=["res://.godot/imported/hair_cap.png-d7ec9ce45532f1842633d05a5bf40c3d.s3tc.ctex", "res://.godot/imported/hair_cap.png-d7ec9ce45532f1842633d05a5bf40c3d.etc2.ctex"]
+source_file="res://assets/golfer/textures/hair_wavy.png"
+dest_files=["res://.godot/imported/hair_wavy.png-76ec1056d2b0aa65e5eeaed5ef320fc7.s3tc.ctex", "res://.godot/imported/hair_wavy.png-76ec1056d2b0aa65e5eeaed5ef320fc7.etc2.ctex"]
 
 [params]
 

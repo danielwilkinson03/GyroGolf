@@ -16,10 +16,12 @@ blades, mown turf and noise are made by the scripts alone.
 
 ## Golfer
 
-The golfer (`game/assets/golfer/`) starts from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
+The golfers (`game/assets/golfer/`) start from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
 trousers), licensed **CC0 1.0 Universal**: http://www.makehumancommunity.org. `art/golfer/sources.py` downloads fixed
 versions of the two packages that carry it, `anny` 0.6.2 on PyPI (only its CC0 `data/mpfb2` folder) and `ara3d-data`
-1.4.0 on npm (only its MakeHuman files, none of its motion capture). The cap, belt, glove and every animation were made
+1.4.0 on npm (only its MakeHuman files, none of its motion capture). The quiff, wavy, bob
+and bun hairstyles in those packages come from MakeHuman's community, also CC0 (by culturalibre, toigo and
+rehmanpolanski). The hats, socks, belt, glove and every animation were made
 for this game by the scripts in `art/golfer/`.
 
 ## Course items

@@ -383,3 +383,12 @@ func test_music_makes_room() -> void:
 	check(audio._music.place == Music.COURSE, "low on the course")
 	audio.handle_event(&"menu", {})
 	check(audio._music.place == Music.MENU, "full in the menu")
+
+
+func test_nobody_comments_on_a_shot_that_was_taken_back() -> void:
+	_start()
+	_round()
+	_hole()
+	_listen()
+	audio.handle_event(&"outcome", { player_id = "p1", strokes = 0, penalty = 0, done = false, mulligan = true })
+	same(_listen(), [] as Array[StringName])

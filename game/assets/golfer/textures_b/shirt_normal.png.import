@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://biynsjj7p18lj"
-path.s3tc="res://.godot/imported/trousers_white.jpg-b8b5bd186a88939a045298b6e2dddca7.s3tc.ctex"
-path.etc2="res://.godot/imported/trousers_white.jpg-b8b5bd186a88939a045298b6e2dddca7.etc2.ctex"
+uid="uid://bkjuypqat1hua"
+path.s3tc="res://.godot/imported/shirt_normal.png-29681d0c9c9607c18651455aed318300.s3tc.ctex"
+path.etc2="res://.godot/imported/shirt_normal.png-29681d0c9c9607c18651455aed318300.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/golfer/textures/trousers_white.jpg"
-dest_files=["res://.godot/imported/trousers_white.jpg-b8b5bd186a88939a045298b6e2dddca7.s3tc.ctex", "res://.godot/imported/trousers_white.jpg-b8b5bd186a88939a045298b6e2dddca7.etc2.ctex"]
+source_file="res://assets/golfer/textures_b/shirt_normal.png"
+dest_files=["res://.godot/imported/shirt_normal.png-29681d0c9c9607c18651455aed318300.s3tc.ctex", "res://.godot/imported/shirt_normal.png-29681d0c9c9607c18651455aed318300.etc2.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

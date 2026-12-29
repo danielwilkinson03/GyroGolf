@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b03ecq3ygiyie"
-path.s3tc="res://.godot/imported/hair.png-9230e83cc2856b78e8be91b53445e9da.s3tc.ctex"
-path.etc2="res://.godot/imported/hair.png-9230e83cc2856b78e8be91b53445e9da.etc2.ctex"
+uid="uid://dc8c77imk3fou"
+path.s3tc="res://.godot/imported/shirt_check.jpg-5db4fde65938881347ce2fad5387fc4e.s3tc.ctex"
+path.etc2="res://.godot/imported/shirt_check.jpg-5db4fde65938881347ce2fad5387fc4e.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/golfer/textures/hair.png"
-dest_files=["res://.godot/imported/hair.png-9230e83cc2856b78e8be91b53445e9da.s3tc.ctex", "res://.godot/imported/hair.png-9230e83cc2856b78e8be91b53445e9da.etc2.ctex"]
+source_file="res://assets/golfer/textures/shirt_check.jpg"
+dest_files=["res://.godot/imported/shirt_check.jpg-5db4fde65938881347ce2fad5387fc4e.s3tc.ctex", "res://.godot/imported/shirt_check.jpg-5db4fde65938881347ce2fad5387fc4e.etc2.ctex"]
 
 [params]
 

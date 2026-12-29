@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://2re8n5mt1wmn"
-path.s3tc="res://.godot/imported/trousers_grey.jpg-560841f0e77a489cf11133b55a6f32a8.s3tc.ctex"
-path.etc2="res://.godot/imported/trousers_grey.jpg-560841f0e77a489cf11133b55a6f32a8.etc2.ctex"
+uid="uid://bh7iuqy3rm3ij"
+path.s3tc="res://.godot/imported/skin_cd.jpg-013a1322d33bb442c2ee7e5a35b4bcc9.s3tc.ctex"
+path.etc2="res://.godot/imported/skin_cd.jpg-013a1322d33bb442c2ee7e5a35b4bcc9.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/golfer/textures/trousers_grey.jpg"
-dest_files=["res://.godot/imported/trousers_grey.jpg-560841f0e77a489cf11133b55a6f32a8.s3tc.ctex", "res://.godot/imported/trousers_grey.jpg-560841f0e77a489cf11133b55a6f32a8.etc2.ctex"]
+source_file="res://assets/golfer/textures_b/skin_cd.jpg"
+dest_files=["res://.godot/imported/skin_cd.jpg-013a1322d33bb442c2ee7e5a35b4bcc9.s3tc.ctex", "res://.godot/imported/skin_cd.jpg-013a1322d33bb442c2ee7e5a35b4bcc9.etc2.ctex"]
 
 [params]
 

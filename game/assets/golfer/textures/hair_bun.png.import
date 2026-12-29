@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://8yekyej7ab7v"
-path.s3tc="res://.godot/imported/trousers_navy.jpg-3a79f0e128681db32e038d427d84de7e.s3tc.ctex"
-path.etc2="res://.godot/imported/trousers_navy.jpg-3a79f0e128681db32e038d427d84de7e.etc2.ctex"
+uid="uid://bb0pwg6mvl6ge"
+path.s3tc="res://.godot/imported/hair_bun.png-32eff7d7470198f64eec0be7e50ec2d1.s3tc.ctex"
+path.etc2="res://.godot/imported/hair_bun.png-32eff7d7470198f64eec0be7e50ec2d1.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/golfer/textures/trousers_navy.jpg"
-dest_files=["res://.godot/imported/trousers_navy.jpg-3a79f0e128681db32e038d427d84de7e.s3tc.ctex", "res://.godot/imported/trousers_navy.jpg-3a79f0e128681db32e038d427d84de7e.etc2.ctex"]
+source_file="res://assets/golfer/textures/hair_bun.png"
+dest_files=["res://.godot/imported/hair_bun.png-32eff7d7470198f64eec0be7e50ec2d1.s3tc.ctex", "res://.godot/imported/hair_bun.png-32eff7d7470198f64eec0be7e50ec2d1.etc2.ctex"]
 
 [params]
 

@@ -61,7 +61,7 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - **Team formats** (scramble, best ball): `RoundRules.teams` says who plays with whom, from `RoundConfig.teams`. A scorecard row is then a team, with each player's own card in `members`. In a scramble every team mate's entry in `balls` moves to the best ball once all have played.
 - **Chosen weather and light**: `WeatherService.for_round` puts the sun where it is at that time of day, today, at the course.
 - **The flag** may stand somewhere else than on the course's own spot. Use the hole from the `hole` event or `RoundRules.hole()`, never `course.hole(n).pin`.
-- **Clubs**: `Clubs.ORDER` is every club there is; `Clubs.bag(player)` is what this player carries.
+- **Clubs**: `Clubs.ORDER` is every club there is; `Clubs.bag(player)` is what this player carries, at most 14 with the putter. `Clubs.family(id)` says how a club looks, swings and sounds.
 - **Saved files**: `Store.save_piece("name", {…})` for anything the player would miss. A backup takes that whole folder and the settings.
 - **Pictures of screens**: add `tests/gallery_<piece>.gd` with a static `scenes(gallery)`, and the tests and `tools/ui_pictures.sh` find it.
 
@@ -82,9 +82,10 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 
 ## The golfer model
 `stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).
-- `assets/golfer/golfer.glb` clips: `idle`, `celebrate`, `react_bad`, and `address_` and `swing_` for each of `driver`, `iron`, `chip`, `putt`.
+- `assets/golfer/golfer.glb` (a man) and `golfer_b.glb` (a woman) have the same parts and clips: `idle`, `celebrate`, `react_bad`, and `address_` and `swing_` for each of `driver`, `iron`, `chip`, `putt`.
 - Every swing clip: 0.0 s address, 1.0 top, 1.25 impact, 2.2 finish, held to 3.0.
-- `Golfer.wear(look, shirt)` on the model's root picks skin, hair, cap and trousers from 8 looks (any whole number, such as the player's place) and dyes the shirt in the player's colour.
+- `Golfer.create(body)` makes one. `dress(player, place)` shows the player's own design (`PlayerInfo.look`), or one of 8 ready-made looks by place in the round if they have none. `wear(look, shirt)` is a ready-made look for scenery. The choices are the tables at the top of `golfer.gd`; an unknown name from a newer app shows the first one.
+- Looks and bags travel in `round`, so every phone and the TV dress each golfer the same.
 - Three detail levels swap by distance from the camera (`Golfer.DETAIL_ENDS`). Everything is at most 35,000 triangles up close.
 - Bone `club`: origin at the butt of the grip, +Y down the shaft, face toward -Z at address. Club models in `assets/items/club_*.glb` use the same origin and axes.
 

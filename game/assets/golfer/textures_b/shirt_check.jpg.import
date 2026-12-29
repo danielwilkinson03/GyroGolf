@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ckxo6vwcp2yy3"
-path.s3tc="res://.godot/imported/trousers_stone.jpg-e7f17751412ac5ca4108598cd55713e6.s3tc.ctex"
-path.etc2="res://.godot/imported/trousers_stone.jpg-e7f17751412ac5ca4108598cd55713e6.etc2.ctex"
+uid="uid://byj0ygn5mkwcr"
+path.s3tc="res://.godot/imported/shirt_check.jpg-6d5e664e588757a9a5ec787a7024af30.s3tc.ctex"
+path.etc2="res://.godot/imported/shirt_check.jpg-6d5e664e588757a9a5ec787a7024af30.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/golfer/textures/trousers_stone.jpg"
-dest_files=["res://.godot/imported/trousers_stone.jpg-e7f17751412ac5ca4108598cd55713e6.s3tc.ctex", "res://.godot/imported/trousers_stone.jpg-e7f17751412ac5ca4108598cd55713e6.etc2.ctex"]
+source_file="res://assets/golfer/textures_b/shirt_check.jpg"
+dest_files=["res://.godot/imported/shirt_check.jpg-6d5e664e588757a9a5ec787a7024af30.s3tc.ctex", "res://.godot/imported/shirt_check.jpg-6d5e664e588757a9a5ec787a7024af30.etc2.ctex"]
 
 [params]
 

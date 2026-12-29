@@ -11,9 +11,9 @@ import numpy as np
 from mathutils import Matrix
 
 import motion
-from body import NAMES, Golfer
+from body import NAMES, SUFFIX, Golfer
 
-OUT = Path(__file__).resolve().parents[2] / "game/assets/golfer/golfer.glb"
+OUT = Path(__file__).resolve().parents[2] / "game/assets/golfer" / f"golfer{SUFFIX}.glb"
 TO_BLENDER = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
 
 
@@ -175,7 +175,7 @@ def show_club(kind: str) -> None:
 def main() -> None:
     args = sys.argv[1:]
     looks = [a for a in args if ":" in a]
-    work = Path(next((a for a in args if not a.startswith("--") and ":" not in a), "/tmp/golfer"))
+    work = Path(next((a for a in args if not a.startswith("--") and ":" not in a), "/tmp/golfer" + SUFFIX))
     bpy.ops.wm.open_mainfile(filepath=str(work / "model.blend"))
     scene = bpy.context.scene
     scene.render.fps = motion.RATE
