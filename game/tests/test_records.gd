@@ -397,3 +397,37 @@ func _sealed(head: PackedByteArray, claimed := 0, body := PackedByteArray()) -> 
 	sum.update(out)
 	out.append_array(sum.finish())
 	return out
+
+
+# --- Words and the picture ---
+
+func test_words() -> void:
+	check(ScoreWords.best("score_18", -2.0, &"yards") == "-2" and ScoreWords.best("drive", 250.0, &"yards") == "273 yd", "bests")
+	check(ScoreWords.percent(-1.0) == "–" and ScoreWords.percent(0.333) == "33%", "parts")
+	var r := _round(1000, _filled(18, 3), { stats = { 1: _stats({ drive_m = 250.0 }) } })
+	check(ScoreWords.news(["score_18", "drive"], r, &"yards") == "New personal best: best 18 holes: -18, longest drive: 273 yd", ScoreWords.news(["score_18", "drive"], r, &"yards"))
+	check(ScoreWords.news([], r, &"yards") == "", "nothing new")
+	check(ScoreWords.achievement(["par"]) == "Achievement: Par for the course. Make a par.", ScoreWords.achievement(["par"]))
+	for values: Array in [[0.0], [3.0, 30.0], [-4.0, 12.0], [40.0, 41.0], [0.0, 162.0]]:
+		var s := ScoreChart.scale_for(PackedFloat32Array(values))
+		check(s.low <= values.min() and s.high >= values.max() and (s.high - s.low) / s.step <= 6.0, "scale for %s: %s" % [values, s])
+
+
+func test_picture_fits() -> void:
+	for n: int in [3, 18]:
+		var r := _round(1000, _filled(n, 5))
+		for i in 12:
+			var row: Dictionary = r.card.rows[0].duplicate(true)
+			row.id = "x%d" % i
+			row.name = "WWWWWWWWWWWWWWWW"
+			r.card.rows.push_front(row)
+		r.course_name = "The Royal and Ancient Championship Links at Example Head, Old Course"
+		var picture := ScorecardPicture.layout(r, &"yards")
+		add_child(picture)
+		await tree.process_frame
+		await tree.process_frame
+		check(picture.size.x == ScorecardPicture.WIDTH, "%d holes fit the width: %s" % [n, picture.size])
+		check(picture.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Alex"), "your own row is always in it")
+		for c: ScoreCell in picture.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is ScoreCell):
+			check(c.text_fits(), "score fits")
+		picture.free()

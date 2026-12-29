@@ -16,6 +16,9 @@ var weather := WeatherState.new()
 func _ready() -> void:
 	ui.command.connect(func(name: StringName, args: Dictionary) -> void: sent.append([name, args]))
 	add_child(ui)
+	ui.records = Records.new()
+	ui.records.folder = "user://gallery"
+	add_child(ui.records)
 
 
 ## name -> what to do. Each starts from a fresh menu.
@@ -177,6 +180,32 @@ func scenes() -> Dictionary:
 			press("I have room")
 			ui.handle_event(&"calibration", { done = 3, total = 3, message = "Calibrated", finished = true }),
 		"settings": func() -> void: ui.open(SettingsSheet.new()),
+		"scores_none": func() -> void:
+			history(0)
+			ui.show_page(HistoryScreen.new()),
+		"scores_rounds": func() -> void: ui.show_page(HistoryScreen.new()),
+		"scores_averages": func() -> void: ui.show_page(HistoryScreen.new(HistoryScreen.Tab.STATS)),
+		"scores_averages_first": func() -> void:
+			history(1)
+			ui.show_page(HistoryScreen.new(HistoryScreen.Tab.STATS)),
+		"scores_bests": func() -> void: ui.show_page(HistoryScreen.new(HistoryScreen.Tab.BESTS)),
+		"scores_achievements": func() -> void: ui.show_page(HistoryScreen.new(HistoryScreen.Tab.ACHIEVEMENTS)),
+		"scores_round": func() -> void:
+			ui.show_page(HistoryScreen.new())
+			ui.open(RoundSheet.new(ui.records.rounds[1])),
+		"scores_long_names": func() -> void:
+			long_names = true
+			history(3)
+			ui.show_page(HistoryScreen.new())
+			ui.open(RoundSheet.new(ui.records.rounds[0])),
+		"scores_remove": func() -> void:
+			ui.show_page(HistoryScreen.new())
+			ui.open(RoundSheet.new(ui.records.rounds[0]))
+			ui.top()._ask(),
+		"backup": func() -> void: ui.open(BackupSheet.new()),
+		"backup_done": func() -> void:
+			ui.open(BackupSheet.new())
+			ui.handle_event(&"backup", { busy = false, text = "Restored 24 rounds and 3 courses, with your settings and swing setup." }),
 		"record": func() -> void: ui.open(RecordSheet.new()),
 		"help_hold": func() -> void: ui.open(HelpSheet.new(0)),
 		"help_aim": func() -> void: ui.open(HelpSheet.new(1)),
@@ -193,9 +222,35 @@ func show_scene(name: String) -> void:
 	weather.live = true
 	ui.leave_lobby()
 	ui.players.clear()
+	history()
 	menu()
 	sent.clear()
 	scenes()[name].call()
+
+
+## Made-up rounds that slowly get better, and a few achievements.
+func history(count := 24) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	ui.records.rounds.clear()
+	ui.records.earned = {}
+	for i in count:
+		var n := 9 if i % 5 == 3 else 18
+		var c := card(n, n, 1 + i % 4, &"stroke" if i % 4 != 2 else &"match")
+		c.summary = "Alex wins 3 & 2" if c.rows.size() > 1 else ""
+		var row: Dictionary = c.rows[0]
+		row.picked_up = []
+		var stats := {}
+		for h: Dictionary in c.holes:
+			h.length_m = 95.0 * h.par
+			row.scores[h.number] = h.par + [0, 1, 0, 1, 2, 0, -1, 1][rng.randi_range(0, 7)] + int(rng.randf() < i * 0.02)
+			stats[h.number] = { strokes = row.scores[h.number], holed = true, putts = rng.randi_range(1, 3), fairway = -1 if h.par == 3 else rng.randi_range(0, 1), green = rng.randf() < 0.4,
+				penalties = int(rng.randf() < 0.06), sand = rng.randf() < 0.15, drive_m = 0.0 if h.par == 3 else rng.randf_range(180.0, 250.0), putt_m = rng.randf_range(0.3, 9.0), chip_m = 0.0, near_m = rng.randf_range(1.0, 15.0) if h.par == 3 else -1.0 }
+		var at := 1766000000 - i * 260000
+		ui.records.rounds.append(RoundRecord.read({ version = 1, id = "%d-00ab" % at, at = at, me = "a", course_id = "demo", difficulty = &"normal", stats = stats, card = c, wind_ms = 3.6, temp_c = 19.0,
+			course_name = "The Royal and Ancient Championship Links at Example Head" if long_names else ["GyroGolf Links", "Pinewood Muni", "Lakeside Nine"][i % 3] }))
+	for id: String in ["par", "birdie", "round", "break_100", "putt_20", "win", "rounds_10"].slice(0, count):
+		ui.records.earned[id] = 1766000000 - id.length() * 100000
 
 
 ## The longest words the conditions can need.

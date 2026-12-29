@@ -58,8 +58,8 @@ static func bests(rounds: Array[RoundRecord]) -> Dictionary:
 	var out := {}
 	for i in range(rounds.size() - 1, -1, -1):
 		var r := rounds[i]
-		for key: String in _of_round(r):
-			var value: float = _of_round(r)[key]
+		for key: String in of_round(r):
+			var value: float = of_round(r)[key]
 			if not out.has(key) or (value < out[key].value if key in LOW else value > out[key].value):
 				out[key] = { value = value, id = r.id }
 	return out
@@ -69,7 +69,8 @@ static func bests(rounds: Array[RoundRecord]) -> Dictionary:
 const LOW: Array[String] = ["score_18", "score_9", "putts_18", "near"]
 
 
-static func _of_round(r: RoundRecord) -> Dictionary:
+## What one round puts forward for bests(): key -> value.
+static func of_round(r: RoundRecord) -> Dictionary:
 	var out := {}
 	var row := r.my_row()
 	var n := r.played().size()

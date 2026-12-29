@@ -15,6 +15,8 @@ var courses: Array = []
 var can_resume := false
 var casting := false
 var course: CourseData
+## This phone's saved rounds, for the screens that show them.
+var records: Records
 
 # Playing with other phones. Without a session everyone is on this phone.
 var in_lobby := false
