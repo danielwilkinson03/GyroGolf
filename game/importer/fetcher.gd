@@ -21,10 +21,12 @@ func fetch(url: String, max_bytes: int, timeout := 30.0, headers := PackedString
 	if cancelled or not url.begins_with("https://") or not url.get_slice("/", 2) in HOSTS:
 		return _nothing()
 	headers = headers.duplicate()
-	headers.append("User-Agent: " + USER_AGENT)
-	headers.append("Accept-Encoding: gzip")
 	if post != "":
 		headers.append("Content-Type: application/x-www-form-urlencoded")
+	if OS.has_feature("web"):
+		return await WebFetch.ask(url, max_bytes, timeout, headers, post, func() -> bool: return cancelled)
+	headers.append("User-Agent: " + USER_AGENT)
+	headers.append("Accept-Encoding: gzip")
 	var http := HTTPClient.new()
 	var tls := _use_test_proxy(http)
 	return await _run(func() -> Dictionary: return _ask(http, url.get_slice("/", 2), 443, tls, url.substr(url.find("/", 8)), headers, post, max_bytes, timeout))

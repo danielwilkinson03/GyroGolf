@@ -15,7 +15,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = texture(albedo, UV).rgb * (1.0 - 0.35 * course_look.y);
+	ALBEDO = paint(painted(texture(albedo, UV).rgb) * (1.0 - 0.35 * course_look.y));
 	NORMAL_MAP = texture(normal, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.2;
 	ROUGHNESS = 0.9;

@@ -1,6 +1,8 @@
 // What every course shader shares: where the ground is, what grows on it, and how light and shade fall.
 // Set as global shader parameters by GroundData and SkyLight, so all materials agree.
 
+#include "paint.gdshaderinc"
+
 global uniform sampler2D course_height : repeat_disable, filter_nearest;      // metres, one texel per height point
 global uniform sampler2D course_normal : repeat_disable, filter_linear;       // x, z of the ground normal
 global uniform sampler2D course_zone_a : repeat_disable, filter_linear;       // distance to: fairway+tee, green, fringe, bunker
@@ -12,7 +14,7 @@ global uniform vec4 course_rect;                                              //
 global uniform vec4 course_grid;                                              // height points across, down, metres between, 1 for desert
 global uniform vec4 course_sizes;                                             // metres covered by the zone (x, z) and shade (x, z) pictures
 global uniform vec4 course_wind;                                              // direction x, z, strength 0..1, cloud shadow 0..1
-global uniform vec4 course_look;                                              // dryness, wetness, snow, metres that real shadows reach
+global uniform vec4 course_look;                                              // dryness, wetness, snow, metres that real shadows reach (negative: there are none)
 global uniform vec3 course_grass_tint;
 global uniform vec3 course_sand;
 global uniform vec3 course_cup;                                               // x, z, radius

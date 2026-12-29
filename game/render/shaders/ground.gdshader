@@ -58,7 +58,7 @@ struct Layer { vec3 color; vec3 normal; float height; };
 
 Layer read_layer(float layer, vec2 uv, vec2 dx, vec2 dy) {
 	Layer l;
-	l.color = textureGrad(ground_albedo, vec3(uv, layer), dx, dy).rgb;
+	l.color = painted(textureGrad(ground_albedo, vec3(uv, layer), dx, dy).rgb);
 	vec3 d = textureGrad(ground_detail, vec3(uv, layer), dx, dy).rgb;
 	l.normal = vec3(d.rg * 2.0 - 1.0, 1.0);
 	l.height = d.b;
@@ -264,12 +264,13 @@ void fragment() {
 			vec2 r2 = texture(course_noise, p.yx * 0.23 - drift.yx * 1.7).ab - 0.5;
 			float calm = (0.04 + 0.16 * course_wind.z) * clamp(35.0 / dist, 0.12, 1.0) * smoothstep(0.0, 2.0, zb.r + 0.4);
 			vec3 wn = normalize(vec3((r1 + r2 * 0.7).x * calm, 1.0, (r1 + r2 * 0.7).y * calm));
-			vec3 deep_color = mix(water_color * 1.7 + vec3(0.02, 0.02, 0.0), water_color, smoothstep(0.0, 3.5, zb.r));
+			vec3 water = painted(water_color);
+			vec3 deep_color = mix(water * 1.7 + vec3(0.02, 0.02, 0.0), water, smoothstep(0.0, 3.5, zb.r));
 			g.color = mix(g.color, deep_color * 0.55, w);
 			n = normalize(mix(n, wn, w));
 			rough = mix(rough, 0.06 + 0.08 * course_wind.z, w);
 			spec = mix(spec, 0.5, w);
-			if (course_look.w > 60.0) {                 // not on low quality
+			if (abs(course_look.w) > 60.0) {                 // not on low quality
 				vec3 mirror = reflect(-view, normalize(vec3(wn.x, 1.0, wn.z)));
 				float jitter = fract((r1.x + r2.y) * 3.0);       // broken up by the ripples, not by a pattern
 				vec4 seen = mirrored(world, vec3(mirror.x, max(mirror.y, 0.01), mirror.z), jitter);
@@ -284,8 +285,8 @@ void fragment() {
 	float inside = step(abs(uv.x - 0.5), 0.5) * step(abs(uv.y - 0.5), 0.5);
 	float open = mix(1.0, shade.r, inside);
 	baked_sun = mix(1.0, shade.g, inside);
-	far_away = smoothstep(0.73, 0.96, dist / course_look.w);
-	ALBEDO = g.color;
+	far_away = course_look.w < 0.0 ? 1.0 : smoothstep(0.73, 0.96, dist / course_look.w);
+	ALBEDO = paint(g.color);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = rough;
 	SPECULAR = spec;

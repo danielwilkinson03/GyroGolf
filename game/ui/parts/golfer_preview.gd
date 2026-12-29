@@ -36,7 +36,7 @@ func _init() -> void:
 	sun.rotation_degrees = Vector3(-38.0, 35.0, 0.0)
 	sun.light_energy = 1.35
 	sun.light_color = Color(1.0, 0.96, 0.9)
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not CourseView.in_browser      # OpenGL would draw it twice and too bright
 	sun.directional_shadow_max_distance = 8.0
 	_view.add_child(sun)
 	var world := WorldEnvironment.new()

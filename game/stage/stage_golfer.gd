@@ -25,6 +25,13 @@ var _swinging := false
 var _until := 0.0
 
 
+func _init() -> void:
+	if SoftShadow.needed:
+		var shadow := SoftShadow.new(Vector2(1.1, 1.3), 0.5)
+		shadow.position = Vector3(-0.75, 0.03, 0.0)
+		add_child(shadow)
+
+
 ## Everybody in the round, in playing order. Call it while the course is loading.
 func cast(players: Array) -> void:
 	for golfer: Golfer in _golfers.values():

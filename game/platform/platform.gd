@@ -1,6 +1,6 @@
 extends Node
 ## Autoload `Platform`: everything that needs the phone itself. On a computer it only logs and records.
-## The other half is the native plugin in /android, PhonePlugin.kt.
+## The other half is the native plugin in /android, PhonePlugin.kt, or WebPhone in a browser.
 
 ## SwingDetector.STRIDE numbers per sample, in time order, never dropped while the game draws.
 signal motion(samples: PackedFloat64Array)
@@ -16,6 +16,8 @@ const LOG_FOLDER := "user://logs"
 const SWING_FOLDER := "user://swings"
 const SHARED_LOG := "user://gyrogolf-log.txt"
 
+## Running as the web version for iPhones: no vibration, no Android casting, no other phones.
+var in_browser := OS.has_feature("web")
 var casting := false
 var has_motion := false
 var haptics_on := true
@@ -34,10 +36,22 @@ var _longest_gap_ms := 0.0
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	OS.add_logger(_log)
-	if not Engine.has_singleton("GyroGolfPhone"):
+	if OS.has_feature("web"):
+		var page := JavaScriptBridge.get_interface("gyrogolf")
+		use_phone(WebPhone.new(page))
+		add_child(WebTyping.new(page))
+		# The log stays open, so nothing else makes the browser keep it, and a page that runs out of memory gets no warning.
+		var keeper := Timer.new()
+		keeper.timeout.connect(func() -> void:
+			if not _moving:
+				Store.keep())
+		add_child(keeper)
+		keeper.start(10.0)
+	elif Engine.has_singleton("GyroGolfPhone"):
+		use_phone(Engine.get_singleton("GyroGolfPhone"))
+	else:
 		log_line("app", _about() + ", no phone plugin")
 		return
-	use_phone(Engine.get_singleton("GyroGolfPhone"))
 	# App connects to the signals above during this first frame.
 	await get_tree().process_frame
 	_phone.refresh()
@@ -186,7 +200,7 @@ func _deliver() -> void:
 
 
 func _about() -> String:
-	return "GyroGolf %s on %s, Android %s, %s" % [_phone.appVersion() if _phone else "dev", OS.get_model_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
+	return "GyroGolf %s on %s, %s %s, %s" % [_phone.appVersion() if _phone else "dev", OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
 
 
 func _save(path: String, text: String) -> bool:

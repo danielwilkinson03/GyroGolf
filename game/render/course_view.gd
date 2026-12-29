@@ -7,6 +7,9 @@ signal progress(fraction: float)
 
 const AFTER_CAMERA := 100     ## process priority: what follows the camera moves after the stage has placed it
 
+## Drawing with OpenGL on a real graphics chip, as a browser does. The argument shows that look on a computer.
+static var in_browser := OS.has_feature("web") or "--browser-look" in OS.get_cmdline_user_args()
+
 var course: CourseData
 
 var _ground: GroundData
@@ -146,9 +149,9 @@ func shot_time(_t: float) -> void:
 func set_quality(level: StringName) -> void:
 	_quality = level
 	var step := maxi([&"low", &"medium", &"high"].find(level), 0)
-	# Every phone with a proper graphics chip runs on Vulkan. OpenGL means an emulator drawing on the processor,
-	# which would need seconds for one full picture.
-	var plain := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	# Every phone with a proper graphics chip runs on Vulkan, and a browser always on OpenGL. OpenGL in the app
+	# means an emulator drawing on the processor, which would need seconds for one full picture.
+	var plain := RenderingServer.get_current_rendering_method() == "gl_compatibility" and not in_browser
 	if plain:
 		step = 0
 		if is_inside_tree():
@@ -171,5 +174,10 @@ func set_quality(level: StringName) -> void:
 	_company.set_level(step)
 	_beams.allowed = step > 0
 	_light.set_shadow_reach([50.0, 70.0, 85.0][step])
+	if in_browser:
+		# OpenGL adds a light with shadows in a second pass that doubles the drawing and comes out too bright.
+		# The precomputed tree shade takes over everywhere instead.
+		_light.sun.shadow_enabled = false
+		_light.set_shadow_reach([-50.0, -70.0, -85.0][step])
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 0.35 if plain else [0.7, 0.8, 1.0][step]

@@ -25,7 +25,15 @@ static func write(path: String, d: Dictionary) -> bool:
 	if not ok:
 		DirAccess.remove_absolute(path + ".new")
 		return false
-	return DirAccess.rename_absolute(path + ".new", path) == OK
+	var swapped := DirAccess.rename_absolute(path + ".new", path) == OK
+	keep()
+	return swapped
+
+
+## Call after renaming a saved file. A browser copies files to lasting storage after one was written or deleted but
+## not renamed, so it may keep only the old name when the page closes. Does nothing in the app.
+static func keep() -> void:
+	JavaScriptBridge.force_fs_sync()
 
 
 static func read(path: String) -> Dictionary:

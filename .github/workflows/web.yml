@@ -1,0 +1,81 @@
+name: Web version
+
+# Builds the version for iPhone browsers and plays a hole in it, in a desktop browser and in the iPhone simulator's
+# Safari. It publishes nothing.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/gyrogolf-godot
+            ~/.local/share/godot/export_templates
+            build/web-game/.godot
+          key: web-${{ hashFiles('tools/env.sh', 'tools/web/shrink.py', 'game/project.godot', 'game/assets/**') }}
+          restore-keys: web-
+      - run: pip install --quiet --break-system-packages pillow
+      - run: tools/build-web.sh
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+      - run: node tools/web/test_motion.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: build/web
+          retention-days: 7
+
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: build/web
+      - run: npm install --no-save --silent playwright && npx playwright install --with-deps chromium >/dev/null
+      - run: node tools/web/check.mjs pictures chromium 1000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-pictures
+          path: pictures
+
+  iphone:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: build/web
+      - run: node tools/web/check_iphone.mjs pictures 600
+      - name: Small pictures in the log
+        if: always()
+        run: |
+          for p in pictures/*.jpg; do
+            sips -Z 700 -s format jpeg -s formatOptions 45 "$p" --out small.jpg >/dev/null
+            echo "PICTURE $(basename "$p") $(base64 -i small.jpg | tr -d '\n')"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-pictures
+          path: pictures

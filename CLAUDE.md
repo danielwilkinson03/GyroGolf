@@ -1,5 +1,5 @@
 # GyroGolf
-Golf game that runs entirely in one Android app: the phone is the club, runs the game and draws it, and casts to any TV that supports casting. It plays imported real courses in live weather, with multiplayer. Tested on a Pixel 9 Pro.
+Golf game that runs entirely in one Android app: the phone is the club, runs the game and draws it, and casts to any TV that supports casting. It plays imported real courses in live weather, with multiplayer. Tested on a Pixel 9 Pro. The same game also builds as a web page for iPhones.
 
 **Read `docs/ARCHITECTURE.md` before changing code.** It says which folder belongs to which piece and how the pieces talk. The old game is only in the git history (commit 9dd218f, `shared/` and `godot/`): look there for ideas and known bugs, don't copy its structure.
 
@@ -21,6 +21,7 @@ Godot is downloaded on first use; nothing else to install.
 - `.github/workflows/app.yml` tests, builds and plays a hole on an emulator, then publishes the download as release `pr-<number>` for a pull request or `latest` for the default branch. Its pictures are in the `emulator` artifact and on the release.
 - The game offers players the newest `latest` release, but only in builds of the default branch. Keep the release title ending in `(build N)` and the file name `gyrogolf-latest.apk`, or installed games stop finding updates.
 - Rebuild the golfer (Python 3.13): `pip install bpy==5.3.1 numpy scipy pillow`, then in `art/golfer/` run `python build.py`, `python motion.py` and `python animate.py`, once for the man and once with `GOLFER_BODY=b` set for the woman. About 3 minutes each. Change the scripts, not the models.
+- iPhone web version: `tools/build-web.sh` makes `build/web/` (needs `pip install pillow`). `node tools/web/check.mjs <out-dir>` plays a hole in it as an iPhone would (needs Playwright), `node tools/web/check_iphone.mjs <out-dir>` does so in the iPhone simulator on a Mac, `node tools/web/test_motion.mjs` tests its motion timing. `.github/workflows/web.yml` runs all of them and publishes nothing. Its iPhone pictures are also in the job's log, as base64 lines that start with `PICTURE`.
 - Native plugin alone, with its tests: `tools/build-plugin.sh` (`tools/build.sh` runs it too)
 - Rebuild the sounds from their recordings: `pip install numpy scipy pyarrow requests && python3 game/audio/source/make_sounds.py`. Needs ffmpeg. Change the script, not the sound files. Use only CC0 recordings: the repo is public, so licences that ban sharing the files don't fit.
 - Change what the caddie or commentator says: edit the lines in `game/audio/source/make_voices.py`, run it, then run it with `--check`, which listens to every recording and lists misheard ones. Its first lines say what to install. The music comes from `game/audio/source/make_music.py`.
@@ -39,7 +40,8 @@ Godot is downloaded on first use; nothing else to install.
 - Typed GDScript everywhere. Simple code, no unused options or abstractions. Comments say why, not what.
 - Change only your piece's folder. Contract changes follow `docs/ARCHITECTURE.md`.
 - Every piece has its own tests in `game/tests/test_<piece>.gd`.
-- The finished game is one phone app. Never add a TV app, a server or a computer that players need.
+- The finished game is one phone app, plus the same game as a web page for iPhones. The Android app comes first: the web version must never make it worse. Never add a TV app, a game server or a computer that players need.
+- Putting the web version online for the first time needs the owner's OK.
 - The new swing detection must pass every recording in `test/fixtures/swings/` in automated tests. Never edit or delete a recording, or change its expected count, to make a test pass.
 - Drawing the game must never delay or drop gyroscope samples.
 - Never publish a build unless an automated run opened the app and reached a playable hole. Old build 11 shipped stuck on its loading screen.

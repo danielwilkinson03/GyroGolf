@@ -154,7 +154,8 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 	if not heights:
 		return { error = "Couldn't download the ground heights. Try again.", courses = [] }
 	progress.emit(0.55, "Finding the trees")
-	var canopy := await CanopyMap.download(_fetcher, map.frame, land, func(f: float) -> void: progress.emit(0.55 + 0.15 * f, "Finding the trees"))
+	# That service doesn't answer web pages, so a browser gets the woods and trees that the course map has.
+	var canopy: CanopyMap = null if OS.has_feature("web") else await CanopyMap.download(_fetcher, map.frame, land, func(f: float) -> void: progress.emit(0.55 + 0.15 * f, "Finding the trees"))
 	if _fetcher.cancelled:
 		return {}
 	if canopy and canopy.failed:

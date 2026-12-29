@@ -33,7 +33,7 @@ func _init() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, 55, 0)
 	sun.light_energy = 1.3
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not CourseView.in_browser      # OpenGL would draw it twice and too bright
 	sun.directional_shadow_max_distance = 12.0
 	_camera.fov = 28.0
 	_camera.position.z = DISTANCE

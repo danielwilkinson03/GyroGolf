@@ -128,6 +128,12 @@ static func preset(mode: StringName) -> WeatherState:
 
 ## The service's answer, or an empty Dictionary if anything goes wrong.
 func _download(lat: float, lon: float) -> Dictionary:
+	if OS.has_feature("web"):
+		var answer := await WebFetch.ask(server + "/v1/forecast" + OpenMeteo.query(lat, lon), MAX_BYTES, TIMEOUT_S)
+		var read: Variant = JSON.parse_string(answer.body.get_string_from_utf8()) if answer.code == 200 else null
+		if not read is Dictionary:
+			print("Weather: no usable answer (status %d)" % answer.code)
+		return read if read is Dictionary else {}
 	# Not an HTTPRequest: without its thread it advances once per frame, so slow frames while a course
 	# loads eat up the time, and with its thread a silent server freezes the game.
 	var out: Array[Dictionary] = []

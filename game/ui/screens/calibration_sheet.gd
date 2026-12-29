@@ -61,7 +61,7 @@ func _begin() -> void:
 	art.left_handed = ui.settings.player.left_handed
 	_message = Kit.label("Hold still over the ball, then make a full swing.", "Heading", true)
 	_dots = Kit.row([], 20)
-	_two_sides(art, [_message, Kit.label("Swing the way you would with a driver. The phone buzzes when it's ready for each one.", "Body", true), _dots, Kit.gap()])
+	_two_sides(art, [_message, Kit.label("Swing the way you would with a driver. The phone %s when it's ready for each one." % ("beeps" if Platform.in_browser else "buzzes"), "Body", true), _dots, Kit.gap()])
 	_show_dots(0, Calibration.SWINGS)
 	send(&"calibrate")
 

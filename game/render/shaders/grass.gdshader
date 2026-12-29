@@ -75,7 +75,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = tint;
+	ALBEDO = paint(tint);
 	ROUGHNESS = 1.0;
 	AO = sun_open * mix(0.45, 1.0, along);
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;

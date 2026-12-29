@@ -54,7 +54,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	ALBEDO = paint(COLOR.rgb);
 	ROUGHNESS = 1.0;
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 }

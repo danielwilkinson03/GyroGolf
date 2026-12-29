@@ -21,5 +21,6 @@ void fragment() {
 	float away = length(d);
 	float around = atan(d.y, d.x) / TAU;
 	float fan = textureLod(course_noise, vec2(around, TIME * 0.0011), 0.0).b * 0.6 + textureLod(course_noise, vec2(around * 2.0, 0.4 - TIME * 0.0017), 0.0).b * 0.4;
+	// Not through paint(): OpenGL adds it to a finished picture, where the full amount would be glaring.
 	ALBEDO = tint * strength * smoothstep(0.42, 0.70, fan) * exp(-away * 2.6) * smoothstep(1.0, 0.6, away) * smoothstep(0.02, 0.15, away);
 }

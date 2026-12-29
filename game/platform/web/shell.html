@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<!-- The page around the web version, for iPhones. It asks for the motion sensors, which an iPhone only allows after
+a tap, keeps the picture sideways, and gives game/platform/web_phone.gd what the Android plugin gives the app. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0b1a22">
+<title>$GODOT_PROJECT_NAME</title>
+$GODOT_HEAD_INCLUDE
+<style>
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; background: #0b1a22; color: #f4f1e6; overflow: hidden; touch-action: none; font: 17px/1.4 -apple-system, system-ui, sans-serif; }
+#canvas { position: absolute; left: 0; top: 0; display: block; outline: none; }
+.sideways #canvas { transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
+#start { position: fixed; inset: 0; z-index: 2; background: #0b1a22; overflow: auto; touch-action: pan-y; }
+#start > div { max-width: 34em; min-height: 100%; margin: auto; padding: 24px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+h1 { align-self: flex-start; margin: 0; padding: 4px 26px 4px 14px; background: #ffc72c; color: #0b1a22; font-size: 30px; line-height: 1.2; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 50%, 100% 100%, 0 100%); }
+p, ol { margin: 0; }
+ol { padding-left: 1.4em; }
+button { min-height: 50px; padding: 0 22px; border: 0; border-radius: 6px; font: 600 19px -apple-system, system-ui, sans-serif; background: #ffc72c; color: #0b1a22; }
+button.quiet { background: #1c323d; color: #f4f1e6; }
+progress { width: 100%; height: 10px; accent-color: #ffc72c; }
+[hidden] { display: none !important; }
+#turn { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; padding: 14px 20px 30px; text-align: center; background: #0b1a22ee; display: none; }
+.sideways.playing #turn { display: block; }
+#type { position: fixed; inset: 0; z-index: 3; background: #0b1a22dd; }
+#type form { display: flex; gap: 10px; padding: 14px 20px; background: #0b1a22; }
+#type input { flex: 1; min-width: 0; min-height: 50px; padding: 0 14px; border: 2px solid #ffc72c; border-radius: 6px; font: 19px -apple-system, system-ui, sans-serif; background: #fff; color: #0b1a22; -webkit-user-select: text; user-select: text; }
+#share { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; background: #0b1a22dd; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="turn">Turn your phone sideways to use the buttons.<br>If the picture doesn't turn, swipe down from the top right corner and turn the rotation lock off.</div>
+<div id="share" hidden><button id="share-now">Share the file</button><button id="share-not" class="quiet">Cancel</button></div>
+<div id="type" hidden><form><input id="typed" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button>Done</button><button type="button" id="type-not" class="quiet">Cancel</button></form></div>
+<div id="start"><div>
+	<h1>GyroGolf</h1>
+	<div id="install" hidden>
+		<p>Put it on your home screen first. It then fills the screen and keeps your rounds safe:</p>
+		<ol><li>Tap the Share button in Safari.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open GyroGolf from its new icon.</li></ol>
+	</div>
+	<p id="words">Your phone is the club. When it asks, allow <b>Motion &amp; Orientation</b>, so the game can feel your swing.</p>
+	<button id="go">Play</button>
+	<button id="without" class="quiet" hidden>Play without swinging</button>
+	<progress id="bar" hidden></progress>
+</div></div>
+<script src="$GODOT_URL"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+// Only iPhones and iPads have this. They also measure acceleration the other way round.
+const isIphone = 'standalone' in navigator;
+
+// ---- What went wrong last time, for "Send logs". A phone that runs out of memory gives no other sign.
+const notes = {
+	read() { try { return JSON.parse(localStorage.getItem('gyrogolf-notes')) || []; } catch { return []; } },
+	add(text) { try { localStorage.setItem('gyrogolf-notes', JSON.stringify([...this.read(), new Date().toISOString() + ' ' + text.slice(0, 500)].slice(-20))); } catch { /* storage is off */ } },
+	running(on) { try { if (on) localStorage.setItem('gyrogolf-running', '1'); else localStorage.removeItem('gyrogolf-running'); } catch { /* storage is off */ } },
+};
+try { if (localStorage.getItem('gyrogolf-running')) notes.add('The page ended without closing. Often the phone ran out of memory.'); } catch { /* storage is off */ }
+notes.running(false);
+addEventListener('error', (e) => notes.add('Page error: ' + e.message));
+addEventListener('unhandledrejection', (e) => notes.add('Page error: ' + e.reason));
+
+// ---- The picture is always sideways, also while a swing tips the phone upright, so the game never lays itself out anew.
+const real = { w: Object.getOwnPropertyDescriptor(window, 'innerWidth').get, h: Object.getOwnPropertyDescriptor(window, 'innerHeight').get, dpr: Object.getOwnPropertyDescriptor(window, 'devicePixelRatio').get };
+const upright = () => real.h.call(window) > real.w.call(window);
+let flat = null;
+Object.defineProperty(window, 'innerWidth', { get: () => (upright() ? (flat ? flat[0] : real.h.call(window)) : real.w.call(window)) });
+Object.defineProperty(window, 'innerHeight', { get: () => (upright() ? (flat ? flat[1] : real.w.call(window)) : real.h.call(window)) });
+// Three pixels for every point would be half as much again to draw as anyone can see.
+Object.defineProperty(window, 'devicePixelRatio', { get: () => Math.min(real.dpr.call(window), 2) });
+function turned() {
+	document.body.classList.toggle('sideways', upright());
+	if (!upright()) flat = [real.w.call(window), real.h.call(window)];
+}
+addEventListener('resize', turned);
+turned();
+
+// ---- Motion (tools/web/test_motion.mjs tests everything between this line and the next heading)
+// A slow frame holds events back and then delivers several at once, all stamped late. The phone measures at even
+// steps, so a sample can't be later than any of the next few minus the steps between them. That bound gives back the
+// true times, and lost samples still leave a gap. It costs LOOK_AHEAD samples of delay.
+const STEP_MS = 1000 / 60;
+const LOOK_AHEAD = 5;
+const RAD = Math.PI / 180;
+const motion = {
+	works: false, on: false, waiting: [], ready: [], last: -Infinity,
+	heard(e) {
+		const r = e.rotationRate;
+		if (!r || r.alpha === null) return;
+		motion.works = true;
+		if (!motion.on) return;
+		const all = e.accelerationIncludingGravity || {};
+		// As Android has it: lying on its back, a phone at rest reads +9.8 on z.
+		const pull = (axis) => (isIphone ? -(all[axis] || 0) : all[axis] || 0);
+		motion.waiting.push([e.timeStamp, r.alpha * RAD, r.beta * RAD, r.gamma * RAD, pull('x'), pull('y'), pull('z')]);
+		while (motion.waiting.length > LOOK_AHEAD) motion.release();
+	},
+	release() {
+		const row = motion.waiting[0];
+		let t = row[0];
+		motion.waiting.forEach((later, steps) => { t = Math.min(t, later[0] - steps * STEP_MS); });
+		motion.waiting.shift();
+		row[0] = motion.last = Math.max(t, motion.last + 0.5);
+		motion.ready.push(...row);
+	},
+	async ask() {
+		if (typeof DeviceMotionEvent === 'undefined') return 'none';
+		if (DeviceMotionEvent.requestPermission) {
+			try { if (await DeviceMotionEvent.requestPermission() !== 'granted') return 'denied'; } catch { return 'denied'; }
+		}
+		addEventListener('devicemotion', motion.heard);
+		for (let i = 0; i < 20 && !motion.works; i++) await new Promise((done) => setTimeout(done, 50));
+		return motion.works ? 'ok' : 'none';
+	},
+};
+
+// ---- What web_phone.gd calls
+window.gyrogolf = {
+	version: '__VERSION__',
+	hasMotion: () => motion.works,
+	startMotion() { motion.on = true; motion.waiting = []; motion.ready = []; motion.last = -Infinity; },
+	stopMotion() { motion.on = false; },
+	takeMotion() { const rows = new Float64Array(motion.ready); motion.ready = []; return rows.buffer; },
+	buzz(ms) { if (navigator.vibrate) navigator.vibrate(ms); },
+	notes: () => navigator.userAgent + '\n' + notes.read().join('\n'),
+	type(hint, text, most, answer) {
+		const sheet = $('type'), field = $('typed');
+		field.placeholder = hint;
+		field.value = text;
+		if (most > 0) field.maxLength = most; else field.removeAttribute('maxlength');
+		const close = (value) => { sheet.hidden = true; field.blur(); scrollTo(0, 0); $('canvas').focus(); answer(value); };
+		sheet.querySelector('form').onsubmit = (e) => { e.preventDefault(); close(field.value); };
+		$('type-not').onclick = () => close(null);
+		sheet.hidden = false;
+		field.focus();      // where this isn't allowed to open the keyboard, a tap on the field does
+	},
+	// Answers at once; the game looks at `done` every frame. code 0 means no usable answer.
+	download(url, most, patience, headers, post) {
+		const stopper = new AbortController();
+		const request = { done: false, code: 0, body: new ArrayBuffer(0), headers: '{}', stop: () => stopper.abort() };
+		const timer = setTimeout(request.stop, patience);
+		(async () => {
+			const answer = await fetch(url, {
+				signal: stopper.signal,
+				headers: headers ? headers.split('\n').map((line) => line.split(/:\s*(.*)/s, 2)) : [],
+				...(post && { method: 'POST', body: post }),
+			});
+			const parts = [];
+			let size = 0;
+			for (const reader = answer.body.getReader(); ;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				size += value.length;
+				if (size > most) { stopper.abort(); return; }
+				parts.push(value);
+			}
+			request.headers = JSON.stringify(Object.fromEntries(answer.headers));
+			request.body = await new Blob(parts).arrayBuffer();
+			request.code = answer.status;
+		})().catch(() => {}).finally(() => { clearTimeout(timer); request.done = true; });
+		return request;
+	},
+	share(name, base64) {
+		const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+		const file = new File([bytes], name, { type: { txt: 'text/plain', json: 'application/json', png: 'image/png', jpg: 'image/jpeg' }[name.split('.').pop()] || 'application/octet-stream' });
+		if (!navigator.canShare || !navigator.canShare({ files: [file] })) {
+			const link = document.createElement('a');
+			link.href = URL.createObjectURL(file);
+			link.download = name;
+			link.click();
+			setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+			return;
+		}
+		// Sharing needs a tap that belongs to the page itself, and the game's own buttons may not count as one.
+		$('share').hidden = false;
+		$('share-now').onclick = () => { $('share').hidden = true; navigator.share({ files: [file] }).catch(() => {}); };
+		$('share-not').onclick = () => { $('share').hidden = true; };
+	},
+};
+
+// ---- Starting
+let lock = null;
+async function stayAwake() {
+	if (document.visibilityState === 'visible' && navigator.wakeLock) lock = await navigator.wakeLock.request('screen').catch(() => null);
+}
+document.addEventListener('visibilitychange', () => { if (document.body.classList.contains('playing')) stayAwake(); });
+addEventListener('pagehide', () => notes.running(false));
+addEventListener('pageshow', () => { if (document.body.classList.contains('playing')) notes.running(true); });
+
+const CONFIG = $GODOT_CONFIG;
+if (query.has('check')) CONFIG.args = ['--', '--autoplay'];
+const engine = new Engine(CONFIG);
+
+function say(text) { $('words').textContent = text; }
+
+async function begin() {
+	$('go').hidden = $('without').hidden = $('install').hidden = true;
+	$('bar').hidden = false;
+	say('Getting the course ready. The first time downloads about __SIZE__ MB, so use Wi-Fi.');
+	// Plays even when the switch on the side of the phone is on silent.
+	if (navigator.audioSession) navigator.audioSession.type = 'playback';
+	if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+	stayAwake();
+	notes.running(true);
+	try {
+		await engine.startGame({ onProgress(now, all) { if (all > 0) { $('bar').max = all; $('bar').value = now; } } });
+		document.body.classList.add('playing');
+		$('start').remove();
+	} catch (e) {
+		notes.running(false);
+		notes.add('Could not start: ' + e);
+		$('bar').hidden = true;
+		say('The game could not start: ' + e);
+		$('go').hidden = false;
+		$('go').textContent = 'Try again';
+		$('go').onclick = () => location.reload();
+	}
+}
+
+$('go').onclick = async () => {
+	$('go').disabled = true;
+	const answer = await motion.ask();
+	$('go').disabled = false;
+	if (answer === 'ok') return begin();
+	say(answer === 'denied'
+		? 'The game can’t feel your swing yet. Close GyroGolf completely, open it again and tap Allow.'
+		: 'This device has no motion sensors that a web page can use, so it can’t feel a swing.');
+	$('without').hidden = false;
+	if (answer === 'none') $('go').hidden = true;
+};
+$('without').onclick = begin;
+// Not before the page has threads, or the reload below would throw a tap away.
+if (!crossOriginIsolated && 'serviceWorker' in navigator && CONFIG.serviceWorker) $('go').disabled = true;
+$('install').hidden = installed || !isIphone;
+if (!$('install').hidden) $('go').textContent = 'Play here anyway';
+
+// The game needs threads. A host that can't send the headers for them gets them from the service worker, which only
+// takes over after one reload.
+(async () => {
+	if (!('serviceWorker' in navigator) || !CONFIG.serviceWorker) return;
+	const had = await navigator.serviceWorker.getRegistration().catch(() => null);
+	if (had && had.waiting) {
+		$('go').disabled = true;
+		had.waiting.postMessage('update');      // a newer version is ready: use it before anything starts
+		await new Promise((done) => setTimeout(done, 5000));      // it opens the page anew
+		return;
+	}
+	await engine.installServiceWorker();
+	await navigator.serviceWorker.ready;
+	let tries = 0;
+	try { tries = Number(sessionStorage.getItem('isolating') || 0); sessionStorage.setItem('isolating', tries + 1); } catch { /* storage is off */ }
+	if (!crossOriginIsolated && tries < 3) location.reload();
+	if (!crossOriginIsolated) await new Promise((done) => setTimeout(done, 5000));      // the reload comes first, if there is one
+})().catch((e) => notes.add('Service worker: ' + e)).finally(() => {
+	$('go').disabled = false;
+	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+	if (missing.length) {
+		notes.add('Missing: ' + missing.join(', '));
+		if (!('serviceWorker' in navigator) || Number(sessionStorage.getItem('isolating') || 0) >= 3) {
+			say('This browser is too old for GyroGolf. On an iPhone, update it in Settings, General, Software Update.');
+			$('go').hidden = true;
+		}
+	}
+});
+</script>
+</body>
+</html>

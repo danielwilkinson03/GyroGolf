@@ -144,6 +144,7 @@ static func write_file(course: CourseData, path: String) -> bool:
 	f.close()
 	if ok:
 		ok = DirAccess.rename_absolute(part, path) == OK
+		Store.keep()
 	if not ok:
 		DirAccess.remove_absolute(part)
 	return ok

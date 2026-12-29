@@ -75,7 +75,7 @@ func hide_rays() -> void:
 
 ## Past this many metres the ground shader uses the precomputed tree shade.
 func set_shadow_reach(metres: float) -> void:
-	sun.directional_shadow_max_distance = metres
+	sun.directional_shadow_max_distance = maxf(metres, 0.0)
 	_look.w = metres
 	RenderingServer.global_shader_parameter_set(&"course_look", _look)
 

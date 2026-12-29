@@ -29,6 +29,7 @@ void vertex() {
 
 void fragment() {
 	vec4 t = texture(albedo, UV, -0.6);
+	t.rgb = painted(t.rgb);
 	// Coverage shrinks in the smaller copies of the picture, so sharpen and lift it with distance.
 	// Worked out by hand: the OpenGL renderer that the emulator uses has no textureQueryLod.
 	vec2 texels = vec2(textureSize(albedo, 0));
@@ -43,7 +44,7 @@ void fragment() {
 	float light_and_dark = dot(t.rgb, vec3(0.35, 0.55, 0.1)) / 0.085;
 	vec3 c = t.rgb * tint * vec3(0.72, 0.82, 0.80) * mix(1.0, clamp(light_and_dark, 0.25, 2.0), 0.75);
 	c = mix(c, vec3(0.52, 0.56, 0.62), course_look.z * 0.55 * COLOR.r);
-	ALBEDO = c;
+	ALBEDO = paint(c);
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	vec3 d = texture(normal, UV).xyz * 2.0 - 1.0;
 	NORMAL = normalize(n + (TANGENT * d.x + BINORMAL * d.y) * 0.9);

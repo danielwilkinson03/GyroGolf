@@ -35,7 +35,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(COLOR.rgb, vec3(0.50, 0.54, 0.60), course_look.z * 0.5 * (1.0 - animal)) * (1.0 - 0.2 * course_look.y);
+	ALBEDO = paint(mix(COLOR.rgb, vec3(0.50, 0.54, 0.60), course_look.z * 0.5 * (1.0 - animal)) * (1.0 - 0.2 * course_look.y));
 	ROUGHNESS = 1.0;
 	AO = open;
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
