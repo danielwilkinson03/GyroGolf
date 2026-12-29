@@ -378,12 +378,12 @@ func test_every_club_is_complete() -> void:
 	for id in Clubs.ORDER:
 		check(Clubs.NAMES.has(id) and (Clubs.TOUR.has(id) or Clubs.is_putter(id)), "%s has a name and numbers" % id)
 		check(ResourceLoader.exists("res://assets/items/club_%s.glb" % Clubs.family(id)), "%s has a model" % id)
-	check(Clubs.STANDARD.size() == Clubs.MOST, "the standard bag is full")
+	check(Clubs.USUAL.size() == Clubs.MOST, "the standard bag is full")
 
 
 func test_bag() -> void:
 	var p := PlayerInfo.new()
-	check(Clubs.bag(p) == Clubs.STANDARD, "nothing chosen: the standard bag")
+	check(Clubs.bag(p) == Clubs.USUAL, "nothing chosen: the standard bag")
 	p.bag = PackedStringArray(["PT", "7I", "7W", "nonsense", "7I", "3I"])
 	check(Clubs.bag(p) == ([&"7W", &"3I", &"7I", &"PT"] as Array[StringName]), "known clubs, once, in order: %s" % [Clubs.bag(p)])
 	check(Clubs.next(&"7W", 1, Clubs.bag(p)) == &"3I" and Clubs.next(&"PT", 1, Clubs.bag(p)) == &"PT", "steps through the bag")
@@ -391,7 +391,7 @@ func test_bag() -> void:
 	p.bag = PackedStringArray(["7W"])
 	check(Clubs.bag(p) == ([&"7W", &"PT"] as Array[StringName]), "a putter is always there")
 	p.bag = PackedStringArray(["PT"])
-	check(Clubs.bag(p) == Clubs.STANDARD, "a putter alone is no bag")
+	check(Clubs.bag(p) == ([&"PT"] as Array[StringName]), "a putter alone still plays")
 	p.bag = PackedStringArray(Clubs.ORDER)
 	check(Clubs.bag(p).size() == Clubs.MOST and &"PT" in Clubs.bag(p), "never more than %d" % Clubs.MOST)
 	var saved := PlayerInfo.new().from_dict(bytes_to_var(var_to_bytes(p.to_dict()))) as PlayerInfo

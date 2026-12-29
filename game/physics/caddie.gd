@@ -32,22 +32,27 @@ static func suggest(course: CourseData, hole: HoleData, ball: Vector3, lie: int,
 
 	# Shortest club that gets there with a full swing.
 	var full := {}
-	var clubs := _usable(player, lie)
-	for i in range(clubs.size() - 1, -1, -1):
-		var id := clubs[i]
+	var bag := Clubs.bag(player)
+	for i in range(bag.size() - 2, -1, -1):
+		var id := bag[i]
+		if id == &"DR" and lie != Surface.TEE:
+			continue
 		s.club_id = id
 		var shot := _play(course, ball, lie, s, 1.0, air, player)
 		full[id] = shot
 		if _reach(shot, s.aim_deg) < distance * 1.02:
 			continue
-		if i == clubs.size() - 1:
-			s.club_id = _short_game_club(clubs, course, ball, lie, distance, s.aim_deg, air, player)
+		if i == bag.size() - 2:
+			s.club_id = _short_game_club(course, ball, lie, distance, s.aim_deg, air, player)
 		if player.difficulty == &"easy":
 			_aim_true(course, ball, lie, pin, s, air, player)
 		var power := _power_to(course, ball, lie, s, _pin_reach(ball, pin, s), air, player)
 		if not _spoiled(course, ball, _play(course, ball, lie, s, power, air, player)):
 			return s
 		s.aim_deg = Heading.between(ball, pin)
+	if bag.size() == 1 or (bag == ([&"DR", &"PT"] as Array[StringName]) and lie != Surface.TEE):
+		s.club_id = &"PT"
+		return s
 	return _best_advance(course, hole, ball, lie, full, s.aim_deg, air, player)
 
 
@@ -79,15 +84,6 @@ static func predict(course: CourseData, hole: HoleData, ball: Vector3, lie: int,
 		if _spoiled(course, ball, _play(course, ball, lie, setup, power, air, player)) and not _spoiled(course, ball, _play(course, ball, lie, setup, 1.0, air, player)):
 			power = 1.0
 	return { preview = shot.points, carry_m = shot.carry_m, target_power = power }
-
-
-## The clubs in the bag that make sense here, longest first. The driver only off the tee, if there is a choice.
-static func _usable(player: PlayerInfo, lie: int) -> Array[StringName]:
-	var clubs := Clubs.bag(player)
-	clubs.erase(&"PT")
-	if lie != Surface.TEE and clubs.size() > 1:
-		clubs.erase(&"DR")
-	return clubs
 
 
 static func _known_weather(weather: WeatherState, player: PlayerInfo) -> WeatherState:
@@ -223,24 +219,27 @@ static func _smooth_way(course: CourseData, from: Vector3, to: Vector3) -> bool:
 
 
 ## Lands the ball on the green as early as possible and lets it roll: the lowest club that can.
-static func _short_game_club(clubs: Array[StringName], course: CourseData, ball: Vector3, lie: int, distance: float, aim_deg: float, weather: WeatherState, player: PlayerInfo) -> StringName:
+static func _short_game_club(course: CourseData, ball: Vector3, lie: int, distance: float, aim_deg: float, weather: WeatherState, player: PlayerInfo) -> StringName:
 	var s := ShotSetup.new()
 	s.aim_deg = aim_deg
+	var bag := Clubs.bag(player)
 	for id: StringName in ([&"SW"] if lie == Surface.BUNKER else [&"PW", &"SW"]):
-		if id not in clubs:
+		if not id in bag:
 			continue
 		s.club_id = id
 		var shot := _play(course, ball, lie, s, _power_to(course, ball, lie, s, distance, weather, player), weather, player)
 		if course.surface_at(shot.landing.x, shot.landing.z) == Surface.GREEN and absf(_reach(shot, aim_deg) - distance) < maxf(1.0, distance * 0.08):
 			return id
-	return clubs[-1]
+	return bag[-2]
 
 
 ## The pin is out of reach or behind trees: the full shot that leaves the easiest next one.
 ## `full` holds a full swing of each club along `aim_deg`; turning those is close enough here.
 static func _best_advance(course: CourseData, hole: HoleData, ball: Vector3, lie: int, full: Dictionary, aim_deg: float, weather: WeatherState, player: PlayerInfo) -> ShotSetup:
 	var options: Array[Dictionary] = []
-	for id in _usable(player, lie):
+	for id in Clubs.bag(player):
+		if id == &"PT" or (id == &"DR" and lie != Surface.TEE):
+			continue
 		var s := ShotSetup.new()
 		s.club_id = id
 		s.aim_deg = aim_deg

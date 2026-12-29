@@ -4,9 +4,10 @@ extends SubViewportContainer
 
 const TURN_PER_UNIT := 0.008
 const SECONDS := 0.45                 ## to move the camera
-## Where the camera looks and from how far, for the whole golfer and for the head. The golfer stands about
-## 0.95 m from the model's origin; see Standing in art/golfer/motion.py.
-const VIEWS := { false: [Vector3(0.0, 0.93, 0.0), 4.1], true: [Vector3(0.0, 1.62, 0.0), 1.35] }
+## How far away the camera is and how much it looks down, for the whole golfer and for the head. The
+## golfer looks down at the ball, so the head is seen from a little below.
+const VIEWS := { false: [4.1, 0.06], true: [1.5, -0.32] }
+const MIDDLE := Vector3(0.0, 0.93, 0.0)
 
 var _view := SubViewport.new()
 var _table := Node3D.new()            ## turns with the golfer on it
@@ -15,6 +16,7 @@ var _golfer: Golfer
 var _body: StringName = &""
 var _left := false
 var _close := false
+var _nearness := 0.0
 var _tween: Tween
 
 
@@ -29,7 +31,7 @@ func _init() -> void:
 	_table.rotation.y = 0.35
 	_camera.fov = 28.0
 	_view.add_child(_camera)
-	_aim(VIEWS[false][0], VIEWS[false][1])
+	_aim(0.0)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38.0, 35.0, 0.0)
 	sun.light_energy = 1.35
@@ -65,7 +67,7 @@ func show_golfer(look: GolferLook, ball: Color, left_handed: bool) -> void:
 		hand.bone_name = "club"
 		_golfer.find_children("*", "Skeleton3D", true, false)[0].add_child(hand)
 		hand.add_child((load("res://assets/items/club_iron.glb") as PackedScene).instantiate())
-	_golfer.dress(look, ball)
+	_golfer.put_on(look, ball)
 
 
 ## Moves in to the head, or back out to show everything.
@@ -77,16 +79,22 @@ func look_closer(close: bool) -> void:
 		_tween.kill()
 	_tween = create_tween()
 	_tween.tween_method(func(t: float) -> void:
-		var from: Array = VIEWS[not close]
-		var to: Array = VIEWS[close]
-		_aim(from[0].lerp(to[0], t), lerpf(from[1], to[1], t)), 0.0, 1.0, SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		_nearness = t
+		_aim(t), _nearness, 1.0 if close else 0.0, SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 
-func _aim(at: Vector3, away: float) -> void:
-	_camera.position = at + Vector3(0.0, 0.06 * away, away)
+## t: 0 = the whole golfer, 1 = the head.
+func _aim(t: float) -> void:
+	var at := MIDDLE
+	if t > 0.0:
+		var skeleton: Skeleton3D = _golfer.find_children("*", "Skeleton3D", true, false)[0]
+		at = at.lerp(skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("head")).origin + Vector3(0.0, 0.02, 0.0), t)
+	var away := lerpf(VIEWS[false][0], VIEWS[true][0], t)
+	_camera.position = at + Vector3(0.0, away * lerpf(VIEWS[false][1], VIEWS[true][1], t), away)
 	_camera.basis = Basis.looking_at(at - _camera.position)
 
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_table.rotation.y += event.relative.x * TURN_PER_UNIT
+		_aim(_nearness)

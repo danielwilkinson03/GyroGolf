@@ -255,3 +255,8 @@ func test_every_player_has_their_own_golfer() -> void:
 		check(shown.size() == 1 and shown[0].scene_file_path == Golfer.MODELS[players[i].look.body], "player %d stands there alone" % i)
 		check(golfer._hand.get_child_count() == 1 and golfer._held.is_inside_tree(), "holding a club")
 	check(golfer._model.find_child("shorts_0", true, false).visible, "in the shorts they picked")
+	golfer.swing_state(&"back")
+	golfer.cast(players)
+	await tree.process_frame
+	await tree.process_frame
+	check(not golfer._swinging, "a new round in the middle of a swing starts afresh")

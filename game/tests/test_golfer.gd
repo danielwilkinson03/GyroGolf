@@ -116,7 +116,7 @@ func test_carried_club_clears_the_ground() -> void:
 func test_left_handers_are_lit_properly() -> void:
 	for legs: StringName in Golfer.LEGS:
 		for headwear: StringName in Golfer.HEADWEAR:
-			_golfer.dress(_look({ legs = legs, headwear = headwear }), Color.RED)
+			_golfer.put_on(_look({ legs = legs, headwear = headwear }), Color.RED)
 			for part: String in _worn():
 				if part not in ["brows", "lashes"]:
 					check(_part(part).cull_mode == BaseMaterial3D.CULL_BACK, part + " is double-sided")
@@ -126,7 +126,7 @@ func test_weight() -> void:
 	for legs: StringName in Golfer.LEGS:
 		for headwear: StringName in Golfer.HEADWEAR:
 			for hair: StringName in Golfer.HAIRS:
-				_golfer.dress(_look({ legs = legs, headwear = headwear, hair = hair }), Color.RED)
+				_golfer.put_on(_look({ legs = legs, headwear = headwear, hair = hair }), Color.RED)
 				var triangles := {}
 				for mesh: MeshInstance3D in _golfer.find_children("*", "MeshInstance3D", true, false):
 					var level := mesh.name.right(1).to_int()
@@ -161,18 +161,18 @@ func test_every_choice() -> void:
 			for headwear: StringName in Golfer.HEADWEAR:
 				var picked := { headwear = headwear }
 				picked[key] = value
-				_golfer.dress(_look(picked), Color.RED)
+				_golfer.put_on(_look(picked), Color.RED)
 				_check_worn("%s %s with %s" % [key, value, headwear])
-	_golfer.dress(_look({ shirt_matches_ball = false, shirt_color = Color.BLUE }), Color.RED)
+	_golfer.put_on(_look({ shirt_matches_ball = false, shirt_color = Color.BLUE }), Color.RED)
 	check(_part("shirt").albedo_color.b > 0.8, "a shirt of its own colour")
-	_golfer.dress(_look({ hair = &"none", headwear = &"none" }), Color.RED)
+	_golfer.put_on(_look({ hair = &"none", headwear = &"none" }), Color.RED)
 	check(not _worn().any(func(p: String) -> bool: return p.begins_with("hair")), "a shaved head has no hair")
 
 
 ## Another phone may send anything.
 func test_unknown_choices_are_harmless() -> void:
 	var odd := _look({ body = &"../x", skin = &"../../x", hair = &"beehive", headwear = &"", shirt = &"tuxedo", legs = &"skirt", hair_color = Color(0, 0, 0, 0) })
-	_golfer.dress(odd, Color(1, 0, 0, 0))
+	_golfer.put_on(odd, Color(1, 0, 0, 0))
 	_check_worn("unknown choices")
 	for part in _worn():
 		check(_part(part).albedo_color.a == 1.0, part + " is see-through")

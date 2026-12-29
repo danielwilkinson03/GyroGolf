@@ -19,7 +19,7 @@ func _init(player: PlayerInfo, changed: Callable, order := 0) -> void:
 	super()
 	_player = player
 	_changed = changed
-	_look = player.look if player.look.chosen else Golfer.stock(order)
+	_look = Golfer.look_of(player, order)
 
 
 func build() -> void:
@@ -43,9 +43,9 @@ func _show_options() -> void:
 	_choice("Hair", "hair", Golfer.HAIRS, true)
 	if _look.hair != &"none":
 		_colors("Hair colour", "hair_color", HAIR_COLORS, true)
-	_choice("Headwear", "headwear", Golfer.HEADWEAR, true)
+	_choice("Hat", "headwear", Golfer.HEADWEAR, true)
 	if _look.headwear != &"none":
-		_colors("Headwear colour", "headwear_color", CLOTH_COLORS, true)
+		_colors("Hat colour", "headwear_color", CLOTH_COLORS, true)
 	_choice("Shirt", "shirt", Golfer.SHIRTS, false)
 	_choice("Shirt colour", "shirt_matches_ball", { true: "Same as ball", false: "Pick a colour" }, false)
 	if not _look.shirt_matches_ball:
@@ -63,7 +63,13 @@ func _colors(title: String, key: String, colors: Array[Color], close: bool) -> v
 	var options := {}
 	for c in colors:
 		options[c] = c
-	_options.add_child(Kit.setting(title, Kit.swatches(options, _look.get(key), _pick.bind(key, close))))
+	_options.add_child(Kit.setting(title, Kit.swatches(options, _nearest(colors, _look.get(key)), _pick.bind(key, close))))
+
+
+## The ready-made looks have colours of their own, so mark the one here that comes closest.
+static func _nearest(colors: Array[Color], c: Color) -> Color:
+	var away := func(o: Color) -> float: return Vector3(o.r - c.r, o.g - c.g, o.b - c.b).length()
+	return colors.reduce(func(best: Color, o: Color) -> Color: return o if away.call(o) < away.call(best) else best)
 
 
 ## `close`: this shows on the head, so the camera moves in.

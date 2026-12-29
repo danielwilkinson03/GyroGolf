@@ -36,7 +36,7 @@ func build() -> void:
 	page("Player", Kit.scroll(Kit.column([
 		Kit.setting("Name", _name),
 		Kit.setting("Ball colour", Kit.swatches(colors, _player.color, func(c: Color) -> void: _player.color = c)),
-		Kit.setting("Looks and clubs", Kit.choice_buttons([["Golfer", _open_golfer], ["Clubs", _open_bag]])),
+		Kit.setting("Style", Kit.choice_buttons([["Golfer", _open_golfer], ["Clubs", _open_bag]])),
 		Kit.setting("Swings", Kit.choice({ false: "Right-handed", true: "Left-handed" }, _player.left_handed, func(v: bool) -> void: _player.left_handed = v)),
 		Kit.setting("Hits it like", Kit.choice(LEVELS, _player.level, func(v: StringName) -> void: _player.level = v)),
 		Kit.setting("Difficulty", Kit.column([Kit.choice(DIFFICULTIES, _player.difficulty, func(v: StringName) -> void:
@@ -47,11 +47,11 @@ func build() -> void:
 
 
 func _open_golfer() -> void:
-	ui.open(GolferSheet.new(_player, _changed, _order))
+	ui.open(GolferSheet.new(_player, func() -> void: pass, _order))
 
 
 func _open_bag() -> void:
-	ui.open(BagSheet.new(_player, _changed))
+	ui.open(BagSheet.new(_player, func() -> void: pass))
 
 
 func back() -> void:

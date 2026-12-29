@@ -117,7 +117,7 @@ func _choices(out: String) -> void:
 
 
 func _dress(golfer: Golfer, choices: Dictionary, i: int) -> void:
-	golfer.dress(GolferLook.new().from_dict(choices.merged({ hair_color = [Color("0c0a08"), Color("5a3a22"), Color("a87b45"), Color("8f8b86")][i % 4] })),
+	golfer.put_on(GolferLook.new().from_dict(choices.merged({ hair_color = [Color("0c0a08"), Color("5a3a22"), Color("a87b45"), Color("8f8b86")][i % 4] })),
 		[Color("ffffff"), Color("ff8a3d"), Color("5cc8ff"), Color("ff7ac8"), Color("b6e34b"), Color("c39bff")][i % 6])
 
 

@@ -50,6 +50,7 @@ var _who := Kit.label("", "Heading")
 var _who_detail := Kit.label("", "Body")
 var _ready_button: Button
 var _wait_box: PanelContainer
+var _panel: Control                    ## of a practice mode or contest, null in a round
 
 
 func build() -> void:
@@ -66,6 +67,10 @@ func build() -> void:
 	_build_bottom()
 	_build_map()
 	_build_middle()
+	if ui.config.mode != Practice.ROUND:
+		_panel = PracticePanel.new(ui)
+		_panel.set_anchors_preset(PRESET_FULL_RECT)
+		body.add_child(_panel)
 	_set_mode(Mode.INTRO)
 
 
@@ -184,6 +189,8 @@ func _set_mode(m: Mode) -> void:
 # --- Events ---
 
 func handle_event(name: StringName, data: Dictionary) -> void:
+	if _panel:
+		_panel.handle_event(name, data)
 	match name:
 		&"hole":
 			hole = HoleData.new().from_dict(data.hole)
@@ -317,7 +324,7 @@ func _process(_delta: float) -> void:
 
 
 func _step_club(step: int) -> void:
-	_pick_club(Clubs.next(turn.setup.club_id, step, Clubs.bag(ui.players.get(turn.player_id, ui.settings.player))))
+	_pick_club(Clubs.next(turn.setup.club_id, step, Clubs.bag(ui.players[turn.player_id])))
 
 
 func _pick_club(id: StringName) -> void:

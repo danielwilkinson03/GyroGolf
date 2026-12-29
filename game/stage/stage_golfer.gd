@@ -31,16 +31,16 @@ func cast(players: Array) -> void:
 		golfer.queue_free()
 	_golfers.clear()
 	_model = null
+	_swinging = false
 	for i in players.size():
 		_add(players[i], i)
 
 
-## `order`: the player's place in the round. Someone who hasn't designed a golfer is dressed by it.
+## `order`: the player's place in the round.
 func _add(player: PlayerInfo, order: int) -> void:
-	var look := player.look if player.look.chosen else Golfer.stock(order)
-	var golfer := Golfer.create(look.body)
+	var golfer := Golfer.create(Golfer.look_of(player, order).body)
 	add_child(golfer)
-	golfer.dress(look, player.color)
+	golfer.dress(player, order)
 	_animations(golfer).active = false
 	golfer.hide()
 	_golfers[player.id] = golfer

@@ -1,8 +1,8 @@
 class_name Golfer
 extends Node3D
 ## Dresses a golfer model. This script is on the root of golfer.glb and golfer_b.glb (set in their import
-## options). Make one with Golfer.create(body), then dress() it in a GolferLook, or wear() one of the
-## ready-made LOOKS.
+## options). Make one with Golfer.create(body), then dress() it as a player, put_on() a GolferLook, or
+## wear() one of the ready-made LOOKS.
 
 ## The choices for each part of a GolferLook, with their names on screen. The first is the default.
 const BODIES := { &"a": "Man", &"b": "Woman" }
@@ -71,6 +71,11 @@ static func stock(place: int) -> GolferLook:
 	return look
 
 
+## The player's own design, or the ready-made look of their place in the round.
+static func look_of(player: PlayerInfo, place: int) -> GolferLook:
+	return player.look if player.look.chosen else stock(place)
+
+
 func _ready() -> void:
 	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		var part := mesh.name.left(-2)              # names are part_level
@@ -84,13 +89,18 @@ func _ready() -> void:
 	wear(0, Color(0.16, 0.29, 0.46))
 
 
+## The player's own design, or the ready-made look of their `place` in the round.
+func dress(player: PlayerInfo, place: int) -> void:
+	put_on(look_of(player, place), player.color)
+
+
 ## look: a player's place in the round, or any whole number. shirt: the player's colour.
 func wear(look: int, shirt: Color) -> void:
-	dress(stock(look), shirt)
+	put_on(stock(look), shirt)
 
 
 ## ball: the player's colour. The look's body is not used here: that takes another model, see create().
-func dress(look: GolferLook, ball: Color) -> void:
+func put_on(look: GolferLook, ball: Color) -> void:
 	var skin := "skin_%s.jpg" % _known(look.skin, SKINS)
 	var hair := _known(look.hair, HAIRS)
 	var headwear := _known(look.headwear, HEADWEAR)

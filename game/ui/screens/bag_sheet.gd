@@ -41,13 +41,14 @@ func back() -> void:
 func _club(id: StringName) -> Button:
 	var b := Kit.button(Clubs.display_name(id), _toggle.bind(id), "Choice")
 	b.toggle_mode = true
-	b.disabled = Clubs.is_putter(id)
 	_buttons[id] = b
 	return b
 
 
 func _toggle(id: StringName) -> void:
-	if id in _clubs:
+	if Clubs.is_putter(id):
+		ui.notice("The putter always comes along.")
+	elif id in _clubs:
 		if _clubs.size() > 2:
 			_clubs.erase(id)
 		else:
@@ -60,7 +61,7 @@ func _toggle(id: StringName) -> void:
 
 
 func _reset() -> void:
-	_clubs = Clubs.STANDARD.duplicate()
+	_clubs = Clubs.USUAL.duplicate()
 	_keep()
 
 

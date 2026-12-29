@@ -9,7 +9,7 @@ const NAMES := {
 	&"8I": "8 iron", &"9I": "9 iron", &"PW": "Pitching wedge", &"GW": "Gap wedge", &"SW": "Sand wedge", &"LW": "Lob wedge", &"PT": "Putter",
 }
 ## What everybody carries until they choose for themselves. The rules of golf allow 14.
-const STANDARD: Array[StringName] = [&"DR", &"3W", &"5W", &"4H", &"5I", &"6I", &"7I", &"8I", &"9I", &"PW", &"GW", &"SW", &"LW", &"PT"]
+const USUAL: Array[StringName] = [&"DR", &"3W", &"5W", &"4H", &"5I", &"6I", &"7I", &"8I", &"9I", &"PW", &"GW", &"SW", &"LW", &"PT"]
 const MOST := 14
 
 ## A tour player's full swing: club speed (mph), ball speed (mph), launch (degrees), spin (rpm), and
@@ -61,26 +61,27 @@ static func family(id: StringName) -> StringName:
 	return { "W": &"wedge" if id in [&"PW", &"GW", &"SW", &"LW"] else &"wood", "H": &"hybrid" }.get(String(id).right(1), &"iron")
 
 
-## The clubs this player carries, longest first.
+## The clubs this player carries, longest first. The putter always comes along.
 static func bag(player: PlayerInfo) -> Array[StringName]:
+	if player.bag.is_empty():
+		return USUAL.duplicate()
 	var clubs: Array[StringName] = []
 	for id in tidy_bag(player.bag):
-		clubs.append(StringName(id))
-	return clubs if not clubs.is_empty() else STANDARD.duplicate()
+		if id != "PT":
+			clubs.append(StringName(id))
+	clubs.append(&"PT")
+	return clubs
 
 
-## A bag from a save or another phone, made playable: real clubs only, each once and in order, no more
-## than MOST, always with a putter and something to hit with. Empty, for the standard one, if it can't be.
+## A bag from another phone or a save: real clubs only, each once and in order, no more than MOST.
 static func tidy_bag(ids: PackedStringArray) -> PackedStringArray:
 	var out := PackedStringArray()
 	for id in ORDER:
-		if id != &"PT" and id in ids and out.size() < MOST - 1:
+		if String(id) in ids and (is_putter(id) or out.size() < MOST - 1):
 			out.append(id)
-	if not out.is_empty():
-		out.append("PT")
 	return out
 
 
 ## The club `step` places shorter (+) or longer (-) in this bag, stopping at the ends.
-static func next(id: StringName, step: int, clubs: Array[StringName] = STANDARD) -> StringName:
+static func next(id: StringName, step: int, clubs: Array[StringName] = USUAL) -> StringName:
 	return clubs[clampi(clubs.find(id) + step, 0, clubs.size() - 1)]
