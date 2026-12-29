@@ -1,6 +1,6 @@
 # How the game is put together
 
-One Android app made with Godot 4.7 and typed GDScript, plus one small Kotlin plugin for the things only Android can do. All game code is in `game/` (`res://`). There is no server, no web view and no second app.
+One Android app made with Godot 4.7 and typed GDScript, plus one small Kotlin plugin for the things only Android can do. All game code is in `game/` (`res://`). There is no server and no TV app. The same project also builds as a web page for iPhones, see "The iPhone web version".
 
 ## The pieces
 Each folder belongs to one piece of work. Change only your own folder; if you need something from another piece, use its public functions. Every piece starts as a working stub, so the whole game always runs.
@@ -76,6 +76,16 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.
 - **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
 - **Outside services** (HTTPS only): `nominatim.openstreetmap.org` for course search, `overpass.private.coffee` (first, it welcomes apps) or `overpass-api.de` for course maps, `s3.amazonaws.com/elevation-tiles-prod` for heights, `dataforgood-fb-data.s3.amazonaws.com` for tree heights, `api.open-meteo.com` for weather. Google Play services supplies the QR scanner and may send Google its own usage statistics.
+
+## The iPhone web version
+The Android app is the main game. `tools/build-web.sh` turns the same project into a page that iPhone players open in Safari and add to the home screen. It needs only a place that serves files; nothing of the game runs there.
+- `platform/web/shell.html` is the page: start button (iPhones ask for motion permission only after a tap), motion samples, sideways picture, typing, downloads, sharing. `WebPhone` gives it the same face as the Android plugin, so other pieces notice nothing. Ask `Platform.in_browser` only where a screen would promise something an iPhone can't do.
+- **Motion** comes about 60 times a second, not 200 or more, and in uneven batches; the page works out the true times. `test_web_motion.gd` runs every recording at that rate.
+- **TV**: iPhones have only AirPlay Screen Mirroring or a cable. A page can't start it, and a TV that has only Google Cast can't show it.
+- **Not there**: vibration, playing with other phones, tree heights for imported courses (that service refuses web pages, so woods come from the map alone).
+- **Drawing** uses the Compatibility renderer (OpenGL). There, colours given to `ALBEDO`, `EMISSION` or the sky's `COLOR` count as screen colours, so pass them through `painted()` or `paint()` from `render/shaders/paint.gdshaderinc`. Real sun shadows are off; the ball and golfer get a `SoftShadow`. `-- --browser-look` with `--rendering-method gl_compatibility` shows it on a computer.
+- **Downloads** go through `WebFetch`; Godot's own web client loses answers. **After renaming a saved file** call `Store.keep()`, or the browser may forget it. `Store.write` already does.
+- **Size**: browsers give a page little memory, so `tools/web/shrink.py` makes the pictures smaller in a copy of the project. Set limits there for new large pictures.
 
 ## The golfer model
 `stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).

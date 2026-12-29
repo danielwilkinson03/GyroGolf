@@ -18,7 +18,11 @@ func test_recordings_at_browser_rate() -> void:
 			var thin := _swings(rows, STEP_MS, phase * STEP_MS / 4.0, file.begins_with("putt"))
 			check(thin.size() == int(file.split("-")[1]), "%s at 60 a second, start %d: %d swings" % [file, phase, thin.size()])
 			for i in mini(thin.size(), full.size()):
-				print("%s %d.%d speed %.2f -> %.2f, face %.1f -> %.1f, path %.1f -> %.1f" % [file, phase, i, full[i].omega, thin[i].omega, full[i].face_deg, thin[i].face_deg, full[i].path_deg, thin[i].path_deg])
+				var a := full[i]
+				var b := thin[i]
+				check(absf(b.omega / a.omega - 1.0) < 0.1, "%s start %d swing %d: speed %.2f, was %.2f" % [file, phase, i, b.omega, a.omega])
+				check(absf(b.face_deg - a.face_deg) < 3.0, "%s start %d swing %d: face %.1f, was %.1f" % [file, phase, i, b.face_deg, a.face_deg])
+				check(absf(b.path_deg - a.path_deg) < 10.0, "%s start %d swing %d: path %.1f, was %.1f" % [file, phase, i, b.path_deg, a.path_deg])
 
 
 func _swings(rows: Array, step: float, start: float, putting: bool) -> Array[SwingResult]:

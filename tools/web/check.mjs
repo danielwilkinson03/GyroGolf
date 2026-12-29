@@ -1,30 +1,17 @@
 // Opens the built web version in a browser the way a new player would and plays the first hole by itself.
 // Usage: node tools/web/check.mjs <out-dir> [chromium|webkit] [seconds]. Needs Playwright. Look at the pictures.
 // It pretends to be an iPhone: the first shot is a real recorded swing, sent as the browser's own motion events.
-// The little server sends no special headers, like GitHub Pages, so this also proves the service worker supplies them.
 import { createRequire } from 'node:module';
-import { createServer } from 'node:http';
-import { createReadStream, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, normalize } from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { serve } from './server.mjs';
 
 const require = createRequire(import.meta.url);
 const playwright = require('playwright');
 const [out = 'build/web-check', name = 'chromium', limit = '240'] = process.argv.slice(2);
-const root = new URL('../../build/web/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' };
-const server = createServer((ask, answer) => {
-	const path = normalize(decodeURIComponent(new URL(ask.url, 'http://x').pathname));
-	const file = join(root, path === '/' ? 'index.html' : path);
-	try {
-		answer.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Content-Length': statSync(file).size });
-		createReadStream(file).pipe(answer);
-	} catch {
-		answer.writeHead(404).end();
-	}
-}).listen(0, '127.0.0.1');
-await new Promise((done) => server.once('listening', done));
+const server = await serve();
 
 // Smaller than a phone, because these machines draw on the processor.
 const FLAT = { width: 640, height: 296 };
