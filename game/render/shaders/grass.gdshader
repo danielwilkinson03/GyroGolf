@@ -60,7 +60,11 @@ void vertex() {
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
 
 	vec3 base = vec3(0.060, 0.092, 0.021);
-	base = turf_tone(turf_noise(root), base, 1.0);
+	// The same amounts as the ground below, so blades and ground go brown together.
+	float amount = mix(1.0, 0.9, smoothstep(-1.85, -1.7, za.r));
+	amount = mix(amount, 0.65, smoothstep(-0.04, 0.04, za.r));
+	amount = mix(amount, 0.5, smoothstep(-0.04, 0.04, za.b));
+	base = turf_tone(turf_noise(root), base, amount);
 	base = mix(base, base * vec3(1.1, 1.1, 1.0), smoothstep(-0.05, 0.05, max(za.r, za.b)));
 	vec3 straw = vec3(0.21, 0.175, 0.08);
 	base = mix(base, straw * (0.6 + 0.6 * rnd), clamp(deep * smoothstep(0.25, 0.8, clump + rnd * 0.4) * 0.8 + step(0.975, rnd) * 0.6 * smoothstep(0.03, 0.06, height), 0.0, 1.0));

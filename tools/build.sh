@@ -14,7 +14,7 @@ JAVA=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac || com
 export JAVA_HOME=$JAVA
 
 mkdir -p "$ROOT/build" "$HOME/.config/godot"
-cat >"$HOME/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres" <<S
+cat >"$HOME/.config/godot/editor_settings-$(cut -d. -f1,2 <<<"$GODOT_VERSION").tres" <<S
 [gd_resource type="EditorSettings" format=3]
 
 [resource]
