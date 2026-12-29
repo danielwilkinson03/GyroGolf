@@ -10,7 +10,7 @@ Godot is downloaded on first use; nothing else to install.
 - See round options in the real app: run the scene `res://tests/options_pictures.tscn -- <existing out-dir>`. It plays a sunset scramble with moved flags and takes a mulligan.
 - See the cameras: `tools/shots.sh [out-dir] [flyover drive approach bunker putt]` saves pictures and a clip. Look at them after changing `stage/` or models.
 - See the golfer: `tools/golfer_pictures.sh [out-dir] [clip]` saves pictures of the poses, every choice of hair and clothes, and the lighter models, or a film of every animation. Look at them after changing `art/golfer/`.
-- See the course: `tools/render_views.sh out-dir [views] [weathers] [course file] [hole]` saves pictures from typical spots and prints the drawing cost. Look at them after changing `render/` or `assets/nature/`; the views and weathers are listed in `game/tests/render_views.gd`.
+- See the course: `tools/render_views.sh out-dir [views] [weathers] [course file] [hole]` saves pictures from typical spots and prints the drawing cost. `DATE=2026-10-25,2027-01-10` in front shows other seasons; the `crowd` views need a closing hole. Look at them after changing `render/` or `assets/nature/`; the views and weathers are listed in `game/tests/render_views.gd`.
 - See the practice ground (needs a screen, like any scene below): `res://tests/range_view.tscn -- <out-dir>`. Look at the pictures after changing `practice/practice_ground.gd` or `practice_scenery.gd`.
 - Rebuild trees, grass, ground and skies: the scripts in `art/nature/`, with Python 3.13 and `pip install bpy numpy pillow scipy`. Run `fetch.py` first; each script's first lines say what it makes. Change the script, not the model files.
 - See every screen and menu (add yours in `game/tests/gallery_<piece>.gd`): `tools/ui_pictures.sh [out-dir] [name]` saves each one at phone and TV sizes and reports anything cut off, overlapping or too small to tap.
@@ -22,7 +22,7 @@ Godot is downloaded on first use; nothing else to install.
 - Build: `tools/build.sh arm64` makes `build/gyrogolf-arm64.apk` (the first run downloads about 2 GB).
 - `.github/workflows/app.yml` tests, builds and plays a hole on an emulator, then publishes the download as release `pr-<number>` for a pull request or `latest` for the default branch. Its pictures are in the `emulator` artifact and on the release.
 - The game offers players the newest `latest` release, but only in builds of the default branch. Keep the release title ending in `(build N)` and the file name `gyrogolf-latest.apk`, or installed games stop finding updates.
-- Rebuild the golfer (Python 3.13): `pip install bpy==5.3.1 numpy scipy pillow`, then in `art/golfer/` run `python build.py`, `python motion.py` and `python animate.py`, once for the man and once with `GOLFER_BODY=b` set for the woman. About 3 minutes each. Change the scripts, not the models.
+- Rebuild the golfer (Python 3.13): `pip install bpy==5.3.1 numpy scipy pillow`, then in `art/golfer/` run `python build.py`, `python motion.py` and `python animate.py`, once for the man and once with `GOLFER_BODY=b` set for the woman. About 3 minutes each. Change the scripts, not the models. The same packages rebuild the spectators: `python art/crowd/people.py`.
 - Native plugin alone, with its tests: `tools/build-plugin.sh` (`tools/build.sh` runs it too)
 - Rebuild the sounds from their recordings: `pip install numpy scipy pyarrow requests && python3 game/audio/source/make_sounds.py`. Needs ffmpeg. Change the script, not the sound files. Use only CC0 recordings: the repo is public, so licences that ban sharing the files don't fit.
 - Change what the caddie or commentator says: edit the lines in `game/audio/source/make_voices.py`, run it, then run it with `--check`, which listens to every recording and lists misheard ones. Its first lines say what to install. The music comes from `game/audio/source/make_music.py`.
@@ -31,7 +31,7 @@ Godot is downloaded on first use; nothing else to install.
 ## Layout
 - `game/`: the Godot project. One folder per piece, see `docs/ARCHITECTURE.md`.
 - `android/`: the native plugin (sensors, casting, sharing). Only `game/platform/platform.gd` talks to it; `game/addons/gyrogolf/` puts it in the app
-- `art/`: Blender scripts that make the models: `nature/` for the course, `golfer/` for the golfer, `items/` for clubs, ball and course items. `courses/` traces real courses from laser surveys and aerial photos
+- `art/`: Blender scripts that make the models: `nature/` for the course, `golfer/` for the golfer, `crowd/` for the spectators, `items/` for clubs, ball and course items. `courses/` traces real courses from laser surveys and aerial photos
 - `tools/`: scripts to test, picture and build
 - `test/fixtures/swings/`: real gyroscope recordings from a Pixel 9 Pro. The README there explains the format.
 - `docs/PRODUCT.md`: what this is for and how to settle a product question. Read before adding or changing a feature.
