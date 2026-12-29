@@ -236,9 +236,18 @@ func _upload() -> void:
 		mm.visible_instance_count = count
 
 
+## Set while a video, which is wide, is filmed on an upright phone.
+static var film_aspect := 0.0
+
+
+## How many times as wide as tall the picture is.
+static func aspect(camera: Camera3D) -> float:
+	return maxf(camera.get_viewport().get_visible_rect().size.aspect(), film_aspect)
+
+
 ## The angle from the middle of the picture to its corners, upright or wide.
 static func half_view(camera: Camera3D) -> float:
-	return atan(tan(deg_to_rad(camera.fov) * 0.5) * Vector2(camera.get_viewport().get_visible_rect().size.aspect(), 1.0).length())
+	return atan(tan(deg_to_rad(camera.fov) * 0.5) * Vector2(aspect(camera), 1.0).length())
 
 
 ## `spread`: how far to either side trees are needed, in radians.

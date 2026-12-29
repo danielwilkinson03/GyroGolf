@@ -424,6 +424,8 @@ func _end_practice() -> void:
 	_show.tee_up(course, _turn, _player(_turn.player_id).color)
 	_mode = Mode.ADDRESS
 	_golfer.swing_state(&"idle")
+	# The picture may have turned since.
+	_set_view(false)
 
 
 ## Cuts to the golfer after something worth reacting to; otherwise the picture holds.

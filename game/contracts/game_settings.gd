@@ -12,6 +12,8 @@ var ambience_volume := 0.6
 var haptics := true
 ## Bigger text for watching on a TV: auto (on while casting), on, off.
 var tv_layout: StringName = &"auto"
+## Turn the picture wide while a TV shows it and there is nothing to press.
+var tv_fill := true
 
 var caddie_voice := true
 var commentary := true

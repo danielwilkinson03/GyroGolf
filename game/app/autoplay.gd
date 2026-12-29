@@ -85,9 +85,13 @@ func _stand() -> void:
 	_filming = true
 	while _app.game.phase != Game.Phase.AIMING:
 		await get_tree().process_frame
+	_app.ui.close_all() # the link that started this also asked to join a round
 	_app.ui.command.emit(&"arm", {})
-	await get_tree().create_timer(30.0).timeout
+	_mark("stance")
+	await get_tree().create_timer(40.0).timeout
 	_app.ui.command.emit(&"disarm", {})
+	_mark("stance over")
+	await get_tree().create_timer(40.0).timeout
 	_filming = false
 
 

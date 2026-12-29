@@ -15,6 +15,7 @@ func build() -> void:
 		Kit.setting("Your swing", _left(swing)),
 		Kit.setting("Distances", Kit.choice({ &"yards": "Yards", &"metres": "Metres" }, s.units, _change.bind("units"))),
 		Kit.setting("Text size", Kit.choice({ &"auto": "Bigger when casting", &"on": "Always bigger", &"off": "Normal" }, s.tv_layout, _change.bind("tv_layout"))),
+		Kit.setting("While casting", Kit.choice({ true: "Swings fill the TV", false: "Always upright" }, s.tv_fill, _change.bind("tv_fill"))),
 		Kit.setting("Picture", Kit.choice({ &"auto": "Automatic", &"low": "Fast", &"medium": "Balanced", &"high": "Best" }, s.quality, _change.bind("quality"))),
 		Kit.setting("Game sounds", _volume("effects_volume")),
 		Kit.setting("Course sounds", _volume("ambience_volume")),

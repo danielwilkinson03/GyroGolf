@@ -19,6 +19,8 @@ static var _lie := &"fairway"
 
 var _changed: Callable
 var _options := Kit.column([], 12)
+var _scroll: ScrollContainer
+var _kinds := Kit.row()               ## beside the Done button, so that the sheet stays low
 
 
 ## Back to what PracticeRules starts with.
@@ -40,11 +42,19 @@ func _init(changed: Callable) -> void:
 
 func build() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	var col := Kit.column([Kit.row([Kit.grow(Kit.label("Next shot", "Heading")), Kit.button("Done", back)]), _options], 12)
+	_scroll = Kit.scroll(_options)
+	var col := Kit.column([Kit.row([_kinds, Kit.button("Done", back)]), _scroll], 12)
+	_options.minimum_size_changed.connect(_fit)
+	get_viewport().size_changed.connect(_fit)
 	var box := Kit.panel(col, "Sheet")
 	body.add_child(box)
 	box.size_flags_vertical = SIZE_SHRINK_END
 	_show()
+
+
+## Low enough to leave the ball in sight above it.
+func _fit() -> void:
+	_scroll.custom_minimum_size.y = minf(_options.get_combined_minimum_size().y, get_viewport_rect().size.y * 0.4 - 190.0)
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
@@ -55,14 +65,17 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 
 func _show() -> void:
 	Kit.clear(_options)
+	Kit.clear(_kinds)
+	Kit.grow(_kinds)
 	var units := ui.settings.units
 	if ui.config.mode == &"range":
+		_kinds.add_child(Kit.label("Next shot", "Heading"))
 		var targets := {}
 		for i in PracticeGround.RANGE_TARGETS.size():
 			targets[i] = Kit.distance(PracticeGround.RANGE_TARGETS[i].x, units)
 		_add("Target", targets, _target, func(v: int) -> void: _target = v)
 		return
-	_add("Shot", { &"putt": "Putt", &"chip": "Chip" }, _kind, func(v: StringName) -> void: _kind = v)
+	_kinds.add_child(_choice({ &"putt": "Putt", &"chip": "Chip" }, _kind, func(v: StringName) -> void: _kind = v))
 	if _kind == &"putt":
 		_add("Length", _lengths(PUTTS[units], "m" if units == &"metres" else "ft"), _putt, func(v: int) -> void: _putt = v)
 		_add("Green", { &"flat": "Flat", &"gentle": "Gentle slope", &"steep": "Steep slope" }, _slope, func(v: StringName) -> void: _slope = v)
@@ -87,11 +100,15 @@ func _lengths(list: Array, unit: String) -> Dictionary:
 
 
 func _add(name: String, options: Dictionary, current: Variant, set_value: Callable) -> void:
-	_options.add_child(Kit.setting(name, Kit.choice(options, current, func(v: Variant) -> void:
+	_options.add_child(Kit.setting(name, _choice(options, current, set_value)))
+
+
+func _choice(options: Dictionary, current: Variant, set_value: Callable) -> Control:
+	return Kit.choice(options, current, func(v: Variant) -> void:
 		set_value.call(v)
 		_changed.call()
 		send(&"practice_spot", spot(ui.config.mode, ui.settings.units))
-		_show.call_deferred())))
+		_show.call_deferred())
 
 
 ## The choices as PracticeRules.set_spot() wants them.

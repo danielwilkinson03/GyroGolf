@@ -142,9 +142,9 @@ echo "$MOTION" | grep -qE "longest gap [0-9]{1,2}\.[0-9] ms" || fail "motion sam
 adb shell settings put global overlay_display_devices 1280x720/213
 log_has "\[cast\] on" "a second screen was not noticed"
 check stance
-log_has "\[picture\] wide" "the picture did not turn for the TV"
+wait_for "stance" 180
 sleep 5; picture 16-stance-on-tv; shape 16-stance-on-tv wide
-log_has "\[picture\] upright" "the picture did not stand up again"
+wait_for "stance over" 60
 sleep 5; picture 17-upright-again; shape 17-upright-again upright
 adb shell settings put global overlay_display_devices none
 log_has "\[cast\] off" "a removed screen was not noticed"

@@ -84,6 +84,7 @@ func begin(player: ReplayPlayer, main: StageCamera, caption: Dictionary, sound: 
 	_camera.near = main.near
 	_state = WARMING
 	root.disable_3d = true
+	Trees.film_aspect = _screen.size.aspect()
 	_cover.visible = true
 
 
@@ -162,6 +163,7 @@ func _on_done(error: String) -> void:
 func _close() -> void:
 	_state = OFF
 	_take += 1
+	Trees.film_aspect = 0.0
 	_cover.visible = false
 	_main.get_viewport().disable_3d = false
 	if _caption:
