@@ -138,6 +138,16 @@ func show_hole(hole: HoleData) -> void:
 	_company.show_hole(hole)
 
 
+## Round events, for what reacts to play. STUB: group 9.
+func handle_event(_name: StringName, _data: Dictionary) -> void:
+	pass
+
+
+## Each frame while a shot plays, 0 = impact. STUB: group 9.
+func shot_time(_t: float) -> void:
+	pass
+
+
 ## low, medium or high. The game lowers it when the phone gets hot or slow.
 func set_quality(level: StringName) -> void:
 	_quality = level
