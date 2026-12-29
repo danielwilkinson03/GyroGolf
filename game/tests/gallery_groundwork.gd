@@ -7,7 +7,5 @@ static func scenes(g: UiGallery) -> Dictionary:
 		"your_game": func() -> void: g.ui.show_page(YourGameScreen.new()),
 		"practice_menu": func() -> void: g.ui.show_page(PracticeMenu.new()),
 		"season": func() -> void: g.ui.show_page(SeasonScreen.new()),
-		"history": func() -> void: g.ui.open(HistoryScreen.new()),
-		"backup": func() -> void: g.ui.open(BackupSheet.new()),
 		"add_rival": func() -> void: g.ui.open(RivalSheet.new(func(_p: PlayerInfo) -> void: pass)),
 	}

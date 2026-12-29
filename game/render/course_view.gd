@@ -8,6 +8,7 @@ signal progress(fraction: float)
 const AFTER_CAMERA := 100     ## process priority: what follows the camera moves after the stage has placed it
 
 var course: CourseData
+var date := 0.0                ## seconds since 1970, for tests and pictures; 0 = today
 
 var _ground: GroundData
 var _light := SkyLight.new()
@@ -20,8 +21,10 @@ var _clouds := Clouds.new()
 var _beams := Sunbeams.new()
 var _wildlife := Wildlife.new()
 var _company := Company.new()
+var _crowd := Crowd.new()
 var _undergrowth: Undergrowth
 var _weather := WeatherState.new()
+var _season := TimeOfYear.new()
 var _quality := &"high"
 var _loader: Thread
 var _work := BackgroundWork.new()
@@ -31,8 +34,9 @@ var _share := 0.0             ## written by the worker thread, read by the loadi
 func _init() -> void:
 	add_child(_light)
 	add_child(_falling)
-	for node: Node in [_items, _clouds, _beams, _wildlife, _company, _work]:
+	for node: Node in [_items, _clouds, _beams, _wildlife, _company, _crowd, _work]:
 		add_child(node)
+	_crowd.visibility_changed.connect(_set_grass)
 	_set_sky(_weather)
 
 
@@ -63,7 +67,9 @@ func load_course(p_course: CourseData) -> void:
 	for node: Node3D in [_terrain, _grass, _trees, _undergrowth]:
 		add_child(node)
 	progress.emit(0.15)
-	_ground = GroundData.new(course)
+	_season = TimeOfYear.at(date if date else Time.get_unix_time_from_system(), course.lat, course.lon, course.altitude_m, course.climate)
+	_season.publish()
+	_ground = GroundData.new(course, _season)
 	# One for each job: two threads adding to the same Dictionary can crash.
 	var made := {}
 	var dressed := {}
@@ -93,8 +99,11 @@ func load_course(p_course: CourseData) -> void:
 	_items.course = course
 	_beams.course = course
 	_undergrowth.show_plan(dressed.plants)
+	_undergrowth.set_season(_season)
+	_wildlife.set_season(_season)
 	_wildlife.show_plan(course, dressed.animals)
 	_company.show_plan(course, dressed.house)
+	_crowd.set_course(course)
 	set_quality(_quality)
 	progress.emit(1.0)
 	await get_tree().process_frame
@@ -124,22 +133,30 @@ func _set_sky(w: WeatherState) -> void:
 	_beams.apply(w, id, _light.to_sun, look.sun)
 	_wildlife.apply(w, id, _light.to_sun, look.sun)
 	_company.apply(w)
+	_crowd.apply(w)
 
 
 ## Move the flag and markers to this hole.
 func show_hole(hole: HoleData) -> void:
 	_items.show_hole(hole, _weather)
 	_company.show_hole(hole)
+	_crowd.show_hole(hole, _company.spots())
 
 
-## Round events, for what reacts to play. STUB: group 9.
-func handle_event(_name: StringName, _data: Dictionary) -> void:
-	pass
+## Every event of the round, after show_hole.
+func handle_event(name: StringName, data: Dictionary) -> void:
+	_crowd.handle_event(name, data)
 
 
-## Each frame while a shot plays, 0 = impact. STUB: group 9.
-func shot_time(_t: float) -> void:
-	pass
+## Each frame while a shot plays, 0 = impact.
+func shot_time(t: float) -> void:
+	_crowd.shot_time(t)
+
+
+## On a hole with spectators the farthest ring of grass blades goes, so both fit in what a phone can draw.
+func _set_grass() -> void:
+	if _grass:
+		_grass.density = { &"low": 0.25, &"medium": 0.5 }.get(_quality, 0.5 if _crowd.visible else 1.0)
 
 
 ## low, medium or high. The game lowers it when the phone gets hot or slow.
@@ -161,8 +178,8 @@ func set_quality(level: StringName) -> void:
 		if _grass:
 			_grass.hide()
 			_grass.set_process(false)
-	if _grass:
-		_grass.density = [0.25, 0.5, 1.0][step]
+	_crowd.set_level(step)
+	_set_grass()
 	if _trees:
 		_trees.set_reach([0.55, 0.75, 1.0][step])
 	if _undergrowth:

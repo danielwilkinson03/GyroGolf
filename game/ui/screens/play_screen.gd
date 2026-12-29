@@ -270,7 +270,7 @@ func _on_turn(t: TurnInfo) -> void:
 		_show_waiting()
 		_set_mode(Mode.WAIT)
 		return
-	var shared := ui.my_id == "" and ui.players.size() > 1
+	var shared := ui.my_id == "" and ui.players.keys().filter(ui.is_local).size() > 1
 	if shared and _last_local != t.player_id:
 		_who.text = "%s, you're up" % t.player_name
 		_who_detail.text = "Pass the phone over."

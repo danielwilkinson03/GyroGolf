@@ -14,6 +14,9 @@ const SPECIES := {
 }
 ## CourseData tree kind -> species that can stand for it.
 const KINDS: Array[Array] = [[0, 1, 2, 3], [4, 5], [8, 9], [10, 11], [6, 7]]
+const LEAF_FALL := { broad_a = 1.0, broad_b = 1.0, bush = BUSHES_THAT_CHANGE }    ## leaf picture -> share that change with the seasons
+const BUSHES_THAT_CHANGE := 0.6
+const OWN := 0.96                ## keeps a tree's random number below the next picture's number in impostor.gdshader
 const CELL := 32.0
 const LOD_ENDS: Array[float] = [32.0, 95.0, 200.0]
 const SHADOW_END := 90.0     ## farther trees use the shade picture from GroundData
@@ -42,7 +45,7 @@ func _init() -> void:
 	for id: String in SPECIES:
 		var scene: Node = load("res://assets/nature/%s.glb" % id).instantiate()
 		var leaves := _leaves(SPECIES[id][2])
-		var bark := _bark(SPECIES[id][3])
+		var bark := _bark(SPECIES[id][3], LEAF_FALL.get(SPECIES[id][2], 0.0))
 		for lod in 3:
 			var source: MeshInstance3D = scene.find_child("lod%d" % lod)
 			var mesh: ArrayMesh = source.mesh.duplicate()
@@ -67,6 +70,7 @@ func _init() -> void:
 	material.shader = preload("res://render/shaders/impostor.gdshader")
 	material.set_shader_parameter(&"albedo", preload("res://assets/nature/impostor_albedo.png"))
 	material.set_shader_parameter(&"normal", preload("res://assets/nature/impostor_normal.jpg"))
+	material.set_shader_parameter(&"bushes", BUSHES_THAT_CHANGE)
 	_far.material_override = material
 	_far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_far.custom_aabb = AABB(Vector3(-5000, -500, -5000), Vector3(10000, 1500, 10000))
@@ -118,16 +122,17 @@ func plan(p_course: CourseData) -> PackedFloat32Array:
 		var tone := rng.randf_range(0.78, 1.18)
 		var warm := rng.randf_range(-0.02, 0.14)
 		var tint := Vector3(tone * (1.0 + warm), tone, tone * (1.0 - warm))
+		var own := fposmod(turn * 7.7, 1.0)          # decides when it turns, and to which colour
 		var c := cos(turn)
 		var s1 := sin(turn)
 		var i := _pos.size()
 		_pos.append(Vector3(x, y, z))
 		_species.append(best)
 		_tall.append(h)
-		_data.append_array([c * wide, 0, s1 * wide, x, 0, tall, 0, y, -s1 * wide, 0, c * wide, z, 1, 1, 1, 1, tint.x, tint.y, tint.z, 0])
+		_data.append_array([c * wide, 0, s1 * wide, x, 0, tall, 0, y, -s1 * wide, 0, c * wide, z, 1, 1, 1, 1, tint.x, tint.y, tint.z, own])
 		var w: float = sizes[id].width * wide
 		var hh: float = sizes[id].height * tall
-		far.append_array([c * w, 0, s1, x, 0, hh, 0, y, -s1 * w, 0, c, z, 1, 1, 1, 1, tint.x, tint.y, tint.z, best])
+		far.append_array([c * w, 0, s1, x, 0, hh, 0, y, -s1 * w, 0, c, z, 1, 1, 1, 1, tint.x, tint.y, tint.z, best + own * OWN])
 		var key := Vector2i(floori(x / CELL), floori(z / CELL))
 		if not _cells.has(key):
 			_cells[key] = PackedInt32Array()
@@ -288,6 +293,7 @@ static func _shadow_caster(mesh: ArrayMesh, atlas: String, leaves: Material) -> 
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://render/shaders/leaf_shadow.gdshader")
 	m.set_shader_parameter(&"albedo", load("res://assets/nature/%s_albedo.png" % atlas))
+	_winter(m, atlas)
 	for s in simple.get_surface_count():
 		if simple.surface_get_material(s) == leaves:
 			simple.surface_set_material(s, m)
@@ -303,13 +309,21 @@ static func _leaves(atlas: String) -> ShaderMaterial:
 	m.shader = preload("res://render/shaders/leaves.gdshader")
 	m.set_shader_parameter(&"albedo", load("res://assets/nature/%s_albedo.png" % atlas))
 	m.set_shader_parameter(&"normal", load("res://assets/nature/%s_normal.png" % atlas))
+	_winter(m, atlas)
 	m.set_shader_parameter(&"fill", 0.5 if atlas == "spruce" else 0.28)
 	return m
 
 
-static func _bark(kind: String) -> ShaderMaterial:
+static func _winter(m: ShaderMaterial, atlas: String) -> void:
+	if LEAF_FALL.has(atlas):
+		m.set_shader_parameter(&"bare", load("res://assets/nature/%s_bare_albedo.png" % atlas))
+		m.set_shader_parameter(&"changes", LEAF_FALL[atlas])
+
+
+static func _bark(kind: String, changes: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://render/shaders/bark.gdshader")
 	m.set_shader_parameter(&"albedo", load("res://assets/nature/bark_%s_albedo.jpg" % kind))
 	m.set_shader_parameter(&"normal", load("res://assets/nature/bark_%s_normal.jpg" % kind))
+	m.set_shader_parameter(&"changes", changes)
 	return m

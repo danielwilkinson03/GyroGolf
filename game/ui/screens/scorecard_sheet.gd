@@ -5,6 +5,8 @@ extends UiScreen
 const NAME_WIDTH := 230.0
 
 var _kind: StringName                  ## scorecard, round_over, or look
+var _bar: HBoxContainer
+var _under: Label
 
 
 func _init(kind: StringName) -> void:
@@ -37,13 +39,22 @@ func build() -> void:
 		bar.add_child(Kit.button("", back, "Quiet", "close"))
 		bar.move_child(bar.get_child(-1), 0)
 	var under := Kit.label("%s, %s%s" % [ui.course_name, Kit.FORMATS.get(StringName(card.format), ""), "" if card.summary == "" or _kind == &"round_over" else ". " + card.summary], "Small")
-	body.add_child(Kit.column([bar, under, Kit.scroll(_table(card))], 16))
+	_bar = bar
+	_under = under
+	body.add_child(Kit.column([bar, under, Kit.scroll(table(card))], 16))
 
 
-func handle_event(name: StringName, _data: Dictionary) -> void:
+func handle_event(name: StringName, data: Dictionary) -> void:
 	# A mulligan opens the hole again.
 	if name in [&"outcome", &"turn"] and _kind == &"scorecard":
 		ui.close(self)
+	# In a tournament round the field's scores follow each card.
+	if name != &"leaderboard" or _kind == &"look":
+		return
+	_bar.add_child(Kit.button("Leaderboard", func() -> void: ui.open(LeaderboardSheet.new(data))))
+	_bar.move_child(_bar.get_child(-1), 1)
+	var me := RivalParts.mine(data)
+	_under.text = "%s. %s" % [data.title, data.summary if data.summary else "You're %s at %s." % [Tournament.place_text(me), Kit.to_par(me.to_par)]]
 
 
 func back() -> void:
@@ -61,12 +72,23 @@ func _finish() -> void:
 	if ui.hosting:
 		ui.show_page(LobbyScreen.new())
 	else:
+		var event := ui.config.event
 		ui.leave_round()
+		if event != "":
+			ui.show_page(SeasonScreen.new() if event.begins_with("season") else TournamentScreen.new())
 
 
 func _title(card: Dictionary) -> String:
-	if _kind != &"round_over":
-		return "Scorecard"
+	return result(card) if _kind == &"round_over" else "Scorecard"
+
+
+## A saved card may come from a newer version, with formats this one doesn't know.
+static func format_name(format: StringName) -> String:
+	return Kit.FORMATS.get(format, "Round")
+
+
+## How it ended, in a few words.
+static func result(card: Dictionary) -> String:
 	if card.rows.size() == 1:
 		var row: Dictionary = card.rows[0]
 		return "%d strokes, %s" % [row.total, "level par" if row.to_par == 0 else "%d %s par" % [absi(row.to_par), "under" if row.to_par < 0 else "over"]]
@@ -78,7 +100,8 @@ func _title(card: Dictionary) -> String:
 	return "All square"
 
 
-func _table(card: Dictionary) -> Control:
+## The whole card, also for saved rounds and for the picture to share.
+static func table(card: Dictionary) -> Control:
 	var points: bool = StringName(card.format) in [&"match", &"skins", &"stableford"]
 	var grid := GridContainer.new()
 	var spans := _spans(card.holes)
@@ -110,7 +133,7 @@ func _table(card: Dictionary) -> Control:
 
 
 ## One player's own scores, quieter, under their team.
-func _member_line(grid: GridContainer, holes: Array, spans: Array, m: Dictionary) -> void:
+static func _member_line(grid: GridContainer, holes: Array, spans: Array, m: Dictionary) -> void:
 	_name_cell(grid, "  " + m.name, Kit.MIST)
 	_line(grid, holes, spans, func(h: Dictionary) -> Control:
 		var strokes: int = m.scores.get(h.number, 0)
@@ -120,11 +143,11 @@ func _member_line(grid: GridContainer, holes: Array, spans: Array, m: Dictionary
 
 
 ## Nines, so a long card gets subtotals.
-func _spans(holes: Array) -> Array:
+static func _spans(holes: Array) -> Array:
 	return [holes.slice(0, 9), holes.slice(9)] if holes.size() > 9 else [holes]
 
 
-func _line(grid: GridContainer, _holes: Array, spans: Array, cell: Callable, subtotal: Callable) -> void:
+static func _line(grid: GridContainer, _holes: Array, spans: Array, cell: Callable, subtotal: Callable) -> void:
 	for i in spans.size():
 		for h: Dictionary in spans[i]:
 			grid.add_child(Kit.grow(cell.call(h)))
@@ -133,22 +156,22 @@ func _line(grid: GridContainer, _holes: Array, spans: Array, cell: Callable, sub
 			grid.add_child(ScoreCell.new(text if text != "" else ["Out", "In"][i], Kit.MIST, 0, 60.0))
 
 
-func _heads(grid: GridContainer, texts: Array) -> void:
+static func _heads(grid: GridContainer, texts: Array) -> void:
 	for i in texts.size():
 		grid.add_child(ScoreCell.new(texts[i], Kit.MIST, 0, 124.0 if i == 2 else 84.0))
 
 
-func _name_cell(grid: GridContainer, text: String, color: Color) -> void:
+static func _name_cell(grid: GridContainer, text: String, color: Color) -> void:
 	var l := Kit.label(text, "Strong")
 	l.add_theme_color_override("font_color", color)
 	l.custom_minimum_size = Vector2(NAME_WIDTH, 0)
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.size_flags_vertical = SIZE_FILL
+	l.size_flags_vertical = Control.SIZE_FILL
 	grid.add_child(l)
 
 
-func _sum(items: Array, value: Callable) -> int:
+static func _sum(items: Array, value: Callable) -> int:
 	var n := 0
 	for i: Variant in items:
 		n += value.call(i)

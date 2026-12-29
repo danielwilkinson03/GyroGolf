@@ -102,6 +102,9 @@ func _ready() -> void:
 	detector.swung.connect(_on_swung)
 	_apply_settings()
 	_show_menu()
+	if Platform.casting:
+		_tell(&"cast", { on = true })
+	records.say_restored()
 	if "--autoplay" in OS.get_cmdline_user_args():
 		add_child(Autoplay.new())
 
@@ -118,6 +121,7 @@ func _process(_delta: float) -> void:
 
 func _show_menu() -> void:
 	_tell(&"menu", { settings = settings.to_dict(), courses = library.list(), can_resume = FileAccess.file_exists(ROUND_PATH) })
+	view.handle_event(&"menu", {})
 
 
 func _on_command(name: StringName, args: Dictionary) -> void:
@@ -190,6 +194,12 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			coach.report(str(args.get("player", "")))
 		&"get_update":
 			updater.open_download()
+		&"backup":
+			records.back_up(settings.to_dict(), args.get("to") == "file")
+		&"restore":
+			if await records.restore_from_file(_may_restart):
+				# Every piece reads its saved files when it starts.
+				get_tree().reload_current_scene()
 		&"skip":
 			stage.skip()
 		&"remove_player" when session.hosting:
@@ -385,6 +395,11 @@ func _in_round() -> bool:
 	return game != null or (session.connected and not session.hosting)
 
 
+## Whether nothing would be lost if the whole game started again now.
+func _may_restart() -> bool:
+	return not (_in_round() or _loading or session.hosting or library.is_importing())
+
+
 func _end_round() -> void:
 	_load_serial += 1
 	_loading = false
@@ -466,6 +481,7 @@ func _apply_settings() -> void:
 	view.set_quality(PerformanceGuard.LEVELS[performance.level] if performance.auto else settings.quality)
 	audio.set_volume(settings.effects_volume, settings.ambience_volume)
 	audio.units = settings.units
+	records.units = settings.units
 	audio.set_switches(settings.caddie_voice, settings.commentary, settings.music)
 	Platform.haptics_on = settings.haptics
 	scenery.units = settings.units

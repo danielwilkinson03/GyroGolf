@@ -111,6 +111,18 @@ func _sample(g: UiGallery, event: String) -> Dictionary:
 	return {}
 
 
+func test_phone_is_only_passed_between_people() -> void:
+	var g := await _gallery()
+	g.start_hole(2)
+	g.turn()
+	check(g.ui.page().mode == PlayScreen.Mode.HANDOVER, "two people pass the phone")
+	g.start_hole(2)
+	g.ui.players.values()[1].rival = &"tour"
+	g.ui.page()._last_local = ""
+	g.turn()
+	check(g.ui.page().mode == PlayScreen.Mode.AIM, "one person against the computer doesn't")
+
+
 func test_shot_controls() -> void:
 	var g := await _gallery()
 	g.show_scene("tee")

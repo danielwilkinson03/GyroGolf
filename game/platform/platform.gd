@@ -168,6 +168,28 @@ func cancel_video() -> void:
 	_phone.cancelVideo()
 
 
+## Lets the player choose where a file goes on the phone. done(path) gets a path for FileAccess, or ""
+## if they went back.
+func choose_save(file_name: String, done: Callable) -> void:
+	_choose(file_name, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, done)
+
+
+func choose_open(done: Callable) -> void:
+	_choose("", DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, done)
+
+
+## Android's own file picker. It hands over the one file that was picked, so the app needs no
+## permission for the phone's storage.
+func _choose(file_name: String, mode: DisplayServer.FileDialogMode, done: Callable) -> void:
+	var answer := func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
+		log_line("file", "chosen: %s" % ok)
+		done.call(paths[0] if ok and paths.size() else "")
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE) \
+			or DisplayServer.file_dialog_show("", "", file_name, false, mode, PackedStringArray(), answer) != OK:
+		log_line("file", "no file picker")
+		done.call("")
+
+
 ## Grows with every published build.
 func app_build() -> int:
 	return _phone.appBuild() if _phone else 0

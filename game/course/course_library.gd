@@ -43,6 +43,11 @@ func list() -> Array[Dictionary]:
 	return _list.duplicate(true)
 
 
+## Has the player imported this one, even if it also comes with the game? load_course() opens theirs.
+func has_own(id: String) -> bool:
+	return is_valid_id(id) and FileAccess.file_exists(_path(id))
+
+
 ## Awaitable. Null if it is missing or damaged.
 func load_course(id: String) -> CourseData:
 	var out := [null]
@@ -106,6 +111,10 @@ func store(course: CourseData) -> bool:
 		return false
 	_list.clear()
 	return write_file(course, _path(course.id))
+
+
+func is_importing() -> bool:
+	return _importing
 
 
 func remove(id: String) -> void:

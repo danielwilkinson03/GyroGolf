@@ -122,6 +122,7 @@ jobs:
         with:
           name: emulator
           path: emulator
+          overwrite: true # a repeated run replaces the pictures of the failed one
 
   publish:
     needs: [test, build, emulator]
