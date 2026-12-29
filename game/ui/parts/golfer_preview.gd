@@ -44,7 +44,9 @@ func _init() -> void:
 	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	world.environment.ambient_light_color = Color(0.72, 0.8, 0.92)
 	world.environment.ambient_light_energy = 0.75
-	world.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# As on the course: filmic would burn white clothes out.
+	world.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	world.environment.tonemap_exposure = 1.18
 	_view.add_child(world)
 
 
