@@ -21,6 +21,7 @@ var _clouds := Clouds.new()
 var _beams := Sunbeams.new()
 var _wildlife := Wildlife.new()
 var _company := Company.new()
+var _crowd := Crowd.new()
 var _undergrowth: Undergrowth
 var _weather := WeatherState.new()
 var _season := Season.new()
@@ -33,7 +34,7 @@ var _share := 0.0             ## written by the worker thread, read by the loadi
 func _init() -> void:
 	add_child(_light)
 	add_child(_falling)
-	for node: Node in [_items, _clouds, _beams, _wildlife, _company, _work]:
+	for node: Node in [_items, _clouds, _beams, _wildlife, _company, _crowd, _work]:
 		add_child(node)
 	_set_sky(_weather)
 
@@ -101,6 +102,7 @@ func load_course(p_course: CourseData) -> void:
 	_wildlife.set_season(_season)
 	_wildlife.show_plan(course, dressed.animals)
 	_company.show_plan(course, dressed.house)
+	_crowd.set_course(course)
 	set_quality(_quality)
 	progress.emit(1.0)
 	await get_tree().process_frame
@@ -130,22 +132,24 @@ func _set_sky(w: WeatherState) -> void:
 	_beams.apply(w, id, _light.to_sun, look.sun)
 	_wildlife.apply(w, id, _light.to_sun, look.sun)
 	_company.apply(w)
+	_crowd.apply(w)
 
 
 ## Move the flag and markers to this hole.
 func show_hole(hole: HoleData) -> void:
 	_items.show_hole(hole, _weather)
 	_company.show_hole(hole)
+	_crowd.show_hole(hole, _company.spots())
 
 
-## Round events, for what reacts to play. STUB: group 9.
-func handle_event(_name: StringName, _data: Dictionary) -> void:
-	pass
+## Every event of the round, after show_hole.
+func handle_event(name: StringName, data: Dictionary) -> void:
+	_crowd.handle_event(name, data)
 
 
-## Each frame while a shot plays, 0 = impact. STUB: group 9.
-func shot_time(_t: float) -> void:
-	pass
+## Each frame while a shot plays, 0 = impact.
+func shot_time(t: float) -> void:
+	_crowd.shot_time(t)
 
 
 ## low, medium or high. The game lowers it when the phone gets hot or slow.
@@ -175,6 +179,7 @@ func set_quality(level: StringName) -> void:
 		_undergrowth.set_reach([0.4, 0.75, 1.0][step])
 	_wildlife.set_level(step)
 	_company.set_level(step)
+	_crowd.set_level(step)
 	_beams.allowed = step > 0
 	_light.set_shadow_reach([50.0, 70.0, 85.0][step])
 	if is_inside_tree():

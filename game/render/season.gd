@@ -31,7 +31,8 @@ static func at(unix_time: float, lat: float, lon: float, altitude_m: float, clim
 	var second_half := day > 200.0
 	s.autumn = smoothstep(colour - 26.0, colour + 6.0, day) if second_half else 0.0
 	s.bare = (smoothstep(colour - 2.0, colour + 30.0, day) if second_half else 1.0 - smoothstep(leaf_out - 14.0, leaf_out + 12.0, day)) * strength
-	s.autumn *= strength
+	# What is still up at the new year is no longer in colour, so nothing changes overnight.
+	s.autumn *= strength * (1.0 - smoothstep(colour + 24.0, 365.0, day))
 	s.spring = smoothstep(leaf_out - 16.0, leaf_out, day) * (1.0 - smoothstep(leaf_out + 15.0, leaf_out + 50.0, day)) * strength
 	var winter := smoothstep(colour - 5.0, colour + 40.0, day) if second_half else 1.0 - smoothstep(leaf_out - 32.0, leaf_out + 4.0, day)
 	# Warm-season grass turns to straw. Farther north the grass only dulls, and by a mild sea it stays green.

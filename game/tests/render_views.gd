@@ -9,6 +9,7 @@ const VIEWS := {
 	sand = [1, 1.0, 1.7, 4.0, 0.0], sand_low = [1, 1.0, 0.7, 2.0, 0.0], water = [1, 1.0, 1.9, 5.0, 0.0],
 	putt = [1, 1.0, 1.1, 5.0, 0.0], cup = [1, 1.0, 0.7, 1.4, 0.001], furniture = [1, 0.0, 1.7, -14.0, 1.0],
 	geese = [1, 1.0, 1.6, 11.0, 0.0], house = [1, 0.0, 1.8, 30.0, 0.0], group = [1, 0.0, 1.8, 16.0, 0.0], flowers = [1, 0.0, 1.4, 7.0, 0.0], beams = [1, 0.5, 1.7, 45.0, 0.0],
+	crowd = [1, 1.0, 1.7, 28.0, 0.0], crowd_side = [1, 1.0, 1.7, 20.0, 0.0], crowd_near = [1, 1.0, 1.7, 7.0, 0.0], crowd_seats = [1, 1.0, 3.0, 10.0, 0.0], crowd_cheer = [1, 1.0, 1.7, 7.0, 0.0],
 	par3 = [2, 0.0, 1.9, 6.0, 0.0], rough = [1, 0.4, 1.6, 5.0, 24.0], bunker = [1, 1.0, 1.6, 6.0, 23.0], trees = [1, 0.5, 1.7, 0.0, 40.0], crown = [1, 0.5, 1.7, -42.0, 58.0],
 }
 
@@ -48,6 +49,10 @@ func _ready() -> void:
 					_place_beside(camera, course, hole, Surface.WATER if id == "water" else Surface.BUNKER, v)
 				elif id in ["geese", "house", "group", "flowers", "beams"]:
 					_look_at(camera, course, view, id, v)
+				elif id.begins_with("crowd"):
+					# Only the closing greens have one, so pass the last hole.
+					await get_tree().create_timer(1.0).timeout
+					_look_at_crowd(camera, course, view, hole, id, v)
 				else:
 					_place(camera, course, hole, v)
 				# Things settle around the camera first; a frame takes seconds here, so only the last ones are drawn.
@@ -57,11 +62,21 @@ func _ready() -> void:
 				await get_tree().process_frame
 				await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png("%s/%s-%s%s.png" % [args[0], id, weather_name, "-" + date if date else ""])
-				print("%s %s: %d triangles, %d draw calls, %d MB of textures" % [id, weather_name,
-					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
-					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576])
+				print("%s %s: %s" % [id, weather_name, _cost()])
+				if id.begins_with("crowd"):
+					view._crowd.set_level(0)
+					await get_tree().process_frame
+					await RenderingServer.frame_post_draw
+					print("   without the crowd: %s" % _cost())
+					view._crowd.set_level(2)
 	get_tree().quit()
+
+
+static func _cost() -> String:
+	return "%d triangles, %d draw calls, %d MB of textures" % [
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576]
 
 
 ## View: hole, how far along it (0 to 1), camera height, metres behind that point, metres to the side.
@@ -145,6 +160,34 @@ func _look_at(camera: Camera3D, course: CourseData, view: CourseView, id: String
 		from = -Vector3(view._light.to_sun.x, 0, view._light.to_sun.z).normalized()
 	from = at + from * float(v[3])
 	camera.look_at_from_position(course.ground(from.x, from.z) + Vector3.UP * v[2], at + Vector3.UP * (3.0 if id in ["house", "beams"] else 0.5))
+
+
+func _look_at_crowd(camera: Camera3D, course: CourseData, view: CourseView, hole: HoleData, id: String, v: Array) -> void:
+	var crowd := view._crowd
+	if crowd._rows.is_empty():
+		push_error("no crowd here")
+		return
+	print("crowd: %d people, %d stands, %d ropes" % [crowd._rows.size(), crowd._stands.size(), crowd._plan.ropes.size()])
+	var pin := course.pin_position(hole)
+	crowd._watch(pin)
+	var someone: Dictionary = crowd._plan.people[0]
+	var at: Vector3 = pin
+	var back := -(hole.line[-1] - hole.line[-2]).normalized()
+	if id == "crowd_side":
+		back = back.rotated(1.1)
+	if id in ["crowd_near", "crowd_cheer"]:
+		@warning_ignore("integer_division")
+		someone = crowd._plan.people[crowd._plan.people.filter(func(p: Dictionary) -> bool: return not p.seat).size() / 2]
+	elif id == "crowd_seats":
+		someone = crowd._plan.people[-60]
+	if id not in ["crowd", "crowd_side"]:
+		at = someone.at + Vector3.UP
+		back = someone.facing
+	var strong := float(id == "crowd_cheer")
+	crowd._cheer = Vector2(strong * 0.6, 1000.0)
+	crowd._clap = Vector2(strong, 1000.0)
+	var from: Vector2 = Vector2(at.x, at.z) + back * float(v[3])
+	camera.look_at_from_position(course.ground(from.x, from.y) + Vector3.UP * v[2], at + Vector3.UP * (1.5 if at == pin else 0.2))
 
 
 static func _weather(name: String) -> WeatherState:

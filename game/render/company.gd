@@ -128,6 +128,18 @@ func show_hole(hole: HoleData) -> void:
 	_show()
 
 
+## Where everybody and everything of this stands, as x, z and radius, so a crowd leaves it room.
+func spots() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in _placed:
+		out.append(Vector3(_people[i].position.x, _people[i].position.z, 6.0))
+	for cart in _carts:
+		out.append(Vector3(cart.position.x, cart.position.z, 3.5))
+	if _club_house:
+		out.append(Vector3(_club_house.position.x, _club_house.position.z, 22.0))
+	return out
+
+
 func _putting(hole: HoleData) -> void:
 	var from := hole.pin + Vector2.from_angle(hole.number * 1.7) * 3.6
 	var aim := (hole.pin - from).normalized()

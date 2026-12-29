@@ -22,6 +22,8 @@ versions of the two packages that carry it, `anny` 0.6.2 on PyPI (only its CC0 `
 1.4.0 on npm (only its MakeHuman files, none of its motion capture). The cap, belt, glove and every animation were made
 for this game by the scripts in `art/golfer/`.
 
+The spectators (`game/assets/crowd/`) are made from the same MakeHuman data by `art/crowd/people.py`.
+
 ## Course items
 
 The models in `game/assets/items/` are original, made by the scripts in `art/items/`. Some of their pictures use
@@ -76,6 +78,9 @@ No credit is required; the authors are listed with thanks. A clip's page is `htt
 | `clap_big` | applause cheer medium crowd ext close outdoor festival performance | kyles | 629852 |
 | `clap_big` | R02-06-Medium Crowd Applause | craigsmith | 480682 |
 | `clap_small` | R19-34-Golf Crowd Applauds | craigsmith | 479967 |
+| `crowd_groan` | Crowd Oooh | (deleted account) | 324890 |
+| `crowd_roar` | Medium crowd cheering 02 | misjoc | 400586 |
+| `crowd_roar` | Crowd Cheer | FoolBoyMedia | 397434 |
 | `cup` | Golf ball in hole | Scottrex05 | 593482 |
 | `flag` | metal pole | denalwa | 57918 |
 | `land_sand` | ShovelingSand2 | mitchanary | 505168 |
@@ -101,6 +106,7 @@ No credit is required; the authors are listed with thanks. A clip's page is `htt
 | `lie_turf`, `lie_rough` | HEAVY BATTERY THUD IN GRASS | djouppi10 | 150490 |
 | `loop_birds` | Morning song birds | HighPeakEmma | 562249 |
 | `loop_breeze` | Wind bright trees med white noise slow variability Saint John 190928 | TRP | 574550 |
+| `loop_crowd` | Crowd outdoors northern87 | northern87 | 88530 |
 | `loop_crickets` | Crickets At Night - Clean sound | Defelozedd94 | 522298 |
 | `loop_downpour` | Heavy Rain from Front Porch | timothyd4y | 527500 |
 | `loop_gale` | Silencyo CC Wind Mistral Rustling Gusts High Grass | silencyo | 81793 |

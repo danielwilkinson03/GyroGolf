@@ -8,7 +8,7 @@ shader mixes them (game/render/shaders/crowd.gdshader):
   TEXCOORD_2 to 7, read by Godot as CUSTOM0 to 2: seated, clapping with hands apart, hands together, arms in the air.
 Vertex colour: r = layer of people.png / 32, g = what it is / 8 (0 as it is, 1 skin, 2 shirt, 3 trousers, 4 hair,
 5 cap), b = how much it turns with the head.
-Each file has three detail levels, lod0 to lod2. The origin is the ground under the hips; people look towards -z.
+Each file has four detail levels, lod0 to lod3. The origin is the ground under the hips; people look towards -z.
 """
 import sys
 from pathlib import Path
@@ -43,7 +43,7 @@ PEOPLE = [
     dict(sex="female", old=0.3, muscle=0.5, weight=0.5, height=0.55, hair="long01", cap=False, sleeve=9.0),
 ]
 # Triangles of each part at each detail level.
-DETAIL = {"skin": (1000, 330, 70), "suit": (900, 320, 80), "shoes": (150, 50, 12), "hair": (520, 170, 40), "cap": (180, 70, 24)}
+DETAIL = {"skin": (1000, 330, 70, 16), "suit": (900, 320, 80, 28), "shoes": (150, 50, 12, 4), "hair": (520, 170, 40, 10), "cap": (180, 70, 24, 8)}
 
 
 def unit(v):
@@ -264,7 +264,7 @@ def main() -> None:
     for i, look in enumerate(PEOPLE):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         g, parts = make(look)
-        lods = [level(g, parts, k, f"lod{k}") for k in range(3)]
+        lods = [level(g, parts, k, f"lod{k}") for k in range(4)]
         for ob in list(bpy.data.objects):
             if ob not in lods:
                 bpy.data.objects.remove(ob)
