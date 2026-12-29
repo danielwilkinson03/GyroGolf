@@ -223,7 +223,9 @@ func _teams(count: int) -> PackedInt32Array:
 
 
 func _editable(p: PlayerInfo, order: int, extra: Array) -> Control:
-	var buttons: Array = extra + [Kit.button("", func() -> void: ui.open(PlayerSheet.new(p, _changed, order)), "Quiet", "pencil")]
+	var buttons: Array = extra.duplicate()
+	if p.rival == &"":
+		buttons.append(Kit.button("", func() -> void: ui.open(PlayerSheet.new(p, _changed, order)), "Quiet", "pencil"))
 	if order > 0:
 		buttons.append(Kit.button("", func() -> void:
 			_friends.erase(p)

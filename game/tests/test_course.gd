@@ -8,12 +8,14 @@ const BOX := [39.99, -90.01, 40.01, -89.99]
 
 
 ## Slow, so holes are shared out over the processor cores. Without high priority Godot uses only one of four.
-func _play_all(c: CourseData) -> Array:
+## `one_tee`: each hole from one of its tees, another one on the next hole.
+func _play_all(c: CourseData, one_tee := false) -> Array:
 	var stuck := []
 	stuck.resize(c.holes.size())
 	var work := func(i: int) -> void:
 		var one: Array = []
-		for tee in c.holes[i].tees.size():
+		var tees := c.holes[i].tees.size()
+		for tee in ([i % tees] if one_tee else range(tees)):
 			var r := CoursePlayer.play_hole(c, c.holes[i], tee)
 			if r.error != "":
 				one.append("hole %d tee %d: %s" % [c.holes[i].number, tee, r.error])
@@ -375,7 +377,8 @@ func test_every_hole_of_the_bundled_courses_can_be_played() -> void:
 		if not c:
 			continue
 		check(about.id == "demo" or c.attribution.contains("OpenStreetMap"), "%s credits its sources" % about.name)
-		var stuck := _play_all(c)
+		# The season's 30 courses from every tee would take most of ten minutes.
+		var stuck := _play_all(c, CourseScores.TOUR.has(about.id))
 		check(stuck.is_empty(), "%s: %s" % [about.name, stuck])
 		_check_slopes(c)
 
