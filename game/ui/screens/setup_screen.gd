@@ -1,16 +1,31 @@
 class_name SetupScreen
 extends UiScreen
-## Course, format, weather and who is playing. Remembers the last round.
+## Course, format, weather, options and who is playing. Remembers the last round.
 
 const MAX_PLAYERS := 4
+const FORMAT_HINTS := {
+	&"stroke": "Fewest strokes wins.",
+	&"match": "Win the most holes.",
+	&"skins": "Win a hole outright to take its skin. Ties carry over.",
+	&"stableford": "Points for each hole: 2 for par, more for better.",
+	&"scramble": "Everyone on a team hits, then all play on from the best ball.",
+	&"best_ball": "Everyone plays their own ball. The team's lowest score counts.",
+}
+const TIMES := { &"auto": "As it is", &"dawn": "Dawn", &"morning": "Morning", &"noon": "Midday", &"afternoon": "Afternoon", &"sunset": "Sunset", &"night": "Night" }
+const MULLIGANS := { 0: "None", 1: "1 each", 3: "3 each", 5: "5 each", RoundConfig.NO_LIMIT: "Unlimited" }
+const GIMMES_M: Array[float] = [0.0, 0.6, 0.9, 1.5, 2.4]
 
 ## Extra players sharing this phone, kept while the app is open.
 static var _friends: Array[PlayerInfo] = []
+## Who is on the second team, by place in the list.
+static var _second_team: Array[int] = [1, 3]
+static var _two_teams := false
 
 var _config := RoundConfig.new()
 var _course := {}
 var _options := Kit.column()
 var _people := Kit.column([], 12)
+var _format_hint: Label
 
 
 func _init(course_id := "") -> void:
@@ -57,12 +72,74 @@ func _show_options() -> void:
 	course.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	course.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_options.add_child(Kit.setting("Course", course))
-	var holes := _hole_choices()
-	if holes.size() > 1:
-		_options.add_child(Kit.setting("Holes", Kit.choice(holes, _config.holes, func(v: PackedInt32Array) -> void: _config.holes = v)))
-	_options.add_child(Kit.setting("Format", Kit.choice(Kit.FORMATS, _config.format, func(v: StringName) -> void: _config.format = v)))
-	_options.add_child(Kit.setting("Weather", Kit.choice(Kit.WEATHERS, _config.weather, func(v: StringName) -> void: _config.weather = v)))
+	if _course.get("holes", 0) > 1:
+		_options.add_child(Kit.setting("Holes", _hole_picker()))
+	_format_hint = Kit.label("", "Small", true)
+	_options.add_child(Kit.setting("Format", Kit.column([Kit.choice(Kit.FORMATS, _config.format, _pick_format), _format_hint], 8)))
+	_pick_format(_config.format)
+	_options.add_child(Kit.setting("Weather", _weather_picker()))
+	_options.add_child(Kit.setting("Time of day", Kit.choice(TIMES, _config.time_of_day, func(v: StringName) -> void: _config.time_of_day = v)))
+	_options.add_child(Kit.setting("Flags", Kit.choice({ false: "The usual spots", true: "New every round" }, _config.pin_seed != 0, func(v: bool) -> void: _config.pin_seed = int(v))))
+	_options.add_child(Kit.setting("Mulligans", Kit.choice(MULLIGANS, _config.mulligans, func(v: int) -> void: _config.mulligans = v)))
+	_options.add_child(Kit.setting("Gimmes", Kit.choice(_gimme_choices(), _config.gimme_m, func(v: float) -> void: _config.gimme_m = v)))
 	_options.add_child(Kit.setting("Pick up after", Kit.choice({ 6: "6 strokes", 8: "8", 10: "10", RoundConfig.NO_LIMIT: "Never" }, _config.max_strokes, func(v: int) -> void: _config.max_strokes = v)))
+
+
+func _hole_picker() -> Control:
+	var choices := _hole_choices()
+	var own := not choices.has(_config.holes)
+	var flow := Kit.choice(choices, _config.holes, func(v: PackedInt32Array) -> void:
+		_config.holes = v
+		# A list picked by hand is no longer the one shown on its button.
+		if own:
+			_show_options.call_deferred())
+	var pick := Kit.button("Holes " + _list(_config.holes) if own else "Choose", func() -> void:
+		ui.open(HolesSheet.new(_course.holes, _config.holes, func(v: PackedInt32Array) -> void:
+			_config.holes = v
+			_show_options())), "Choice")
+	pick.name = "ChooseHoles"
+	pick.toggle_mode = own
+	pick.button_pressed = own
+	flow.add_child(pick)
+	return flow
+
+
+## "2, 5 and 3 more"
+static func _list(holes: PackedInt32Array) -> String:
+	var shown := ", ".join(Array(holes.slice(0, 5)).map(func(n: int) -> String: return str(n)))
+	return shown if holes.size() <= 5 else "%s and %d more" % [shown, holes.size() - 5]
+
+
+func _weather_picker() -> Control:
+	var flow := Kit.choice(Kit.WEATHERS, _config.weather, func(v: StringName) -> void:
+		_config.weather = v
+		if v == &"own":
+			_edit_weather()
+		_show_options.call_deferred())
+	if _config.weather != &"own":
+		return flow
+	var edit := Kit.button(OwnWeatherSheet.describe(_config, ui.settings.units), _edit_weather, "Quiet", "pencil")
+	edit.name = "EditWeather"
+	edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	edit.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return Kit.column([flow, edit], 8)
+
+
+func _edit_weather() -> void:
+	ui.open(OwnWeatherSheet.new(_config, _show_options))
+
+
+func _gimme_choices() -> Dictionary:
+	var out := {}
+	for m in GIMMES_M:
+		out[m] = "Off" if m == 0.0 else "Inside " + Kit.short_distance(m, ui.settings.units)
+	return out
+
+
+func _pick_format(v: StringName) -> void:
+	_config.format = v
+	_format_hint.text = FORMAT_HINTS.get(v, "")
+	_show_people()
 
 
 ## Hole lists -> names. Empty = all.
@@ -80,13 +157,22 @@ func _hole_choices() -> Dictionary:
 func _show_people() -> void:
 	Kit.clear(_people)
 	_people.add_child(Kit.label("Players", "Heading"))
+	var count := ui.lobby.size() if ui.in_lobby else _friends.size() + 1
+	if _config.format in Kit.TEAM_FORMATS:
+		if count > 2:
+			_people.add_child(Kit.choice({ false: "One team", true: "Two teams" }, _two_teams, func(v: bool) -> void:
+				_two_teams = v
+				_show_people.call_deferred()))
+		elif count == 1:
+			_people.add_child(Kit.label("This is a team game. Add someone to play it with.", "Small", true))
 	if ui.in_lobby:
-		for d: Dictionary in ui.lobby:
-			_people.add_child(PlayerRow.new(PlayerInfo.new().from_dict(d), "" if d.get("online", true) else "Reconnecting"))
+		for i in ui.lobby.size():
+			var d: Dictionary = ui.lobby[i]
+			_people.add_child(PlayerRow.new(PlayerInfo.new().from_dict(d), "" if d.get("online", true) else "Reconnecting", _team_button(i, count)))
 		return
-	_people.add_child(_editable(ui.settings.player, false))
-	for p in _friends:
-		_people.add_child(_editable(p, true))
+	_people.add_child(_editable(ui.settings.player, false, _team_button(0, count)))
+	for i in _friends.size():
+		_people.add_child(_editable(_friends[i], true, _team_button(i + 1, count)))
 	if _friends.size() + 1 < MAX_PLAYERS:
 		var add := Kit.button("Add a player", _add_friend, "Quiet", "plus")
 		add.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -95,8 +181,31 @@ func _show_people() -> void:
 		_people.add_child(Kit.label("Friends can take turns with this phone.", "Small", true))
 
 
-func _editable(p: PlayerInfo, friend: bool) -> Control:
-	var buttons: Array = [Kit.button("", func() -> void: ui.open(PlayerSheet.new(p, _changed)), "Quiet", "pencil")]
+## Which team someone is on; a tap moves them to the other. None unless there are two teams.
+func _team_button(place: int, count: int) -> Array:
+	if not (_two_teams and count > 2 and _config.format in Kit.TEAM_FORMATS):
+		return []
+	var b := Kit.button("Team 2" if place in _second_team else "Team 1", func() -> void:
+		if place in _second_team:
+			_second_team.erase(place)
+		else:
+			_second_team.append(place)
+		_show_people.call_deferred())
+	b.name = "Team%d" % place
+	return [b]
+
+
+## The team of each player, in the order of the list.
+func _teams(count: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	if _two_teams and count > 2 and _config.format in Kit.TEAM_FORMATS:
+		for i in count:
+			out.append(int(i in _second_team))
+	return out
+
+
+func _editable(p: PlayerInfo, friend: bool, extra: Array) -> Control:
+	var buttons: Array = extra + [Kit.button("", func() -> void: ui.open(PlayerSheet.new(p, _changed)), "Quiet", "pencil")]
 	if friend:
 		buttons.append(Kit.button("", func() -> void:
 			_friends.erase(p)
@@ -123,6 +232,9 @@ func _changed() -> void:
 
 
 func _start() -> void:
+	if _config.pin_seed != 0:
+		_config.pin_seed = randi_range(1, 0x7fffffff)
+	_config.teams = _teams(ui.lobby.size() if ui.in_lobby else _friends.size() + 1)
 	ui.settings.last_round = _config
 	var list: Array = []
 	if not ui.in_lobby:
