@@ -48,9 +48,9 @@ func build() -> void:
 	_show()
 
 
-func handle_event(name: StringName, _data: Dictionary) -> void:
+func handle_event(name: StringName, data: Dictionary) -> void:
 	# The controls beside this stay live, so a swing can start while it is open.
-	if name in [&"swing_state", &"shot"]:
+	if name == &"shot" or (name == &"swing_state" and StringName(data.state) != &"idle"):
 		ui.close(self)
 
 

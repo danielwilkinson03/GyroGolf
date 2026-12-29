@@ -367,3 +367,74 @@ func test_automated_practice_from_every_spot() -> void:
 	check(outcomes.size() == _spots().size(), "a result from every spot")
 	check(game.rules.balls["p0"].strokes == count, "all counted")
 	game.queue_free()
+
+
+func test_quick_choices_all_count() -> void:
+	var game := Game.new()
+	add_child(game)
+	game.start(PracticeGround.build(), _players(1), _config(&"green"), WeatherState.new())
+	for slope: StringName in [&"steep", &"gentle"]:
+		for metres: float in [6.0, 9.0]:
+			game.command("", &"practice_spot", { kind = &"putt", distance_m = metres, slope = slope, way = &"left" })
+	check(await wait_until(func() -> bool: return game.phase == Game.Phase.AIMING, 10.0), "ready to putt")
+	check(game.turn.hole == PracticeGround.PUTT_HOLES[&"gentle"] and absf(game.turn.distance_m - 9.0) < 0.05, "the last choice")
+	game.queue_free()
+
+
+# --- In the real app ---
+
+func test_real_app_practice_and_contest() -> void:
+	const KEPT := "a round to resume"
+	Store.write(App.ROUND_PATH, { note = KEPT })
+	var app: App = load("res://app/app.tscn").instantiate()
+	add_child(app)
+	# The driving range: hit one, change the target, hit another.
+	_press(app, "Practice and contests")
+	check(_press(app, "Driving range") and _press(app, "Start"), "start the range")
+	check(await _at_ball(app), "reached the range")
+	check(await _hit(app) and app.game.rules.tries == 1, "a ball away")
+	check(await wait_until(_press.bind(app, "ChangeShot"), 5.0) and _press(app, "50 yd"), "another target")
+	await wait_until(func() -> bool: return app.game.phase == Game.Phase.AIMING and app.ui.page().turn.hole == PracticeGround.RANGE_HOLES[0], 20.0)
+	check(_press(app, "Done") and await _at_ball(app), "the ball is ready again")
+	check(await _hit(app) and app.game.rules.tries == 1, "counts from the new target")
+	check(_press(app, "Pause") and _press(app, "Leave practice"), "leave")
+	check(app.ui.page() is HomeScreen, "home at once")
+	# A contest to its end, and once more.
+	_press(app, "Practice and contests")
+	check(_press(app, "Closest to the pin") and _press(app, "1") and _press(app, "Start"), "start a contest")
+	for i in 2:
+		check(await _at_ball(app) and await _hit(app, false), "one try")
+		check(await wait_until(func() -> bool: return app.ui.top() is ContestBoard and app.ui.top().find_children("*", "Button", true, false).size() > 0, 30.0), "the result")
+		check(_press(app, "Play again" if i == 0 else "Finish"), "go on")
+	check(app.ui.page() is HomeScreen, "home after it")
+	check(Store.read(App.ROUND_PATH).get("note") == KEPT, "practice leaves the saved round alone")
+	DirAccess.remove_absolute(App.ROUND_PATH)
+	app.queue_free()
+
+
+func _at_ball(app: App) -> bool:
+	return await wait_until(func() -> bool:
+		var play := app.ui.page() as PlayScreen
+		return play and play.mode == PlayScreen.Mode.AIM and not play.turn.preview.is_empty(), 60.0)
+
+
+func _hit(app: App, back_again := true) -> bool:
+	var stroke: int = app.ui.page().turn.stroke
+	if not _press(app, "Test swing"):
+		return false
+	Engine.time_scale = 8.0
+	var done := not back_again or await wait_until(func() -> bool:
+		return app.ui.page().mode == PlayScreen.Mode.AIM and app.ui.page().turn.stroke > stroke, 60.0)
+	Engine.time_scale = 1.0
+	return done
+
+
+## Also finds the controls beside an open sheet.
+func _press(app: App, what: String) -> bool:
+	for b: Button in app.ui.find_children("*", "Button", true, false):
+		if (b.text == what or b.name == what) and b.is_visible_in_tree() and not b.disabled:
+			if b.toggle_mode:
+				b.button_pressed = true
+			b.pressed.emit()
+			return true
+	return false

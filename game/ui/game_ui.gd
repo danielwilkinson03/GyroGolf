@@ -134,7 +134,9 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"hole":
 			if data.has("weather"):
 				weather = WeatherState.new().from_dict(data.weather)
-			close_all()
+			# Another practice shot can be on another green, and the player is still choosing.
+			if not top() is SpotSheet:
+				close_all()
 			if not _page is PlayScreen:
 				show_page(PlayScreen.new())
 		&"scorecard", &"round_over":

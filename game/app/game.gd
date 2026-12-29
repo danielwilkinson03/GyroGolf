@@ -91,7 +91,8 @@ func command(player_id: String, name: StringName, args: Dictionary) -> void:
 					phase = Phase.OVER
 					event.emit(&"round_over", rules.scorecard())
 		&"practice_spot":
-			if phase == Phase.AIMING and player_id == "":
+			# Quick taps come before the last choice is ready, and the newest one counts.
+			if phase in [Phase.INTRO, Phase.PREPARING, Phase.AIMING] and player_id == "":
 				_move_spot(args)
 		&"remove_player":
 			if player_id == "" and rules and rules.players.size() > 1:
