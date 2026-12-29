@@ -31,7 +31,7 @@ func _history(count: int, spoil := Callable(), putts := false) -> Array[SwingRec
 
 
 func _title(spoil: Callable, putts := false, left_handed := false) -> String:
-	return SwingAdvice.look(_history(12, spoil, putts), putts, left_handed).title
+	return SwingAdvice.look(_history(12, spoil, putts), putts, left_handed, 1).title
 
 
 func test_known_faults_get_their_advice() -> void:
@@ -65,35 +65,35 @@ func test_known_faults_get_their_advice() -> void:
 
 func test_left_handers_hear_their_own_side() -> void:
 	var open := func(s: SwingRecord) -> void: s.face_deg += 9.0; s.path_deg += 6.0
-	check("to the left" in SwingAdvice.look(_history(12, open), false, true).seen, "an open face starts left for a left-hander")
-	check("to the right" in SwingAdvice.look(_history(12, open), false, false).seen, "and right for a right-hander")
+	check("to the left" in SwingAdvice.look(_history(12, open), false, true, 1).seen, "an open face starts left for a left-hander")
+	check("to the right" in SwingAdvice.look(_history(12, open), false, false, 1).seen, "and right for a right-hander")
 
 
 func test_no_advice_without_a_pattern() -> void:
 	var open := func(s: SwingRecord) -> void: s.face_deg += 12.0
 	for count in SwingAdvice.MIN_SWINGS:
-		var a := SwingAdvice.look(_history(count, open), false, false)
+		var a := SwingAdvice.look(_history(count, open), false, false, 1)
 		check(a.state == &"too_few" and a.tip == "" and a.needed == SwingAdvice.MIN_SWINGS - count, "%d swings give no advice" % count)
-	check(SwingAdvice.look([] as Array[SwingRecord], true, false).state == &"too_few", "no putts, no advice")
+	check(SwingAdvice.look([] as Array[SwingRecord], true, false, 1).state == &"too_few", "no putts, no advice")
 	for i in 40:
-		check(SwingAdvice.look(_history(12), false, false).state == &"steady", "ordinary swings show no fault")
-		check(SwingAdvice.look(_history(12, Callable(), true), true, false).state == &"steady", "ordinary putts show no fault")
+		check(SwingAdvice.look(_history(12), false, false, 1).state == &"steady", "ordinary swings show no fault")
+		check(SwingAdvice.look(_history(12, Callable(), true), true, false, 1).state == &"steady", "ordinary putts show no fault")
 	# Three wild ones out of twelve are not a habit.
 	var some := _history(9)
 	some.append_array(_history(3, func(s: SwingRecord) -> void: s.face_deg += 25.0))
-	check(SwingAdvice.look(some, false, false).state == &"steady", "a few wild swings are not a habit")
+	check(SwingAdvice.look(some, false, false, 1).state == &"steady", "a few wild swings are not a habit")
 
 
 func test_a_new_set_up_starts_afresh() -> void:
 	var swings := _history(12, func(s: SwingRecord) -> void: s.face_deg += 10.0)
 	swings.append_array(_history(2, func(s: SwingRecord) -> void: s.calibration = 2))
-	check(SwingAdvice.look(swings, false, false).state == &"too_few", "swings from the old set-up don't count")
-	check(SwingAdvice.look(_history(12, func(s: SwingRecord) -> void: s.calibration = 0), false, false).state == &"set_up", "without a set-up, that comes first")
+	check(SwingAdvice.look(swings, false, false, 2).state == &"too_few", "swings from the old set-up don't count")
+	check(SwingAdvice.look(swings, false, false, 0).state == &"set_up", "without a set-up, that comes first")
 
 
-func _player(level := &"amateur") -> PlayerInfo:
+func _player(level := &"amateur", name := "Alex") -> PlayerInfo:
 	var p := PlayerInfo.new()
-	p.name = "Alex"
+	p.name = name
 	p.level = level
 	return p
 
@@ -121,15 +121,15 @@ func test_distances_match_the_simulated_average() -> void:
 			setup.club_id = club
 			var l := BallPhysics.launch(s, setup, Surface.TEE if club == &"DR" else Surface.FAIRWAY, player)
 			sum += BallPhysics.simulate(SwingRecord._level_fairway(), Vector3(0, 0, 900), l, 0.0, SwingRecord._calm_day(), Vector3.INF, 0, true).carry_m
-			book.add("Alex", _measured(club, s, player), null)
-		var found: Array = book.distances("Alex", &"amateur").filter(func(d: Dictionary) -> bool: return d.club == club)
+			book.add(_player(), _measured(club, s, player), null)
+		var found: Array = book.distances("Alex", &"amateur", 1).filter(func(d: Dictionary) -> bool: return d.club == club)
 		check(found.size() == 1 and found[0].count == 12, "%s is listed" % club)
 		check_near(found[0].carry_m, sum / 12.0, 0.5, "%s average carry" % club)
 		check(found[0].shortest_m < found[0].carry_m and found[0].longest_m > found[0].carry_m, "%s range" % club)
-	check(book.distances("Alex", &"pro").is_empty(), "another level has its own distances")
-	check(book.distances("Sam", &"amateur").is_empty(), "so does another person")
+	check(book.distances("Alex", &"pro", 1).is_empty(), "another level has its own distances")
+	check(book.distances("Sam", &"amateur", 1).is_empty(), "so does another person")
 	# Book distances sanity: the full carry of a perfect swing is what the pace is measured against.
-	var power := book.club_power("Alex", &"amateur")
+	var power := book.club_power("Alex", &"amateur", 1)
 	check(power.size() == Clubs.ORDER.size() - 1 and not power.has(&"PT"), "every club but the putter has a strength")
 	check(power[&"7I"] > 0.85 and power[&"7I"] < 0.95, "7 iron strength %.2f" % power[&"7I"])
 	check(power[&"8I"] > 0.85 and power[&"8I"] < 0.95, "an unused club gets the usual strength")
@@ -148,8 +148,8 @@ func test_only_real_full_swings_count_for_distance() -> void:
 	check(SwingRecord.kind_of(&"3W", 1.0) == &"wood" and SwingRecord.kind_of(&"PW", 1.0) == &"iron" and SwingRecord.kind_of(&"4H", 1.0) == &"iron", "kinds of club")
 	var book := SwingBook.new()
 	for i in SwingBook.ENOUGH - 1:
-		book.add("Alex", _history(1)[0], null)
-	check(book.club_power("Alex", &"amateur").is_empty(), "the caddie waits for enough swings")
+		book.add(_player(), _history(1)[0], null)
+	check(book.club_power("Alex", &"amateur", 1).is_empty(), "the caddie waits for enough swings")
 
 
 ## A swing through the real detector, delivered in batches, with the coach listening like App does.
@@ -222,16 +222,19 @@ func test_what_does_not_count() -> void:
 	var detector := SwingDetector.new()
 	var coach := _coach(detector)
 	coach.handle_event(&"turn", TurnInfo.new().to_dict())
-	var shot := { player_id = "p1" }
+	var shot := { player_id = "p1", swing = {} }
+	detector.swung.connect(func(r: SwingResult) -> void: shot.swing = r.to_dict())
 	coach.handle_event(&"shot", shot)
 	_swing_with(coach, detector, SwingMaker.new())
 	coach.handle_event(&"practice", shot)
 	coach.handle_event(&"shot", shot)
 	_swing_with(coach, detector, SwingMaker.new())
 	coach.handle_event(&"shot", shot, false)
+	_swing_with(coach, detector, SwingMaker.new())
+	coach.handle_event(&"shot", { player_id = "p1", swing = SwingResult.new().to_dict() })
 	for i in 30:
 		await tree.process_frame
-	check(coach.book.people.is_empty(), "no swing, a practice swing and someone else's shot are not remembered")
+	check(coach.book.people.is_empty(), "no swing, a practice swing, someone else's shot and a test swing are not remembered")
 	_swing_with(coach, detector, SwingMaker.new())
 	coach.handle_event(&"shot", shot)
 	check(await wait_until(func() -> bool: return not coach.book.people.is_empty(), 10.0), "but the next real one is")
@@ -257,22 +260,22 @@ func test_the_best_swing_is_kept() -> void:
 	var bad := _history(1, func(s: SwingRecord) -> void: s.face_deg = 11.0)[0]
 	var putt := _history(1, Callable(), true)[0]
 	for s: SwingRecord in [bad, good, bad, putt, bad]:
-		book.add("Alex", s, _path())
+		book.add(_player(), s, _path())
 	var person: Dictionary = book.people["alex"]
 	check(person.best[&"iron"].swing == good and person.last.swing == bad, "best and last")
 	check(person.best[&"putt"].swing == putt, "putts have their own best")
 	for i in 60:
-		book.add("Alex", bad, null)
+		book.add(_player(), bad, null)
 	check(book.swings("Alex").size() == SwingBook.PER_CLUB + 1, "old swings make room")
 	check(person.best[&"iron"].swing == good, "but the best stays")
 	for i in 30:
-		book.add("Player %d" % i, bad, null)
+		book.add(_player(&"amateur", "Player %d" % i), bad, null)
 	check(book.people.size() == SwingBook.MAX_PEOPLE, "and so do people long gone")
 
 
 func test_damaged_files_are_survived() -> void:
 	var book := SwingBook.new()
-	book.add("Alex", _history(1)[0], _path())
+	book.add(_player(), _history(1)[0], _path())
 	var good := book.to_dict()
 	check(SwingBook.from_dict(good).to_dict() == good, "a good file reads back the same")
 	var f := FileAccess.open(FILE, FileAccess.WRITE)
@@ -319,3 +322,49 @@ func test_replay_meets_the_ball_smoothly() -> void:
 			check(fastest < kind[2] * 2.2, "%s: no jumps: %.1f m/s" % [kind[0], fastest])
 			replay.jump(0.0)
 			replay.queue_free()
+
+
+func test_setting_up_again_starts_afresh() -> void:
+	var book := SwingBook.new()
+	var old := _history(1, func(s: SwingRecord) -> void: s.face_deg = 0.0; s.path_deg = 0.0; s.strike = 1.0; s.power = 1.0; s.pace = 0.6)[0]
+	var fresh := _history(1, func(s: SwingRecord) -> void: s.calibration = 2; s.face_deg = 6.0)[0]
+	for i in 6:
+		book.add(_player(), old, _path())
+	book.add(_player(), fresh, _path())
+	check(book.people["alex"].best[&"iron"].swing == fresh, "the best swing is one from the new set-up")
+	check(book.distances("Alex", &"amateur", 2)[0].count == 1, "so are the distances")
+	check(book.club_power("Alex", &"amateur", 2).is_empty(), "and the caddie waits again")
+
+
+func test_everyone_gets_their_own_report() -> void:
+	var coach := SwingCoach.new()
+	coach.book = SwingBook.new()
+	var profile := SwingProfile.new()
+	profile.calibrated = true
+	var id := SwingCoach.calibration_id(profile)
+	var junior := _player(&"junior", "Kim")
+	junior.left_handed = true
+	for s in _history(12, func(s: SwingRecord) -> void: s.face_deg += 9.0; s.path_deg += 6.0; s.level = &"junior"; s.calibration = id):
+		coach.book.add(junior, s, _path())
+	var kim := coach.report("kim", profile)
+	check(kim.left_handed and kim.clubs.size() == 1 and "to the left" in kim.full.seen, "with their own hand and level")
+	var sam := coach.report("Sam", profile)
+	check(sam.name == "Sam" and sam.last.is_empty() and sam.clubs.is_empty() and sam.full.state == &"too_few", "nobody sees another player's swings as their own")
+	check(coach.report("Kim", SwingProfile.new()).full.state == &"set_up", "without a set-up, that comes first")
+	var read := SwingBook.from_dict(coach.book.to_dict())
+	check(read.people["kim"].left_handed and read.people["kim"].level == &"junior", "hand and level are saved")
+	coach.free()
+
+
+func test_pro_putts_are_not_judged_on_pace() -> void:
+	var pro := _player(&"pro")
+	pro.difficulty = &"pro"
+	var turn := TurnInfo.new()
+	turn.setup.club_id = &"PT"
+	turn.target_power = 0.7
+	var swings: Array[SwingRecord] = []
+	for i in 12:
+		var s := SwingResult.new()
+		s.power = 0.9
+		swings.append(SwingRecord.from_swing(s, turn, pro, 1))
+	check(SwingAdvice.look(swings, true, false, 1).state == &"steady", "uphill putts are allowed to be firm")

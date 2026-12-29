@@ -327,6 +327,13 @@ func card(holes: int, played: int, count: int, format: StringName) -> Dictionary
 func coach(count: int, tab: StringName = &"advice") -> void:
 	var brain := SwingCoach.new()
 	brain.book = SwingBook.new()
+	var alex := PlayerInfo.new()
+	alex.name = "Alex"
+	var sam := PlayerInfo.new()
+	sam.name = "Sam"
+	var profile := SwingProfile.new()
+	profile.calibrated = true
+	var set_up := SwingCoach.calibration_id(profile)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	for club in Clubs.ORDER:
@@ -335,19 +342,19 @@ func coach(count: int, tab: StringName = &"advice") -> void:
 		var full := SwingResult.new()
 		full.power = 0.95
 		if count > 0 and not Clubs.is_putter(club):
-			usual.measure(full, PlayerInfo.new())
+			usual.measure(full, alex)
 		for i in count:
 			var s := SwingRecord.new()
 			s.club = club
 			s.kind = SwingRecord.kind_of(club, 1.0)
-			s.calibration = 1
+			s.calibration = set_up
 			s.power = rng.randfn(1.0, 0.03)
 			s.face_deg = rng.randfn(1.0, 0.8) if s.kind == &"putt" else rng.randfn(8.0, 2.0)
 			s.path_deg = rng.randfn(-1.0, 2.0)
 			s.tempo = 2.1
 			s.carry_m = usual.carry_m * s.power
 			s.total_m = usual.total_m * s.power
-			brain.book.add("Alex", s, null)
+			brain.book.add(alex, s, null)
 	if count > 0:
 		for swing: Array in [[1.0, 0.5, 2.7], [9.0, -6.0, 2.2]]:
 			var m := SwingMaker.new()
@@ -357,12 +364,12 @@ func coach(count: int, tab: StringName = &"advice") -> void:
 			var made := swing_path(m)
 			var t := TurnInfo.new()
 			t.setup.club_id = &"DR"
-			var record := SwingRecord.from_swing(made[0], t, PlayerInfo.new(), 1)
-			record.measure(made[0], PlayerInfo.new())
-			brain.book.add("Alex", record, made[1])
-		brain.book.add("Sam", SwingRecord.new(), null)
+			var record := SwingRecord.from_swing(made[0], t, alex, set_up)
+			record.measure(made[0], alex)
+			brain.book.add(alex, record, made[1])
+		brain.book.add(sam, SwingRecord.new(), null)
 	ui.open(CoachScreen.new())
-	ui.handle_event(&"coach", brain.report("Alex", &"amateur", false))
+	ui.handle_event(&"coach", brain.report("Alex", profile))
 	brain.free()
 	var screen: CoachScreen = ui.top()
 	screen._show_tab(tab)

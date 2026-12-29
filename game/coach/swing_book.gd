@@ -12,7 +12,7 @@ const MAX_PEOPLE := 12
 const ENOUGH := 5
 const KINDS: Array[StringName] = [&"wood", &"iron", &"short", &"putt"]
 
-## key -> { name, swings: Array[SwingRecord] oldest first, last: Replay, best: { kind: Replay } }.
+## key -> { name, level, left_handed, swings: Array[SwingRecord] oldest first, last: Replay, best: { kind: Replay } }.
 ## The person who swung last comes last.
 var people := {}
 
@@ -41,21 +41,24 @@ static func key(name: String) -> String:
 
 
 ## `path` may be null when the movement wasn't recorded.
-func add(name: String, swing: SwingRecord, path: SwingPath) -> void:
-	var k := key(name)
-	var person: Dictionary = people.get(k, _new_person(name))
+func add(player: PlayerInfo, swing: SwingRecord, path: SwingPath) -> void:
+	var k := key(player.name)
+	var person: Dictionary = people.get(k, _new_person(player.name))
 	people.erase(k)
 	people[k] = person
 	if people.size() > MAX_PEOPLE:
 		people.erase(people.keys()[0])
-	person.name = name
+	person.name = player.name
+	person.level = player.level
+	person.left_handed = player.left_handed
 	person.swings.append(swing)
 	_trim(person.swings, swing.club)
 	if not path or not path.usable():
 		return
 	person.last = Replay.new(swing, path)
 	var best: Replay = person.best.get(swing.kind)
-	if not best or swing.error() < best.swing.error():
+	var outdated: bool = best and swing.kind != &"putt" and best.swing.calibration != swing.calibration
+	if not best or outdated or swing.error() < best.swing.error():
 		person.best[swing.kind] = person.last
 
 
@@ -64,12 +67,13 @@ func swings(name: String) -> Array[SwingRecord]:
 	return people[key(name)].swings if people.has(key(name)) else none
 
 
-## Average full-swing distances, longest club first:
+## Average full-swing distances with one swing set-up, longest club first. Setting up again changes
+## what counts as 100%, so older swings no longer say how far the player hits it:
 ## [{ club, count, carry_m, total_m, shortest_m, longest_m, pace }].
-func distances(name: String, level: StringName) -> Array[Dictionary]:
+func distances(name: String, level: StringName, calibration: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for club in Clubs.ORDER:
-		var full := swings(name).filter(func(s: SwingRecord) -> bool: return s.club == club and s.level == level and s.is_full())
+		var full := swings(name).filter(func(s: SwingRecord) -> bool: return s.club == club and s.level == level and s.calibration == calibration and s.is_full())
 		if full.is_empty():
 			continue
 		var carries := full.map(func(s: SwingRecord) -> float: return s.carry_m)
@@ -82,8 +86,8 @@ func distances(name: String, level: StringName) -> Array[Dictionary]:
 ## For PlayerInfo.club_power: how strong this player's usual full swing is with each club. A club with
 ## few swings gets their average over all clubs, so neighbours in the bag stay in order. Empty until
 ## there are enough swings.
-func club_power(name: String, level: StringName) -> Dictionary:
-	var known := distances(name, level)
+func club_power(name: String, level: StringName, calibration: int) -> Dictionary:
+	var known := distances(name, level, calibration)
 	var count := 0
 	var sum := 0.0
 	for d in known:
@@ -101,6 +105,18 @@ func club_power(name: String, level: StringName) -> Dictionary:
 	return out
 
 
+## A quick copy to save from a worker thread. Swings never change once they are in the book.
+func snapshot() -> SwingBook:
+	var copy := SwingBook.new()
+	for k: String in people:
+		var p: Dictionary = people[k].duplicate()
+		p.swings = p.swings.duplicate()
+		p.best = p.best.duplicate()
+		copy.people[k] = p
+	return copy
+
+
+## Slow for a full book.
 func to_dict() -> Dictionary:
 	var out := {}
 	for k: String in people:
@@ -108,7 +124,7 @@ func to_dict() -> Dictionary:
 		var best := {}
 		for kind: StringName in p.best:
 			best[kind] = p.best[kind].to_dict()
-		out[k] = { name = p.name, swings = p.swings.map(func(s: SwingRecord) -> Dictionary: return s.to_dict()),
+		out[k] = { name = p.name, level = p.level, left_handed = p.left_handed, swings = p.swings.map(func(s: SwingRecord) -> Dictionary: return s.to_dict()),
 			last = p.last.to_dict() if p.last else {}, best = best }
 	return { version = VERSION, people = out }
 
@@ -131,6 +147,9 @@ static func from_dict(d: Dictionary) -> SwingBook:
 			if swing and swing.usable():
 				person.swings.append(swing)
 				_trim(person.swings, swing.club)
+		if p.get("level") in BallPhysics.LEVEL_SPEED:
+			person.level = StringName(p.level)
+		person.left_handed = p.get("left_handed") is bool and p.left_handed
 		person.last = Replay.from_dict(p.get("last"))
 		if p.get("best") is Dictionary:
 			for kind in KINDS:
@@ -141,13 +160,13 @@ static func from_dict(d: Dictionary) -> SwingBook:
 	return book
 
 
-## Safe on a worker thread, given a dictionary nobody else changes.
-static func save(d: Dictionary, path := PATH) -> void:
+## Call on a snapshot, from a worker thread.
+func save(path := PATH) -> void:
 	# Write beside it, then swap, so a crash can't leave half a file.
 	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
 	if not f:
 		return
-	var ok := f.store_var(d) and f.get_error() == OK
+	var ok := f.store_var(to_dict()) and f.get_error() == OK
 	f.close()
 	if ok:
 		DirAccess.rename_absolute(path + ".new", path)
@@ -163,7 +182,7 @@ static func open(path := PATH) -> SwingBook:
 
 static func _new_person(name: String) -> Dictionary:
 	var none: Array[SwingRecord] = []
-	return { name = name, swings = none, last = null, best = {} }
+	return { name = name, level = &"amateur", left_handed = false, swings = none, last = null, best = {} }
 
 
 static func _trim(list: Array[SwingRecord], club: StringName) -> void:

@@ -9,7 +9,8 @@ var level: StringName = &"amateur"
 ## Which swing set-up it was measured with; 0 = none. Swings from different set-ups don't compare.
 var calibration := 0
 var power := 0.0
-var target := 1.0                      ## the power that would have reached the hole
+## The power that would have reached the hole, or 0 when nobody can say.
+var target := 1.0
 var face_deg := 0.0
 var path_deg := 0.0
 var tempo := 0.0
@@ -29,6 +30,9 @@ static func from_swing(swing: SwingResult, turn: TurnInfo, player: PlayerInfo, p
 	r.level = player.level
 	r.calibration = p_calibration
 	r.target = turn.target_power
+	# On pro the caddie leaves the slope out, so a good uphill putt would look too strong.
+	if r.kind == &"putt" and player.difficulty == &"pro":
+		r.target = 0.0
 	for key: String in ["power", "face_deg", "path_deg", "tempo", "strike", "back_angle_deg"]:
 		r.set(key, swing.get(key))
 	return r
@@ -65,7 +69,7 @@ func measure(swing: SwingResult, player: PlayerInfo) -> void:
 
 ## How far from ideal, 0 = perfect: picks the best swing.
 func error() -> float:
-	var strength := power / maxf(target, 0.05) - 1.0
+	var strength := power / target - 1.0 if target > 0.05 else 0.0
 	if is_full():
 		strength = minf(strength, 0.0)  # a full swing can't be too strong
 	var narrow := 3.0 if kind == &"putt" else 1.0

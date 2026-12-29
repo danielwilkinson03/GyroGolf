@@ -23,6 +23,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 	if name == &"coach":
 		_report = data
 		_fill()
+	elif name == &"calibration" and data.finished and not _report.is_empty():
+		send(&"coach", { player = _report.name })
 
 
 func _show_tab(value: StringName) -> void:
@@ -34,7 +36,7 @@ func _fill() -> void:
 	Kit.clear(_content)
 	var tabs := Kit.choice(TABS, tab, _show_tab)
 	var top := Kit.row([tabs])
-	if _report.names.size() > 1:
+	if _report.names.any(func(name: String) -> bool: return name != _report.name):
 		top.add_child(Kit.button(_report.name, _next_person, "Hud", "right"))
 	var inside: Control
 	match tab:
@@ -68,7 +70,7 @@ func _advice(about: String, advice: Dictionary) -> Control:
 func _distances() -> Control:
 	var clubs: Array = _report.clubs
 	if clubs.is_empty():
-		return _empty("No full swings yet", "Every full swing you make adds to your distance with that club.")
+		return _empty("No full swings yet", "Every full swing you make adds to your distance with that club. Setting up your swing again starts these afresh.")
 	var units := ui.settings.units
 	var table := GridContainer.new()
 	table.columns = 5

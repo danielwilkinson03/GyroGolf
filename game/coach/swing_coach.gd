@@ -65,36 +65,44 @@ func handle_event(name: StringName, data: Dictionary, local := true) -> void:
 		&"shot":
 			var made := _swing
 			_swing = {}
-			if local and not made.is_empty() and _turn and _players.has(data.player_id):
+			if local and not made.is_empty() and _turn and _players.has(data.player_id) and _same(made.result, data.swing):
 				_remember(made, _turn, _players[data.player_id])
 
 
-## Everything the coach's screen shows about one person, as plain values. An unknown or empty name
-## means whoever swung last.
-func report(name: String, level: StringName, left_handed: bool) -> Dictionary:
+## Everything the coach's screen shows about one person, as plain values. `profile` is this phone's
+## swing set-up.
+func report(name: String, profile: SwingProfile) -> Dictionary:
 	var names := book.people.values().map(func(p: Dictionary) -> String: return p.name)
 	names.reverse()
-	if not book.people.has(SwingBook.key(name)):
-		name = names[0] if not names.is_empty() else name
-	var out := { name = name, names = names, left_handed = left_handed, clubs = book.distances(name, level),
-		caddie = not book.club_power(name, level).is_empty(),
-		full = SwingAdvice.look(book.swings(name), false, left_handed), putts = SwingAdvice.look(book.swings(name), true, left_handed),
+	var person: Dictionary = book.people.get(SwingBook.key(name), SwingBook._new_person(name))
+	var swings: Array[SwingRecord] = person.swings
+	var id := calibration_id(profile)
+	var out := { name = person.name, names = names, left_handed = person.left_handed,
+		clubs = book.distances(name, person.level, id), caddie = not book.club_power(name, person.level, id).is_empty(),
+		full = SwingAdvice.look(swings, false, person.left_handed, id), putts = SwingAdvice.look(swings, true, person.left_handed, id),
 		last = {}, best = {} }
-	if book.people.has(SwingBook.key(name)):
-		var person: Dictionary = book.people[SwingBook.key(name)]
-		if person.last:
-			out.last = person.last.to_dict()
-			# The newest swing can be the best one: then there is nothing to compare it with.
-			var best: SwingBook.Replay = person.best.get(person.last.swing.kind)
-			if best and best.swing.to_dict() != person.last.swing.to_dict():
-				out.best = best.to_dict()
+	if person.last:
+		out.last = person.last.to_dict()
+		# The newest swing can be the best one: then there is nothing to compare it with.
+		var best: SwingBook.Replay = person.best.get(person.last.swing.kind)
+		if best and best.swing.to_dict() != person.last.swing.to_dict():
+			out.best = best.to_dict()
 	return out
 
 
+## Tells one swing set-up from another; 0 = not set up.
+static func calibration_id(profile: SwingProfile) -> int:
+	return hash([profile.full_omega, profile.face_bias_deg, profile.path_bias_deg, profile.lift_bias_deg]) if profile.calibrated else 0
+
+
+## Is this shot the swing measured here? One that never reached the host leaves it waiting. The game
+## limits wild values, so compare what it leaves alone.
+static func _same(made: SwingResult, played: Dictionary) -> bool:
+	return is_equal_approx(clampf(made.tempo, 0.0, 50.0), played.tempo) and is_equal_approx(clampf(made.face_deg, -90.0, 90.0), played.face_deg)
+
+
 func _on_swung(result: SwingResult) -> void:
-	var profile := _detector.profile
-	var id := hash([profile.full_omega, profile.face_bias_deg, profile.path_bias_deg, profile.lift_bias_deg]) if profile.calibrated else 0
-	_swing = { result = result, track = _detector.last_track, calibration = id, since = Time.get_ticks_msec(), last_t = -1.0, last_gyro = Vector3.ZERO }
+	_swing = { result = result, track = _detector.last_track, calibration = calibration_id(_detector.profile), since = Time.get_ticks_msec(), last_t = -1.0, last_gyro = Vector3.ZERO }
 	_follow_swing = _swing
 	_following = true
 	_follow()
@@ -107,6 +115,8 @@ func _follow() -> void:
 	var known: float = s.track.recording().times[-1]
 	for i in range(0, _batch.size() - SwingDetector.STRIDE + 1, SwingDetector.STRIDE):
 		var t := _batch[i]
+		if t <= s.last_t:
+			continue
 		var gyro := Vector3(_batch[i + 1], _batch[i + 2], _batch[i + 3])
 		if t > known:
 			if t - s.last_t > GAP_MS or t - strike > SwingPath.FOLLOW_S * 1000.0:
@@ -131,7 +141,7 @@ func _remember(made: Dictionary, turn: TurnInfo, player: PlayerInfo) -> void:
 	await _work.run(record.measure.bind(made.result, player))
 	while _following:
 		await get_tree().process_frame
-	book.add(player.name, record, SwingPath.from_track(made.track))
+	book.add(player, record, SwingPath.from_track(made.track))
 	_save()
 
 
@@ -142,5 +152,6 @@ func _save() -> void:
 	_saving = true
 	while _changed:
 		_changed = false
-		await _work.run(SwingBook.save.bind(book.to_dict(), book_path))
+		var copy := book.snapshot()  # kept here, because a Callable does not keep it alive
+		await _work.run(copy.save.bind(book_path))
 	_saving = false

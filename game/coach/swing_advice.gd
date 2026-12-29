@@ -23,16 +23,15 @@ const STRIKE_LOSS := 0.35
 const POWER_SPREAD := 0.1
 
 
-## Advice about full swings or putts: { state, count, needed, title, seen, tip }.
-## state: too_few, set_up (measured without a swing set-up), steady (no pattern) or fault.
-static func look(all: Array[SwingRecord], putts: bool, left_handed: bool) -> Dictionary:
+## Advice about full swings or putts, for swings made with the set-up `calibration` (0 = none): { state, count, needed, title, seen, tip }.
+## state: too_few, set_up (no swing set-up yet), steady (no pattern) or fault.
+static func look(all: Array[SwingRecord], putts: bool, left_handed: bool, calibration: int) -> Dictionary:
 	var recent := all.filter(func(s: SwingRecord) -> bool: return s.kind == &"putt" if putts else s.is_full())
-	if not putts and not recent.is_empty():
-		# A new set-up moves what counts as straight, so older swings no longer say anything.
-		var now: int = recent[-1].calibration
-		if now == 0:
+	if not putts:
+		if calibration == 0:
 			return _say(&"set_up", recent.size(), "Set up your swing first", "The game doesn't know your normal swing yet, so it can't tell a habit from the way you hold the phone.", "Make the three set-up swings. It takes about a minute.")
-		recent = recent.filter(func(s: SwingRecord) -> bool: return s.calibration == now)
+		# A new set-up moves what counts as straight, so older swings no longer say anything.
+		recent = recent.filter(func(s: SwingRecord) -> bool: return s.calibration == calibration)
 	recent = recent.slice(-LOOK_BACK)
 	if recent.size() < MIN_SWINGS:
 		var needed := MIN_SWINGS - recent.size()
