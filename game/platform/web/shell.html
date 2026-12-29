@@ -141,6 +141,32 @@ window.gyrogolf = {
 		sheet.hidden = false;
 		field.focus();      // where this isn't allowed to open the keyboard, a tap on the field does
 	},
+	// Answers at once; the game looks at `done` every frame. code 0 means no usable answer.
+	download(url, most, patience, headers, post) {
+		const stopper = new AbortController();
+		const request = { done: false, code: 0, body: new ArrayBuffer(0), retry: '', stop: () => stopper.abort() };
+		const timer = setTimeout(request.stop, patience);
+		(async () => {
+			const answer = await fetch(url, {
+				signal: stopper.signal,
+				headers: headers ? headers.split('\n').map((line) => line.split(/:\s*(.*)/s, 2)) : [],
+				...(post && { method: 'POST', body: post }),
+			});
+			const parts = [];
+			let size = 0;
+			for (const reader = answer.body.getReader(); ;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				size += value.length;
+				if (size > most) { stopper.abort(); return; }
+				parts.push(value);
+			}
+			request.retry = answer.headers.get('retry-after') || '';
+			request.body = await new Blob(parts).arrayBuffer();
+			request.code = answer.status;
+		})().catch(() => {}).finally(() => { clearTimeout(timer); request.done = true; });
+		return request;
+	},
 	share(name, base64) {
 		const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 		const file = new File([bytes], name, { type: { txt: 'text/plain', json: 'application/json', png: 'image/png', jpg: 'image/jpeg' }[name.split('.').pop()] || 'application/octet-stream' });
