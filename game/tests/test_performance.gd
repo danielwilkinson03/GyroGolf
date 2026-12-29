@@ -64,6 +64,19 @@ func test_a_still_picture_is_drawn_less_often() -> void:
 	check(Engine.max_fps == 60, "and during a shot or a swing")
 
 
+func test_a_slow_phone_is_noticed_between_rests() -> void:
+	_begin()
+	for shot in 4:
+		guard.watch(20.0, false, false)
+		_play(33.4, 1)
+		guard.stir()
+		guard.watch(0.02, false, true)
+		for i in 100:
+			guard._process(0.04)
+	check(levels == [&"low"], "four slow shots of 4 seconds: %s" % [levels])
+	guard.watch(0.02, false, false)
+
+
 func test_a_course_behind_a_menu_is_not_drawn() -> void:
 	_begin()
 	guard.watch(0.02, true, false)

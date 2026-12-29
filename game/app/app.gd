@@ -36,6 +36,7 @@ var _lobby: Array = []
 var _load_serial := 0
 var _loading := false
 var _building := false
+var _first_look := false             ## a new course is drawn behind the loading screen
 
 
 func _ready() -> void:
@@ -116,7 +117,7 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
-	performance.watch(delta, ui.hides_course() and not stage.moving(), detector.armed or stage.moving())
+	performance.watch(delta, ui.hides_course() and not stage.moving() and not _first_look, detector.armed or stage.moving())
 	if detector.armed:
 		ui.set_meter(detector.progress())
 
@@ -307,6 +308,11 @@ func _prepare_course(course: CourseData) -> void:
 	scenery.set_course(course)
 	ui.set_course(course)
 	await view.load_course(course)
+	# The first pictures of a course are slow. Draw them behind the loading screen, not in the flyover.
+	_first_look = true
+	for i in 4:
+		await get_tree().process_frame
+	_first_look = false
 	_building = false
 	performance.ignore_until_now()
 

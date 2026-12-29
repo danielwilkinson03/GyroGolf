@@ -15,13 +15,14 @@ var level := 1
 var thermal := 0
 var power_saver := false
 
-var _frames: PackedFloat32Array = []
-var _seconds := 0.0
+var _frames: PackedFloat32Array = []   ## how long each took, only of those that show how well the game runs
+var _seconds := 0.0                ## of those frames
+var _report_in := WINDOW_SECONDS
 var _good_windows := 0
 var _still := 0.0
 var _resting := false
 var _covered := false
-var _easy := false                 ## the course was hidden or still for part of this window
+var _skip := 0                     ## frames still to leave out after a change between resting and playing
 
 
 func device_changed(info: Dictionary) -> void:
@@ -37,12 +38,12 @@ func watch(delta: float, covered: bool, moving: bool) -> void:
 		# Menus are redrawn only when something in them changes, and the course behind them not at all.
 		get_viewport().disable_3d = covered
 		OS.low_processor_usage_mode = covered
-		_easy = true
+		_skip = 2
 	_still = 0.0 if moving else _still + delta
 	if _resting != (_still > REST_AFTER and not covered):
 		_resting = not _resting
 		_apply_frame_limit()
-		_easy = true
+		_skip = 2
 
 
 func _input(_event: InputEvent) -> void:
@@ -55,41 +56,53 @@ func stir() -> void:
 
 
 func _process(delta: float) -> void:
-	_frames.append(delta * 1000.0)
-	_seconds += delta
+	_report_in -= delta
+	# Drawing little says nothing about how well the game runs, so those frames don't count. The others
+	# add up, because a shot is over in a few seconds.
+	if _skip > 0:
+		_skip -= 1
+	elif not _covered and not _resting:
+		_frames.append(delta * 1000.0)
+		_seconds += delta
 	if _seconds >= WINDOW_SECONDS:
 		_judge()
 		ignore_until_now()
+	elif _report_in <= 0.0:
+		_report_in = WINDOW_SECONDS
+		_log("resting")
+		if auto and thermal > HOT:
+			_set_level(level - 1)
 
 
 ## Loading makes long frames that say nothing about playing.
 func ignore_until_now() -> void:
 	_frames.clear()
 	_seconds = 0.0
-	_easy = _covered or _resting
+	_report_in = WINDOW_SECONDS
 
 
 func _judge() -> void:
 	_frames.sort()
 	var typical := _frames[int(_frames.size() * 0.5)]
 	var slow := _frames[int(_frames.size() * 0.95)]
-	Platform.log_line("perf", "fps %d, typical %.1f ms, slowest 5%% over %.1f ms, quality %s, heat %d%s, %d draws, %d k triangles, %d MB textures" % [
-		roundi(_frames.size() / _seconds), typical, slow, LEVELS[level], thermal, ", resting" if _easy else "",
+	_log("fps %d, typical %.1f ms, slowest 5%% over %.1f ms" % [roundi(_frames.size() / _seconds), typical, slow])
+	if auto:
+		_adjust(slow)
+
+
+func _log(speed: String) -> void:
+	Platform.log_line("perf", "%s, quality %s, heat %d, %d draws, %d k triangles, %d MB textures" % [speed, LEVELS[level], thermal,
 		_count(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		_count(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
 		_count(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576])
-	if auto:
-		_adjust(slow)
 
 
 ## Drops at once when frames are late; climbs only after a minute of easy running, so it can't flicker.
 func _adjust(slow_ms: float) -> void:
 	var target := 1000.0 / Engine.max_fps
-	if thermal > HOT or (slow_ms > target * 1.35 and not _easy):
+	if slow_ms > target * 1.35 or thermal > HOT:
 		_good_windows = 0
 		_set_level(level - 1)
-	elif _easy:
-		pass                          # drawing little says nothing about how well the game runs
 	elif slow_ms < target * 1.1 and thermal < HOT:
 		_good_windows += 1
 		if _good_windows >= 6:
