@@ -177,10 +177,10 @@ else
   check get-update
   covered_by 8-update-browser "chrome|browser|resolver"
   log_has "\[update\] download opened: true" "the download did not open"
+  adb shell input keyevent BACK; sleep 3 # out of the browser: without one, Back would leave the game
 fi
 adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"
 grep -qF "$MOTION" "$OUT/gyrogolf-log.txt" || fail "the shared log is incomplete"
-adb shell input keyevent BACK; sleep 3
 check card
 covered_by 9-share-card "chooser|resolver"
 adb exec-out cat "/data/data/$APP/files/share/GyroGolf scorecard.png" >"$OUT/10-scorecard.png"
