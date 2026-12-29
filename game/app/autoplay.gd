@@ -88,10 +88,10 @@ func _stand() -> void:
 	_app.ui.close_all() # the link that started this also asked to join a round
 	_app.ui.command.emit(&"arm", {})
 	_mark("stance")
-	await get_tree().create_timer(40.0).timeout
+	await get_tree().create_timer(12.0).timeout
 	_app.ui.command.emit(&"disarm", {})
 	_mark("stance over")
-	await get_tree().create_timer(40.0).timeout
+	await get_tree().create_timer(12.0).timeout
 	_filming = false
 
 
