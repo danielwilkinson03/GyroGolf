@@ -41,7 +41,7 @@ static func read(d: Dictionary) -> RoundRecord:
 	r.id = _string(d.get("id"), 40)
 	r.at = clampi(_int(d.get("at")), 0, 1 << 40)
 	r.me = _string(d.get("me"), 64)
-	r.card = _read_card(d.card)
+	r.card = read_card(d.card)
 	if not is_valid_id(r.id) or r.card.is_empty() or r.my_row().is_empty():
 		return null
 	r.course_id = _string(d.get("course_id"), 48)
@@ -107,7 +107,8 @@ func won() -> bool:
 
 # --- Reading ---
 
-static func _read_card(d: Dictionary) -> Dictionary:
+## A scorecard with only known, sensible values, or {}.
+static func read_card(d: Dictionary) -> Dictionary:
 	if not (d.get("holes") is Array and d.get("rows") is Array) or d.holes.is_empty() or d.holes.size() > MAX_HOLES or d.rows.is_empty() or d.rows.size() > MAX_ROWS:
 		return {}
 	var pars := {}

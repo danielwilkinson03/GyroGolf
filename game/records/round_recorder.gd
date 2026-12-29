@@ -69,15 +69,15 @@ func finish(card: Dictionary, time: int) -> RoundRecord:
 	r.rain = _round.rain
 	r.difficulty = _round.difficulty
 	r.level = _round.level
-	r.card = card.duplicate(true)
+	r.card = RoundRecord.read_card(card)
+	if r.card.is_empty() or r.my_row().is_empty() or r.my_row().scores.is_empty():
+		return null
+	var row := r.my_row()
 	for h: Dictionary in r.card.holes:
 		h.length_m = _lengths.get(h.number, 0.0)
-	var row := r.my_row()
-	if row.is_empty() or row.scores.is_empty():
-		return null
 	for h: Dictionary in r.played():
 		if _holes.has(h.number):
-			var picked_up: bool = h.number in row.get("picked_up", [])
+			var picked_up: bool = h.number in row.picked_up
 			var s := hole_stats(_holes[h.number], h.par, row.scores[h.number], picked_up)
 			if not s.is_empty():
 				r.stats[h.number] = s
@@ -118,6 +118,10 @@ static func hole_stats(h: Dictionary, par: int, score: int, picked_up := false) 
 		chip_m = last.from_m if holed and last.lie != Surface.GREEN else 0.0,
 		near_m = tee.left_m if par == 3 and tee.outcome == ShotResult.REST and tee.end_lie == Surface.GREEN else 0.0 if par == 3 and tee.outcome == ShotResult.HOLED else -1.0,
 	}
+
+
+func is_following() -> bool:
+	return not _round.is_empty()
 
 
 func to_dict() -> Dictionary:

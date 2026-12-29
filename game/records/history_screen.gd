@@ -28,15 +28,6 @@ func build() -> void:
 	_fill()
 
 
-func back() -> void:
-	ui.show_page(HomeScreen.new())
-
-
-## Called again when a round has been removed.
-func refresh() -> void:
-	_fill()
-
-
 func _fill() -> void:
 	Kit.clear(_content)
 	match _tab:
@@ -73,7 +64,7 @@ func _rounds() -> Control:
 
 
 func _open(r: RoundRecord) -> void:
-	ui.open(RoundSheet.new(r))
+	ui.open(RoundSheet.new(r, _fill))
 
 
 # --- Averages ---

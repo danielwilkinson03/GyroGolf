@@ -18,8 +18,13 @@ func build() -> void:
 		Kit.setting("Picture", Kit.choice({ &"auto": "Automatic", &"low": "Fast", &"medium": "Balanced", &"high": "Best" }, s.quality, _change.bind("quality"))),
 		Kit.setting("Game sounds", _volume("effects_volume")),
 		Kit.setting("Course sounds", _volume("ambience_volume")),
-		Kit.setting("Vibration", Kit.choice({ true: "On", false: "Off" }, s.haptics, _change.bind("haptics"))),
-		Kit.setting("Backup", _left(Kit.button("Back up and restore", func() -> void: ui.open(BackupSheet.new())))),
+		Kit.setting("Talking caddie", _switch("caddie_voice")),
+		Kit.setting("Commentary", _switch("commentary")),
+		Kit.setting("Music", _switch("music")),
+		Kit.setting("Replays", Kit.choice({ true: "Best shot of each hole", false: "Only when I ask" }, s.best_replay, _change.bind("best_replay"))),
+		Kit.setting("Vibration", _switch("haptics")),
+		Kit.setting("Your saved game", _left(Kit.button("Back up or restore", func() -> void: ui.open(BackupSheet.new())))),
+		Kit.setting("New versions", Kit.choice({ true: "Tell me", false: "Don't look" }, s.check_updates, _change.bind("check_updates"))),
 		Kit.setting("Problems", Kit.column([
 			Kit.choice_buttons([["Send logs", func() -> void: send(&"share_logs")], ["Record swings", func() -> void: ui.open(RecordSheet.new())]]),
 			Kit.label("Logs say what the app did. They hold no names or places.", "Small", true)], 8)),
@@ -30,6 +35,10 @@ func build() -> void:
 func _change(value: Variant, key: String) -> void:
 	ui.settings.set(key, value)
 	ui.save_settings()
+
+
+func _switch(key: String) -> Control:
+	return Kit.choice({ true: "On", false: "Off" }, ui.settings.get(key), _change.bind(key))
 
 
 ## Saved when the finger lifts, not on every step.

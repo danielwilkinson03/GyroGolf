@@ -60,11 +60,15 @@ static func bests(rounds: Array[RoundRecord]) -> Dictionary:
 	var out := {}
 	for i in range(rounds.size() - 1, -1, -1):
 		var r := rounds[i]
-		for key: String in of_round(r):
-			var value: float = of_round(r)[key]
-			if not out.has(key) or (value < out[key].value if key in LOW else value > out[key].value):
-				out[key] = { value = value, id = r.id }
+		var round_bests := of_round(r)
+		for key: String in round_bests:
+			if not out.has(key) or beats(key, round_bests[key], out[key].value):
+				out[key] = { value = round_bests[key], id = r.id }
 	return out
+
+
+static func beats(key: String, value: float, old: float) -> bool:
+	return value < old if key in LOW else value > old
 
 
 ## Bests where less is better.

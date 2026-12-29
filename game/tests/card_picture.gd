@@ -5,7 +5,7 @@ extends Node
 func _ready() -> void:
 	var gallery := UiGallery.new()
 	add_child(gallery)
-	gallery.history(8)
+	load("res://tests/gallery_records.gd")._history(gallery, 8)
 	for i: int in [0, 3]:
 		var path := await ScorecardPicture.save(self, gallery.ui.records.rounds[i], &"yards")
 		print("CARD PICTURE '%s'" % path)

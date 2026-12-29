@@ -15,11 +15,17 @@ var library := CourseLibrary.new()
 var weather := WeatherService.new()
 var session := Session.new()
 var performance := PerformanceGuard.new()
+var coach := SwingCoach.new()
 var records := Records.new()
+var rivals := Rivals.new()
+var practice_book := PracticeBook.new()
+var scenery := PracticeScenery.new()
+var updater := Updater.new()
 var detector := SwingDetector.new()
 var calibration: Calibration
 var game: Game
 
+var _companions: Array[Companion] = [coach, records, rivals, practice_book, updater]
 var _course: CourseData
 var _practice := false
 var _turn_player := ""
@@ -34,14 +40,24 @@ var _building := false
 
 func _ready() -> void:
 	_load_settings()
-	for node: Node in [view, stage, audio, library, weather, session, performance, records, ui]:
+	ui.coach = coach
+	ui.records = records
+	ui.rivals = rivals
+	ui.practice_book = practice_book
+	ui.updater = updater
+	for node: Node in [view, scenery, stage, audio, library, weather, session, performance] + _companions + [ui]:
 		node.name = node.get_script().get_global_name()
 		add_child(node)
-	ui.records = records
+	for c in _companions:
+		c.command.connect(_on_command)
+		c.told.connect(_tell)
+	coach.motion_done.connect(_rest_sensors)
 	ui.command.connect(_on_command)
 	stage.flyover_finished.connect(func() -> void: _to_game(&"intro_done", {}))
 	stage.shot_finished.connect(func() -> void: _to_game(&"shot_shown", {}))
 	stage.shot_time.connect(audio.shot_time)
+	stage.shot_time.connect(view.shot_time)
+	stage.told.connect(_tell)
 	view.progress.connect(func(f: float) -> void:
 		if _loading:
 			_tell(&"loading", { text = "Building the course", fraction = f }))
@@ -70,10 +86,6 @@ func _ready() -> void:
 		performance.device_changed(info)
 		_tell(&"device", info))
 	performance.quality_changed.connect(view.set_quality)
-	records.achieved.connect(func(ids: Array[String]) -> void: _tell(&"notice", { text = ScoreWords.achievement(ids) }))
-	records.round_saved.connect(func(r: RoundRecord, new_bests: Array[String]) -> void:
-		if new_bests.size():
-			_tell(&"notice", { text = ScoreWords.news(new_bests, r, settings.units) }))
 	# Any web page can open a join link, so the player confirms first.
 	Platform.join_link.connect(func(text: String) -> void: _tell(&"join_request", { code = text, in_round = _in_round() }))
 	detector.address_set.connect(func() -> void:
@@ -85,6 +97,9 @@ func _ready() -> void:
 	detector.swung.connect(_on_swung)
 	_apply_settings()
 	_show_menu()
+	if Platform.casting:
+		_tell(&"cast", { on = true })
+	records.say_restored()
 	if "--autoplay" in OS.get_cmdline_user_args():
 		add_child(Autoplay.new())
 
@@ -132,7 +147,7 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 		&"settings":
 			settings.from_dict(args)
 			_apply_settings()
-			_save(SETTINGS_PATH, settings.to_dict())
+			Store.write(SETTINGS_PATH, settings.to_dict())
 		&"cast":
 			_tell(&"cast_opened", { ok = Platform.open_cast_picker() })
 		&"share_logs":
@@ -159,20 +174,26 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 		&"scan_code":
 			Platform.scan_join_code()
 		&"host":
+			coach.fill(settings.player)
 			_tell(&"hosted", await session.host(settings.player))
 		&"join":
 			_end_round()
+			coach.fill(settings.player)
 			_tell(&"joined", await session.join(str(args.get("code", "")), settings.player))
 		&"leave_lobby":
 			session.leave()
+		&"replay", &"stop_replay", &"save_video", &"cancel_video", &"share_video":
+			stage.replay_command(name, args)
+		&"coach":
+			coach.report(str(args.get("player", "")))
+		&"get_update":
+			updater.open_download()
 		&"backup":
-			_back_up(args.get("to") == "file")
-		&"restore":
-			Platform.choose_open(_restore)
-		&"share_card":
-			var saved := records.round_by_id(str(args.get("id", "")))
-			if saved:
-				Platform.share_file(await ScorecardPicture.save(self, saved, settings.units))
+			records.back_up(settings.to_dict(), args.get("to") == "file")
+		&"restore" when not _in_round() and not _loading:
+			if await records.restore_from_file():
+				# Every piece reads its saved files when it starts.
+				get_tree().reload_current_scene()
 		&"skip":
 			stage.skip()
 		&"remove_player" when session.hosting:
@@ -181,46 +202,10 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			_to_game(name, args)
 
 
-func _back_up(to_file: bool) -> void:
-	_tell(&"backup", { busy = true, text = "Making the backup…" })
-	var made := await records.make_backup(settings.to_dict())
-	if made.error != "":
-		_tell(&"backup", { busy = false, text = made.error })
-	elif not to_file:
-		_tell(&"backup", { busy = false, text = "The backup is ready to send." })
-		Platform.share_file(made.path)
-	else:
-		_tell(&"backup", { busy = false, text = "" })
-		Platform.choose_save(made.path.get_file(), func(to: String) -> void:
-			if to != "":
-				var ok := await records.copy_backup(made.path, to)
-				Platform.log_line("backup", "saved: %s" % ok)
-				_tell(&"backup", { busy = false, text = "Backup saved." if ok else "The backup couldn't be saved there. Try another folder." }))
-
-
-func _restore(from: String) -> void:
-	if from == "" or _in_round() or _loading:
-		return
-	_tell(&"backup", { busy = true, text = "Reading the backup…" })
-	var got := await records.restore(from)
-	Platform.log_line("backup", "restored: %s" % (got.error if got.error != "" else "%d rounds, %d courses" % [got.rounds, got.courses]))
-	if got.error != "":
-		_tell(&"backup", { busy = false, text = got.error })
-		return
-	settings.from_dict(got.settings)
-	_apply_settings()
-	_save(SETTINGS_PATH, settings.to_dict())
-	library.reload()
-	# The menu again, with the restored name, settings and courses.
-	if not _in_round() and not _loading:
-		_show_menu()
-	_tell(&"notice", { text = ScoreWords.restored(got) })
-
-
 func _to_game(name: StringName, args: Dictionary) -> void:
 	if game:
 		# With other phones in the round, the host may only play its own turns.
-		var own_turn_only := session.hosting and name in [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up"]
+		var own_turn_only := session.hosting and name in [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up", &"mulligan"]
 		game.command(session.my_id if own_turn_only else "", name, args)
 	elif session.connected and not session.hosting:
 		session.send_command(name, args)
@@ -229,8 +214,9 @@ func _to_game(name: StringName, args: Dictionary) -> void:
 ## players: PlayerInfo dictionaries sharing this phone; empty = just the owner.
 func _start_round(config: RoundConfig, player_dicts: Array) -> void:
 	_leave_host()
-	settings.last_round = config
-	_save(SETTINGS_PATH, settings.to_dict())
+	if config.mode == Practice.ROUND and config.event == "":
+		settings.last_round = config
+		Store.write(SETTINGS_PATH, settings.to_dict())
 	if session.hosting:
 		player_dicts = _lobby
 	var players: Array[PlayerInfo] = []
@@ -241,6 +227,8 @@ func _start_round(config: RoundConfig, player_dicts: Array) -> void:
 	if not session.hosting:
 		for i in players.size():
 			players[i].id = "p%d" % (i + 1)
+			if players[i].rival == &"":
+				coach.fill(players[i])
 	var ready := await _load_for_round(config)
 	if ready.is_empty():
 		return
@@ -249,7 +237,7 @@ func _start_round(config: RoundConfig, player_dicts: Array) -> void:
 
 
 func _resume_round() -> void:
-	var saved := _load(ROUND_PATH)
+	var saved := Store.read(ROUND_PATH)
 	var players: Variant = saved.get("players")
 	if not saved.get("config") is Dictionary or not players is Array \
 			or not players.all(func(p: Variant) -> bool: return p is Dictionary):
@@ -277,7 +265,7 @@ func _load_for_round(config: RoundConfig) -> Dictionary:
 	var serial := _load_serial
 	_loading = true
 	_tell(&"loading", { text = "Loading the course", fraction = 0.0 })
-	var course: CourseData = await library.load_course(config.course_id)
+	var course: CourseData = await Practice.load_course(library, config)
 	if serial != _load_serial:
 		return {}
 	if not course:
@@ -287,8 +275,8 @@ func _load_for_round(config: RoundConfig) -> Dictionary:
 		return {}
 	session.send_course(course)
 	await _prepare_course(course)
-	var conditions: WeatherState = await weather.fetch(course.lat, course.lon, config.weather)
-	return { weather = conditions } if serial == _load_serial else {}
+	var conditions: WeatherState = await weather.for_round(course, config)
+	return { weather = Practice.weather_for(config, conditions) } if serial == _load_serial else {}
 
 
 func _prepare_course(course: CourseData) -> void:
@@ -298,6 +286,7 @@ func _prepare_course(course: CourseData) -> void:
 	_building = true
 	_course = course
 	stage.set_course(course)
+	scenery.set_course(course)
 	ui.set_course(course)
 	await view.load_course(course)
 	_building = false
@@ -312,12 +301,16 @@ func _new_game() -> void:
 	game.event.connect(func(name: StringName, data: Dictionary) -> void:
 		session.send_event(name, data)
 		_show(name, data))
+	for c in _companions:
+		c.game_started(game)
 
 
 ## News for this phone only: the screen and the sound.
 func _tell(name: StringName, data: Dictionary) -> void:
 	ui.handle_event(name, data)
 	audio.handle_event(name, data)
+	for c in _companions:
+		c.handle_event(name, data)
 
 
 ## A round event, from our own game or the host's.
@@ -326,10 +319,15 @@ func _show(name: StringName, data: Dictionary) -> void:
 		&"round":
 			_loading = false
 			view.set_weather(WeatherState.new().from_dict(data.weather))
-			records.follow(session.my_id if session.connected else "p1")
 			_left_handed.clear()
+			var here: Array[String] = []
 			for p: Dictionary in data.players:
 				_left_handed[p.id] = p.left_handed
+				if p.get("rival", &"") == &"" and (session.my_id == "" or p.id == session.my_id):
+					here.append(p.id)
+			for c in _companions:
+				c.local_ids = here
+				c.owner_id = session.my_id if session.my_id != "" else "p1"
 		&"hole":
 			if data.has("weather"):
 				view.set_weather(WeatherState.new().from_dict(data.weather))
@@ -343,26 +341,26 @@ func _show(name: StringName, data: Dictionary) -> void:
 			if game:
 				_refresh_weather(game)
 		&"round_over":
-			if game:
+			if game and game.rules.saves():
 				DirAccess.remove_absolute(ROUND_PATH)
-	if game and name in [&"hole", &"outcome"]:
-		_save(ROUND_PATH, game.save_state())
-	records.handle_event(name, data)
+	if game and game.rules.saves() and name in [&"hole", &"outcome"]:
+		Store.write(ROUND_PATH, game.save_state())
 	# The screen first: the stage may answer at once.
 	_tell(name, data)
 	if name == &"turn" and not detector.armed:
 		# A swing sent just as the connection broke never arrived, and the turn is still open.
 		_close_swing()
+	view.handle_event(name, data)
+	scenery.handle_event(name, data)
 	stage.handle_event(name, data)
 
 
 ## A round takes hours, so it follows the real weather from hole to hole. The players are reading the
 ## scorecard meanwhile; an answer that comes too late is used for the hole after.
 func _refresh_weather(for_game: Game) -> void:
-	var mode := for_game.rules.config.weather
-	if mode != &"live":
+	if for_game.rules.config.weather != &"live":
 		return
-	var fresh: WeatherState = await weather.fetch(for_game.course.lat, for_game.course.lon, mode)
+	var fresh := await weather.for_round(for_game.course, for_game.rules.config)
 	# Out of reach: the last weather stays, and the game stops calling it live once it is old.
 	if is_instance_valid(for_game) and fresh.live:
 		for_game.next_weather = fresh
@@ -391,6 +389,7 @@ func _end_round() -> void:
 
 
 func _on_motion(samples: PackedFloat64Array) -> void:
+	coach.feed(samples)
 	if calibration:
 		calibration.feed(samples)
 	elif detector.armed:
@@ -414,7 +413,7 @@ func _disarm() -> void:
 
 ## Others play on while someone calibrates or records, so their shots must not stop it.
 func _rest_sensors() -> void:
-	if not detector.armed and not calibration and not Platform.recording:
+	if not detector.armed and not calibration and not Platform.recording and not coach.wants_motion():
 		Platform.stop_motion()
 
 
@@ -439,7 +438,7 @@ func _calibrate() -> void:
 	calibration.updated.connect(func(done: int, message: String, state: StringName) -> void: _tell(&"calibration", { done = done, total = Calibration.SWINGS, message = message, state = state, finished = false }))
 	calibration.finished.connect(func(profile: SwingProfile) -> void:
 		settings.profile = profile
-		_save(SETTINGS_PATH, settings.to_dict())
+		Store.write(SETTINGS_PATH, settings.to_dict())
 		calibration = null
 		_rest_sensors()
 		_tell(&"calibration", { done = Calibration.SWINGS, total = Calibration.SWINGS, message = "Calibrated", finished = true }))
@@ -452,29 +451,11 @@ func _apply_settings() -> void:
 	performance.auto = settings.quality == &"auto"
 	view.set_quality(PerformanceGuard.LEVELS[performance.level] if performance.auto else settings.quality)
 	audio.set_volume(settings.effects_volume, settings.ambience_volume)
+	audio.units = settings.units
+	audio.set_switches(settings.caddie_voice, settings.commentary, settings.music)
 	Platform.haptics_on = settings.haptics
 
 
 func _load_settings() -> void:
-	settings.from_dict(_load(SETTINGS_PATH))
+	settings.from_dict(Store.read(SETTINGS_PATH))
 
-
-static func _save(path: String, d: Dictionary) -> void:
-	# Write beside it, then swap, so a crash can't leave half a file.
-	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
-	if not f:
-		return
-	var ok := f.store_var(d) and f.get_error() == OK
-	f.close()
-	if not ok:
-		DirAccess.remove_absolute(path + ".new")
-		return
-	DirAccess.rename_absolute(path + ".new", path)
-
-
-static func _load(path: String) -> Dictionary:
-	var f := FileAccess.open(path, FileAccess.READ)
-	if not f:
-		return {}
-	var v: Variant = f.get_var()
-	return v if v is Dictionary else {}

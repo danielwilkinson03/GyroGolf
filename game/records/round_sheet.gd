@@ -3,11 +3,14 @@ extends UiScreen
 ## One saved round: its card, how it was played, and sharing it as a picture.
 
 var _round: RoundRecord
+var _removed: Callable
 
 
-func _init(r: RoundRecord) -> void:
+## removed() is called when the player removes it.
+func _init(r: RoundRecord, removed := Callable()) -> void:
 	super()
 	_round = r
+	_removed = removed
 
 
 func build() -> void:
@@ -25,7 +28,7 @@ func build() -> void:
 			facts.add_child(Kit.column([Kit.label(f[0], "Small"), Kit.label(f[1], "Stat")], 0))
 	var title := r.course_name if r.course_name != "" else "Round"
 	page(title, Kit.column([Kit.label(under, "Small", true), Kit.label(ScorecardSheet.result(r.card), "Heading", true), Kit.scroll(Kit.column([ScorecardSheet.table(r.card), facts]))], 12), [
-		Kit.button("", _ask, "Quiet", "trash"), Kit.button("Share", func() -> void: send(&"share_card", { id = r.id }), "Primary")])
+		Kit.button("", _ask, "Quiet", "trash"), Kit.button("Share", func() -> void: ui.records.share_round(r), "Primary")])
 	var heading: Label = body.find_children("*", "Label", true, false)[0]
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
@@ -34,5 +37,5 @@ func _ask() -> void:
 	ui.open(ConfirmSheet.new("Remove this round?", "Your averages, bests and handicap are worked out again without it. Achievements stay.", "Remove round", func() -> void:
 		ui.records.remove_round(_round.id)
 		ui.close(self)
-		if ui.page() is HistoryScreen:
-			ui.page().refresh()))
+		if _removed.is_valid():
+			_removed.call()))

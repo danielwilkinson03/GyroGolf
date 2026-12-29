@@ -62,8 +62,15 @@ func build() -> void:
 		Kit.setting("Difficulty", Kit.column([Kit.choice(DIFFICULTIES, _player.difficulty, func(v: StringName) -> void:
 			_player.difficulty = v
 			hint.text = HINTS[v]), hint], 8)),
+		Kit.setting("Golfer", _left(Kit.button("Design your golfer", func() -> void: ui.open(GolferSheet.new(_player, func() -> void: pass))))),
+		Kit.setting("Clubs", _left(Kit.button("Choose your clubs", func() -> void: ui.open(BagSheet.new(_player, func() -> void: pass))))),
 		Kit.setting("Tee", Kit.choice({ 0: "Back", 1: "Middle", 2: "Front" }, _player.tee_index, func(v: int) -> void: _player.tee_index = v)),
 	])), [Kit.button("Done", back, "Primary")])
+
+
+func _left(b: Button) -> Button:
+	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	return b
 
 
 func back() -> void:

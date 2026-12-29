@@ -7,10 +7,11 @@ const HOME := "user://test_records"
 func _records(clean := true) -> Records:
 	if clean:
 		_wipe(HOME)
+		_wipe(Store.FOLDER)
+		DirAccess.remove_absolute(Records.PROGRESS)
 	var r := Records.new()
-	r.folder = HOME.path_join("records")
 	r.courses_folder = HOME.path_join("courses")
-	r.follow("p0")
+	r.owner_id = "p0"
 	add_child(r)
 	return r
 
@@ -173,13 +174,11 @@ func test_whole_rounds() -> void:
 		var config := RoundConfig.new()
 		config.format = format
 		var bot := RoundBot.new()
-		var saved := []
-		records.round_saved.connect(func(r: RoundRecord, _bests: Array[String]) -> void: saved.append(r))
 		var card := await bot.play(self, DemoCourse.build(), players, config, WeatherState.new(), 1.0, records.handle_event)
-		check(saved.size() == 1 and records.rounds.size() == 1, "%s: one round saved" % format)
-		if saved.is_empty():
+		check(records.rounds.size() == 1, "%s: one round saved" % format)
+		if records.rounds.is_empty():
 			continue
-		var r: RoundRecord = saved[0]
+		var r := records.rounds[0]
 		check(r.my_row().total == card.rows.filter(func(row: Dictionary) -> bool: return row.id == "p0")[0].total, "same total")
 		check(r.stats.size() + r.my_row().picked_up.size() >= r.played().size(), "%s: every finished hole is known: %s of %s" % [format, r.stats.size(), r.played().size()])
 		for h: Dictionary in r.played():
@@ -282,10 +281,10 @@ func test_achievements() -> void:
 func test_achievements_come_once() -> void:
 	var records := _records()
 	var heard := []
-	records.achieved.connect(func(ids: Array[String]) -> void: heard.append_array(ids))
+	records.told.connect(func(_name: StringName, data: Dictionary) -> void: heard.append(data.text))
 	records._earn(["par", "birdie"])
 	records._earn(["par"])
-	check(heard == ["par", "birdie"], "told once: %s" % [heard])
+	check(heard == [ScoreWords.achievement(["par", "birdie"])], "told once: %s" % [heard])
 	records.queue_free()
 	await tree.process_frame
 	var again := _records(false)
@@ -300,7 +299,7 @@ func _some_history() -> Records:
 	for i in 3:
 		var r := _round(1000 + i, _filled(18, 4 + i), { stats = { 1: _stats() } })
 		records.rounds.push_front(r)
-		Records._save(records._round_path(r.id), r.to_dict())
+	records._save_rounds()
 	records._earn(["par"])
 	var course := DemoCourse.build()
 	course.id = "w123"
@@ -315,9 +314,8 @@ func test_backup_restores_into_a_fresh_install() -> void:
 	settings.units = &"metres"
 	settings.profile.calibrated = true
 	settings.profile.full_omega = 17.5
-	App._save("user://practice.dat", { best = 12.5 })
+	Store.save_piece("practice", { best = 12.5 })
 	var made := await records.make_backup(settings.to_dict())
-	DirAccess.remove_absolute("user://practice.dat")
 	check(made.error == "", made.error)
 	var kept := "user://test_backup.gyrogolf"
 	check(await records.copy_backup(made.path, kept), "copied")
@@ -329,10 +327,9 @@ func test_backup_restores_into_a_fresh_install() -> void:
 	check(fresh.rounds.is_empty() and fresh.earned.is_empty(), "nothing there yet")
 	var got := await fresh.restore(kept)
 	check(got.error == "" and got.rounds == 3 and got.courses == 1 and got.skipped == 0, "%s" % got)
-	check(GameSettings.new().from_dict(got.settings).to_dict() == settings.to_dict(), "settings and the measured swing")
+	check(GameSettings.new().from_dict(Store.read(App.SETTINGS_PATH)).to_dict() == settings.to_dict(), "settings and the measured swing")
 	check(fresh.rounds.map(func(r: RoundRecord) -> Dictionary: return r.to_dict()) == before, "the same rounds in the same order")
-	check(App._load("user://practice.dat") == { best = 12.5 }, "what other pieces saved")
-	DirAccess.remove_absolute("user://practice.dat")
+	check(Store.load_piece("practice") == { best = 12.5 }, "what other pieces saved")
 	check(CourseLibrary.read_file(fresh.courses_folder.path_join("w123.course")) != null, "the course opens")
 	got = await fresh.restore(kept)
 	check(got.rounds == 0 and got.courses == 0 and fresh.rounds.size() == 3, "a second time adds nothing")
@@ -364,7 +361,7 @@ func test_damaged_and_hostile_backups_change_nothing() -> void:
 	files["not a dictionary"] = _forged({ "earned": var_to_bytes("x") })
 	files["odd settings"] = _forged({ "settings": var_to_bytes({ effects_volume = NAN }) })
 	files["round without a card"] = _forged({ "rounds/1-00ab": var_to_bytes({ version = 1, id = "1-00ab" }) })
-	files["odd practice"] = _forged({ "others/practice.dat": var_to_bytes({ best = INF }) })
+	files["odd practice"] = _forged({ "others/practice": var_to_bytes({ best = INF }) })
 	var climbing := records.rounds[0].to_dict()
 	climbing.id = "../../settings"
 	files["round that climbs out"] = _forged({ "rounds/1-00ab": var_to_bytes(climbing) })

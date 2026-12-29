@@ -8,7 +8,7 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | Folder | Public face | Does |
 |---|---|---|
 | `contracts/` | all the shared data types | Data only, and `BackgroundWork` for running slow work on a thread. Shared: see "Changing a contract" |
-| `app/` | `App`, `Game`, `PerformanceGuard` | `App` wires everything together. `Game` runs a round and owns the truth. `PerformanceGuard` sets the picture quality and frame limit, and logs speed and heat |
+| `app/` | `App`, `Game`, `PerformanceGuard`, `Companion` | `App` wires everything together. `Game` runs a round and owns the truth. `PerformanceGuard` sets the picture quality and frame limit, and logs speed and heat |
 | `platform/` + `/android/` | `Platform` (autoload) | Motion sensors, vibration, casting, heat, logs, sharing, QR links |
 | `swing/` | `SwingDetector`, `Calibration` | Motion samples in, `SwingResult` out |
 | `physics/` | `BallPhysics`, `Clubs`, `Caddie` | Swing to ball flight, bounce, roll; club advice and preview |
@@ -20,6 +20,10 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | `ui/` | `GameUi` | Every menu, read-out and screen |
 | `audio/` | `GameAudio` | Sound |
 | `net/` | `Session` | Several phones in one round |
+| `practice/` | `Practice`, `PracticeBook`, `PracticePanel`, `PracticeScenery` | Driving range, putting green, contests, daily challenge: everything played with a `RoundConfig.mode` other than `round` |
+| `coach/` | `SwingCoach`, `ClubDistances` | The player's own distances, advice, swing replay |
+| `rivals/` | `Rivals` | Computer golfers, tournaments, season |
+| `records/` | `Records` | Rounds played, bests, handicap, achievements, backup |
 | `tests/` | | One `test_<piece>.gd` or more per piece |
 
 ## The one idea: events and commands
@@ -31,22 +35,34 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 | Name | Data |
 |---|---|
 | `round` | course_id, course_name, config (RoundConfig), weather (WeatherState), players [PlayerInfo] |
-| `hole` | hole (HoleData), index, count, weather (WeatherState: live weather is read again for each hole). The stage flies over it, then says `flyover_finished` |
+| `hole` | hole (HoleData), index, count, weather (WeatherState: live weather is read again for each hole), fly_over. The stage flies over it unless fly_over is false, then says `flyover_finished` |
 | `turn` | a TurnInfo. Sent twice after each change: at once, then again with `preview` filled in |
 | `swing_state` | player_id, state: idle, arming, address, back, down, missed. text: a short tip after missed |
 | `practice` | like `shot`, for a ghost ball; nothing is recorded |
 | `shot` | player_id, club_id, aim_deg, swing (SwingResult), shot (ShotResult). The stage plays it, then says `shot_finished` |
-| `outcome` | player_id, strokes, penalty, message, lie, pos, done. Shown 1.8 s |
+| `outcome` | player_id, strokes, penalty, message, lie, pos, done; optional gimme. Shown 1.8 s |
 | `scorecard`, `round_over` | see `RoundRules.scorecard()` |
 
-`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `device` (thermal, battery, charging, power_saver).
+`App` also sends these to this phone's `GameUi` and `GameAudio` only: `menu` (settings, courses, can_resume), `loading` (text, fraction), `notice` (text), `courses`, `search_results`, `backup` (text, busy: for `BackupSheet`), `import_progress`, `import_done`, `calibration` (done, total, message, state while it runs: as in `swing_state`, finished), `lobby` (players, hosting, you: this phone's player id), `join_request` (code, in_round: ask the player before sending `join`), `hosted` (ok, error, code, link), `joined` (ok, error), `cast` (on), `cast_opened` (ok), `back` (Android's Back: go back one screen, ask before leaving a round, quit from the home screen), `update` (version: a newer one is ready), `coach` (the swing coach's report), `replay` (playing, angles, angle, slow), `video` (fraction, done, ok, error), `leaderboard` (title, round, rounds, cut, rows [{position, name, to_par, thru, today, you}]), `device` (thermal, battery, charging, power_saver).
 
 ### Commands to `Game`
-From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state, text}, `swing` {swing, practice}, `drop` (unplayable), `pick_up`.
-From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}.
+From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `shape` {key: curve/height/spin, value: -1.0..1.0}, `swing_state` {state, text}, `swing` {swing, practice}, `drop` (unplayable), `pick_up`. From whoever `TurnInfo.mulligan_for` names: `mulligan`.
+From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `practice_spot` (plain values for the practice mode).
 
 ### Commands `GameUi` sends to `App`
-`start_round` {config, players}, `resume_round`, `leave_round`, `arm` {practice, putting}, `disarm`, `calibrate`, `cancel_calibration`, `settings` (GameSettings fields), `cast`, `share_logs`, `start_recording`, `stop_recording` {label}, `search_courses` {text}, `import_course` (a search result), `cancel_import`, `remove_course` {id}, `host`, `scan_code`, `join` {code}, `leave_lobby`, `skip`. Anything else goes on to `Game`.
+`start_round` {config, players}, `resume_round`, `leave_round`, `arm` {practice, putting}, `disarm`, `calibrate`, `cancel_calibration`, `settings` (GameSettings fields), `cast`, `share_logs`, `backup` {to: share or file}, `restore` (ignored during a round), `start_recording`, `stop_recording` {label}, `search_courses` {text}, `import_course` (a search result), `cancel_import`, `remove_course` {id}, `host`, `scan_code`, `join` {code}, `leave_lobby`, `skip`, `replay` {shot: last or best, angle, slow}, `stop_replay`, `save_video` {shot, angle, slow}, `cancel_video`, `share_video`, `coach` {player}, `get_update`. Anything else goes on to `Game`.
+
+## Pieces beside the round
+`SwingCoach`, `Records`, `Rivals`, `PracticeBook` and `Updater` are `Companion`s. App makes one of each, passes them every event the screen gets, and tells them who plays on this phone (`local_ids`). They ask for things with `command` and speak to this phone's screen and sound with `told`. A round never waits for them. Their own screens live in their own folder and find them on `ui` (`ui.records`).
+
+- **Other things than a round** (`RoundConfig.mode`) run in the same `Game`. `Practice.rules_for` gives rules that extend `RoundRules` and override what differs; `saves()` false keeps them away from the saved round, `flies_over()` false skips the flyover.
+- **Computer golfers** are players with `PlayerInfo.rival` set. `Rivals` sends their swings to `Game.command` with their id. Nobody else can play for them, and players from other phones never have it set.
+- **The flag** may stand somewhere else than on the course's own spot. Use the hole from the `hole` event or `RoundRules.hole()`, never `course.hole(n).pin`.
+- **Clubs**: `Clubs.ORDER` is every club there is; `Clubs.bag(player)` is what this player carries.
+- **Saved files**: `Store.save_piece("name", {…})` for anything the player would miss. Backups are described below.
+- **Rounds kept** (`records/`): `RoundRecorder` follows the events of this phone's owner, on a guest's phone too, and `RoundRecord` is the finished round. Practice and contests are not rounds. Team rounds and rounds with mulligans are kept, but left out of bests and the handicap.
+- **Backups**: a new piece's file must be added to `Backup.OTHERS`, and its loader must cope with odd values, because a backup can come from anyone. After a restore App loads its whole scene again, so read saved files when starting.
+- **Pictures of screens**: add `tests/gallery_<piece>.gd` with a static `scenes(gallery)`, and the tests and `tools/ui_pictures.sh` find it.
 
 ## World
 - Metres, in Godot space: +x east, +y up, **-z north**. Headings are compass degrees; use `Heading`.

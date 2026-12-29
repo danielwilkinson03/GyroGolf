@@ -15,8 +15,6 @@ var courses: Array = []
 var can_resume := false
 var casting := false
 var course: CourseData
-## This phone's saved rounds, for the screens that show them.
-var records: Records
 
 # Playing with other phones. Without a session everyone is on this phone.
 var in_lobby := false
@@ -32,6 +30,13 @@ var config := RoundConfig.new()
 var weather := WeatherState.new()
 var course_name := ""
 var card := {}                         ## last scorecard, {} before the first
+
+# Set by App before this enters the tree. Their screens find them here.
+var coach: SwingCoach
+var records: Records
+var rivals: Rivals
+var practice_book: PracticeBook
+var updater: Updater
 
 var _root := Control.new()
 var _page: UiScreen
@@ -135,7 +140,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"scorecard", &"round_over":
 			card = data
 			close_all()
-			open(ScorecardSheet.new(name))
+			var special := Practice.result_sheet(config, name)
+			open(special if special else ScorecardSheet.new(name))
 	if _page:
 		_page.handle_event(name, data)
 	for sheet: UiScreen in _sheets.duplicate():
@@ -226,9 +232,10 @@ func notice(text: String) -> void:
 	t.tween_callback(p.queue_free)
 
 
-## Is this player on this phone? Without a session everyone is.
+## Does this player swing this phone? Without a session everyone does, except computer golfers.
 func is_local(player_id: String) -> bool:
-	return my_id == "" or player_id == my_id
+	var p: PlayerInfo = players.get(player_id)
+	return (my_id == "" or player_id == my_id) and not (p and p.rival != &"")
 
 
 ## May this phone move the round on (next hole, remove a player)?

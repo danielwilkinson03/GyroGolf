@@ -7,9 +7,9 @@ class_name Backup
 ## about who made the file, so every part is also checked like a stranger's. Nothing on the phone
 ## changes until all of it has been read. All functions here are slow: call them from a worker thread.
 
-## Files other pieces keep in user://. Each is one saved Dictionary, and its owner must cope with odd
-## values in it. A restore replaces them.
-const OTHERS: Array[String] = ["practice.dat"]
+## What other pieces keep with Store.save_piece(). Each must cope with odd values in its own file. A
+## restore replaces them.
+const OTHERS: Array[String] = ["practice", "swings", "season"]
 
 const EXTENSION := "gyrogolf"
 const VERSION := 1
@@ -29,7 +29,7 @@ static func write(path: String, settings: Dictionary, rounds: Array[RoundRecord]
 	for r in rounds:
 		small["rounds/" + r.id] = var_to_bytes(r.to_dict())
 	for other in OTHERS:
-		var saved := App._load("user://" + other)
+		var saved := Store.load_piece(other)
 		if not saved.is_empty():
 			small["others/" + other] = var_to_bytes(saved)
 	var index := []
@@ -172,9 +172,16 @@ static func _check_settings(d: Dictionary) -> Dictionary:
 	s.profile.putt_omega = clampf(s.profile.putt_omega, 0.3, 15.0)
 	for key: String in ["face_bias_deg", "path_bias_deg", "lift_bias_deg"]:
 		s.profile.set(key, clampf(s.profile.get(key), -90.0, 90.0))
-	if not Kit.FORMATS.has(s.last_round.format) or not Kit.WEATHERS.has(s.last_round.weather) or s.last_round.max_strokes < 1:
+	if not _is_usual_round(s.last_round):
 		s.last_round = RoundConfig.new()
 	return s.to_dict()
+
+
+## The setup screen offers nothing outside this. A gale of a million metres a second would hang the ball flight.
+static func _is_usual_round(c: RoundConfig) -> bool:
+	return Kit.FORMATS.has(c.format) and Kit.WEATHERS.has(c.weather) and c.max_strokes >= 1 and c.max_strokes <= RoundConfig.NO_LIMIT and c.mode == &"round" \
+		and c.mulligans >= 0 and c.mulligans <= 99 and c.gimme_m >= 0.0 and c.gimme_m <= 10.0 and c.own_wind_ms >= 0.0 and c.own_wind_ms <= 40.0 \
+		and absf(c.own_temp_c) <= 60.0 and c.own_rain_mm_h >= 0.0 and c.own_rain_mm_h <= 100.0
 
 
 static func _is_undamaged(path: String) -> bool:

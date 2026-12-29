@@ -1,29 +1,29 @@
 class_name Records
-extends Node
+extends Companion
 ## This phone's golfing history: every finished round of the phone's owner, achievements, and the
 ## backup file. It only listens to a round and never changes one.
 
-## Ids of achievements earned just now.
-signal achieved(ids: Array[String])
-## A round was added. new_bests: keys of GolfStats.bests() it beat; none for a first time.
-signal round_saved(record: RoundRecord, new_bests: Array[String])
-
-const PROGRESS := "progress.dat"
+const ROUNDS := "records"
+const ACHIEVEMENTS := "achievements"
+## The round being played. Not worth a backup.
+const PROGRESS := "user://round_record.dat"
 const REPEAT_S := 3600
-const EARNED := "earned.dat"
 
-## Where it is all kept. Tests point it elsewhere before adding this to the tree.
-var folder := "user://records"
+## Where imported courses are. Tests point it elsewhere.
 var courses_folder := "user://courses"
 ## Newest first.
 var rounds: Array[RoundRecord] = []
 ## Achievement id -> when it was earned, in seconds since 1970.
 var earned := {}
+## Kit.distance() and the like, for what it says itself.
+var units: StringName = &"yards"
 
-## The round that has just ended, until the next one starts. Null if it wasn't kept.
-var latest: RoundRecord
+## What to say once the game has started again with restored files.
+static var _restored := ""
 
 var _recorder := RoundRecorder.new()
+## The newest `round` event.
+var _about := {}
 var _par := 4
 var _work := BackgroundWork.new()
 
@@ -33,28 +33,25 @@ func _ready() -> void:
 	_load_all()
 
 
-## Whose rounds are kept: the player id of this phone's owner. Set it before the `round` event.
-func follow(player_id: String) -> void:
-	_recorder.me = player_id
-
-
-## Every round event, from our own game or the host's.
 func handle_event(name: StringName, data: Dictionary) -> void:
-	if name == &"round":
-		latest = null
-		var me := _recorder.me
-		_recorder = RoundRecorder.new()
-		var saved := _load(folder.path_join(PROGRESS))
-		if saved.get("me") == me:
-			_recorder.from_dict(saved)
-		_recorder.me = me
-	elif name == &"hole":
-		_par = data.hole.par
+	match name:
+		&"menu":
+			units = data.settings.get("units", units)
+			return
+		&"round":
+			_about = data
+			_recorder = RoundRecorder.new()
+			var saved := Store.read(PROGRESS)
+			if saved.get("me") == owner_id:
+				_recorder.from_dict(saved)
+			_recorder.me = owner_id
+		&"hole":
+			_par = data.hole.par
 	var hole := _recorder.handle_event(name, data)
 	if not hole.is_empty():
 		_earn(Achievements.from_hole(hole, _par))
-	if name in [&"hole", &"outcome"]:
-		_save(folder.path_join(PROGRESS), _recorder.to_dict())
+	if name in [&"hole", &"outcome"] and _recorder.is_following():
+		Store.write(PROGRESS, _recorder.to_dict())
 	elif name == &"round_over":
 		_finish(data)
 
@@ -69,8 +66,72 @@ func round_by_id(id: String) -> RoundRecord:
 ## Achievements stay: they were earned.
 func remove_round(id: String) -> void:
 	rounds = rounds.filter(func(r: RoundRecord) -> bool: return r.id != id)
-	if RoundRecord.is_valid_id(id):
-		DirAccess.remove_absolute(_round_path(id))
+	_save_rounds()
+
+
+## Makes a picture of the card of the round just played and offers to share it.
+func share_card(card: Dictionary) -> void:
+	for r in rounds:
+		if r.course_id == _about.get("course_id") and r.my_row().scores == _own_scores(card):
+			return share_round(r)
+	# Not a round that is kept, such as one the owner of this phone wasn't in.
+	var weather: Dictionary = _about.get("weather", {})
+	var once := RoundRecord.read({ version = RoundRecord.VERSION, id = RoundRecord.new_id(0), at = int(Time.get_unix_time_from_system()), me = card.rows[0].id,
+		course_name = _about.get("course_name", ""), wind_ms = weather.get("wind_ms"), temp_c = weather.get("temp_c"), card = card })
+	if once:
+		share_round(once)
+
+
+func share_round(r: RoundRecord) -> void:
+	Platform.share_file(await ScorecardPicture.save(self, r, units))
+
+
+# --- Backup, called by App ---
+
+func back_up(settings: Dictionary, to_file: bool) -> void:
+	_say_backup("Making the backup…", true)
+	var made := await make_backup(settings)
+	if made.error != "":
+		_say_backup(made.error)
+	elif not to_file:
+		_say_backup("The backup is ready to send.")
+		Platform.share_file(made.path)
+	else:
+		_say_backup("")
+		Platform.choose_save(made.path.get_file(), func(to: String) -> void:
+			if to != "":
+				var ok := await copy_backup(made.path, to)
+				Platform.log_line("backup", "saved: %s" % ok)
+				_say_backup("Backup saved." if ok else "The backup couldn't be saved there. Try another folder."))
+
+
+## Awaitable. True once everything is saved on the phone: the game must then start again to read it.
+func restore_from_file() -> bool:
+	# In an array: a lambda gets its own copy of a plain value.
+	var chosen := []
+	Platform.choose_open(func(path: String) -> void: chosen.append(path))
+	while chosen.is_empty():
+		await get_tree().process_frame
+	if chosen[0] == "":
+		return false
+	_say_backup("Reading the backup…", true)
+	var got := await restore(chosen[0])
+	Platform.log_line("backup", "restored: %s" % (got.error if got.error != "" else "%d rounds, %d courses" % [got.rounds, got.courses]))
+	if got.error != "":
+		_say_backup(got.error)
+		return false
+	_restored = ScoreWords.restored(got)
+	return true
+
+
+func say_restored() -> void:
+	if _restored != "":
+		told.emit(&"notice", { text = _restored })
+	_restored = ""
+
+
+func _say_backup(text: String, busy := false) -> void:
+	told.emit(&"backup", { text = text, busy = busy })
 
 
 ## Awaitable. {error, path}: a backup file in the app's own storage, to share or copy.
@@ -97,9 +158,8 @@ func copy_backup(from: String, to: String) -> bool:
 	return ok[0]
 
 
-## Awaitable. {error, settings, rounds: how many were new, courses: how many were new, skipped}. Adds
-## to what is on the phone: no round, achievement or course is lost. The caller takes over the settings,
-## and has the owners of Backup.OTHERS read their files again.
+## Awaitable. {error, rounds: how many were new, courses: how many were new, skipped}. No round,
+## achievement or course on the phone is lost; settings and Backup.OTHERS are replaced.
 func restore(path: String) -> Dictionary:
 	const STAGING := "user://restore"
 	var out: Array[Dictionary] = [{}]
@@ -118,41 +178,50 @@ func restore(path: String) -> Dictionary:
 			new_courses += 1
 	_empty(STAGING)
 	for other: String in found.others:
-		App._save("user://" + other, found.others[other])
+		Store.save_piece(other, found.others[other])
+	if not found.settings.is_empty():
+		Store.write(App.SETTINGS_PATH, found.settings)
 	var new_rounds := 0
 	for r: RoundRecord in found.rounds:
 		if not round_by_id(r.id):
 			rounds.append(r)
-			_save(_round_path(r.id), r.to_dict())
 			new_rounds += 1
 	_sort()
+	_save_rounds()
 	for id: String in found.earned:
 		earned[id] = mini(earned.get(id, found.earned[id]), found.earned[id])
-	_save(folder.path_join(EARNED), earned)
-	return { error = "", settings = found.settings, rounds = new_rounds, courses = new_courses, skipped = found.skipped }
+	Store.save_piece(ACHIEVEMENTS, earned)
+	return { error = "", rounds = new_rounds, courses = new_courses, skipped = found.skipped }
 
 
 func _finish(card: Dictionary) -> void:
 	var r := _recorder.finish(card, int(Time.get_unix_time_from_system()))
 	_recorder = RoundRecorder.new()
-	DirAccess.remove_absolute(folder.path_join(PROGRESS))
+	DirAccess.remove_absolute(PROGRESS)
 	if not r:
 		return
 	# A phone that reconnects while the result is showing is told about it again.
 	if rounds.size() and r.at - rounds[0].at < REPEAT_S and r.course_id == rounds[0].course_id and _scores(r) == _scores(rounds[0]):
-		latest = rounds[0]
 		return
-	latest = r
 	var before := GolfStats.bests(rounds)
 	rounds.push_front(r)
-	_save(_round_path(r.id), r.to_dict())
-	var now := GolfStats.bests(rounds)
+	_save_rounds()
+	# Nothing is a record the first time.
 	var beaten: Array[String] = []
-	for key: String in now:
-		if now[key].id == r.id and before.has(key):
+	var mine := GolfStats.of_round(r)
+	for key: String in mine:
+		if before.has(key) and GolfStats.beats(key, mine[key], before[key].value):
 			beaten.append(key)
-	round_saved.emit(r, beaten)
+	if beaten.size():
+		told.emit(&"notice", { text = ScoreWords.news(beaten, r, units) })
 	_earn(Achievements.from_round(rounds))
+
+
+func _own_scores(card: Dictionary) -> Dictionary:
+	for row: Dictionary in card.rows:
+		if row.id == owner_id or row.get("members", []).any(func(m: Dictionary) -> bool: return m.id == owner_id):
+			return row.scores
+	return {}
 
 
 static func _scores(r: RoundRecord) -> Array:
@@ -166,32 +235,31 @@ func _earn(ids: Array[String]) -> void:
 			earned[id] = int(Time.get_unix_time_from_system())
 			fresh.append(id)
 	if fresh.size():
-		_save(folder.path_join(EARNED), earned)
-		achieved.emit(fresh)
+		Store.save_piece(ACHIEVEMENTS, earned)
+		told.emit(&"notice", { text = ScoreWords.achievement(fresh) })
 
 
 func _load_all() -> void:
 	rounds.clear()
-	var from := folder.path_join("rounds")
-	if DirAccess.dir_exists_absolute(from):
-		for file in DirAccess.get_files_at(from):
-			var r := RoundRecord.read(_load(from.path_join(file))) if file.get_extension() == "dat" else null
-			if r and r.id == file.get_basename():
-				rounds.append(r)
+	var list: Variant = Store.load_piece(ROUNDS).get("rounds")
+	for d: Variant in list if list is Array else []:
+		var r := RoundRecord.read(d) if d is Dictionary else null
+		if r and not round_by_id(r.id):
+			rounds.append(r)
 	_sort()
 	earned = {}
-	var saved := _load(folder.path_join(EARNED))
+	var saved := Store.load_piece(ACHIEVEMENTS)
 	for id: Variant in saved:
 		if id is String and saved[id] is int:
 			earned[id] = saved[id]
 
 
+func _save_rounds() -> void:
+	Store.save_piece(ROUNDS, { rounds = rounds.map(func(r: RoundRecord) -> Dictionary: return r.to_dict()) })
+
+
 func _sort() -> void:
 	rounds.sort_custom(func(a: RoundRecord, b: RoundRecord) -> bool: return a.at > b.at if a.at != b.at else a.id > b.id)
-
-
-func _round_path(id: String) -> String:
-	return folder.path_join("rounds").path_join(id + ".dat")
 
 
 static func _empty(path: String) -> void:
@@ -199,11 +267,3 @@ static func _empty(path: String) -> void:
 		for file in DirAccess.get_files_at(path):
 			DirAccess.remove_absolute(path.path_join(file))
 
-
-static func _save(path: String, d: Dictionary) -> void:
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	App._save(path, d)
-
-
-static func _load(path: String) -> Dictionary:
-	return App._load(path)

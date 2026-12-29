@@ -18,13 +18,17 @@ func build() -> void:
 	var action: Array = []
 	if _kind == &"round_over":
 		action = [Kit.button("Finish", _finish, "Primary")]
-		if ui.records and ui.records.latest:
-			action.push_front(Kit.button("Share", func() -> void: send(&"share_card", { id = ui.records.latest.id })))
 	elif _kind == &"scorecard" and ui.leads():
 		action = [Kit.button("See the result" if card.finished else "Next hole", func() -> void: send(&"next"), "Primary")]
 	elif _kind == &"scorecard":
 		action = [Kit.label("The host starts the next hole")]
 	var bar := Kit.row([Kit.grow(Kit.label(_title(card), "Title"))] + action)
+	if _kind != &"look":
+		bar.add_child(Kit.button("Best shot", func() -> void: ui.open(ReplaySheet.new(&"best"))))
+		bar.move_child(bar.get_child(-1), 1)
+	if _kind == &"round_over":
+		bar.add_child(Kit.button("Share", func() -> void: ui.records.share_card(card)))
+		bar.move_child(bar.get_child(-1), 1)
 	if _kind == &"look":
 		bar.add_child(Kit.button("", back, "Quiet", "close"))
 		bar.move_child(bar.get_child(-1), 0)
