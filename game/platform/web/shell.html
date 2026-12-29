@@ -96,9 +96,9 @@ const motion = {
 		if (!r || r.alpha === null) return;
 		motion.works = true;
 		if (!motion.on) return;
-		const all = e.accelerationIncludingGravity || {}, own = e.acceleration || {};
+		const all = e.accelerationIncludingGravity || {};
 		// As Android has it: lying on its back, a phone at rest reads +9.8 on z.
-		const pull = (axis) => (isIphone ? 2 * (own[axis] || 0) - (all[axis] || 0) : all[axis] || 0);
+		const pull = (axis) => (isIphone ? -(all[axis] || 0) : all[axis] || 0);
 		motion.waiting.push([e.timeStamp, r.alpha * RAD, r.beta * RAD, r.gamma * RAD, pull('x'), pull('y'), pull('z')]);
 		while (motion.waiting.length > LOOK_AHEAD) motion.release();
 	},
@@ -144,7 +144,7 @@ window.gyrogolf = {
 	// Answers at once; the game looks at `done` every frame. code 0 means no usable answer.
 	download(url, most, patience, headers, post) {
 		const stopper = new AbortController();
-		const request = { done: false, code: 0, body: new ArrayBuffer(0), retry: '', stop: () => stopper.abort() };
+		const request = { done: false, code: 0, body: new ArrayBuffer(0), headers: '{}', stop: () => stopper.abort() };
 		const timer = setTimeout(request.stop, patience);
 		(async () => {
 			const answer = await fetch(url, {
@@ -161,7 +161,7 @@ window.gyrogolf = {
 				if (size > most) { stopper.abort(); return; }
 				parts.push(value);
 			}
-			request.retry = answer.headers.get('retry-after') || '';
+			request.headers = JSON.stringify(Object.fromEntries(answer.headers));
 			request.body = await new Blob(parts).arrayBuffer();
 			request.code = answer.status;
 		})().catch(() => {}).finally(() => { clearTimeout(timer); request.done = true; });
@@ -236,6 +236,8 @@ $('go').onclick = async () => {
 	if (answer === 'none') $('go').hidden = true;
 };
 $('without').onclick = begin;
+// Not before the page has threads, or the reload below would throw a tap away.
+if (!crossOriginIsolated && 'serviceWorker' in navigator && CONFIG.serviceWorker) $('go').disabled = true;
 $('install').hidden = installed || !isIphone;
 if (!$('install').hidden) $('go').textContent = 'Play here anyway';
 
@@ -245,7 +247,9 @@ if (!$('install').hidden) $('go').textContent = 'Play here anyway';
 	if (!('serviceWorker' in navigator) || !CONFIG.serviceWorker) return;
 	const had = await navigator.serviceWorker.getRegistration().catch(() => null);
 	if (had && had.waiting) {
+		$('go').disabled = true;
 		had.waiting.postMessage('update');      // a newer version is ready: use it before anything starts
+		await new Promise((done) => setTimeout(done, 5000));      // it opens the page anew
 		return;
 	}
 	await engine.installServiceWorker();
@@ -253,7 +257,9 @@ if (!$('install').hidden) $('go').textContent = 'Play here anyway';
 	let tries = 0;
 	try { tries = Number(sessionStorage.getItem('isolating') || 0); sessionStorage.setItem('isolating', tries + 1); } catch { /* storage is off */ }
 	if (!crossOriginIsolated && tries < 3) location.reload();
+	if (!crossOriginIsolated) await new Promise((done) => setTimeout(done, 5000));      // the reload comes first, if there is one
 })().catch((e) => notes.add('Service worker: ' + e)).finally(() => {
+	$('go').disabled = false;
 	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
 	if (missing.length) {
 		notes.add('Missing: ' + missing.join(', '));

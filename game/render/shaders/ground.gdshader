@@ -270,7 +270,7 @@ void fragment() {
 			n = normalize(mix(n, wn, w));
 			rough = mix(rough, 0.06 + 0.08 * course_wind.z, w);
 			spec = mix(spec, 0.5, w);
-			if (course_look.w > 60.0) {                 // not on low quality
+			if (abs(course_look.w) > 60.0) {                 // not on low quality
 				vec3 mirror = reflect(-view, normalize(vec3(wn.x, 1.0, wn.z)));
 				float jitter = fract((r1.x + r2.y) * 3.0);       // broken up by the ripples, not by a pattern
 				vec4 seen = mirrored(world, vec3(mirror.x, max(mirror.y, 0.01), mirror.z), jitter);
@@ -285,7 +285,7 @@ void fragment() {
 	float inside = step(abs(uv.x - 0.5), 0.5) * step(abs(uv.y - 0.5), 0.5);
 	float open = mix(1.0, shade.r, inside);
 	baked_sun = mix(1.0, shade.g, inside);
-	far_away = smoothstep(0.73, 0.96, dist / course_look.w);
+	far_away = course_look.w < 0.0 ? 1.0 : smoothstep(0.73, 0.96, dist / course_look.w);
 	ALBEDO = paint(g.color);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = rough;

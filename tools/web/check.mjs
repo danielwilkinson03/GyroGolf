@@ -85,10 +85,9 @@ const finished = new Promise((done) => {
 	setTimeout(() => done(false), Number(limit) * 1000);
 });
 await page.goto(`http://127.0.0.1:${server.address().port}/?check`);
-await page.waitForFunction(() => globalThis.crossOriginIsolated, null, { timeout: 30000 });
-await page.waitForTimeout(500);
 await picture('1-start');
-await page.click('#go');
+await page.click('#go');      // at once, like an eager player: the button must wait until the page is ready
+if (!await page.evaluate(() => crossOriginIsolated)) faults.push('Play worked before the page had threads');
 const holed = await finished;
 await picture('9-last');
 const memory = await page.evaluate(() => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null));

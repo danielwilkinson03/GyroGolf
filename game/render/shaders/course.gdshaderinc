@@ -14,7 +14,7 @@ global uniform vec4 course_rect;                                              //
 global uniform vec4 course_grid;                                              // height points across, down, metres between, 1 for desert
 global uniform vec4 course_sizes;                                             // metres covered by the zone (x, z) and shade (x, z) pictures
 global uniform vec4 course_wind;                                              // direction x, z, strength 0..1, cloud shadow 0..1
-global uniform vec4 course_look;                                              // dryness, wetness, snow, metres that real shadows reach
+global uniform vec4 course_look;                                              // dryness, wetness, snow, metres that real shadows reach (negative: there are none)
 global uniform vec3 course_grass_tint;
 global uniform vec3 course_sand;
 global uniform vec3 course_cup;                                               // x, z, radius

@@ -13,9 +13,8 @@ static func ask(url: String, max_bytes: int, timeout: float, headers := PackedSt
 			request.stop()
 			return { code = 0, body = PackedByteArray(), headers = {} }
 		await tree.process_frame
-	var retry: String = request.retry
 	return {
 		code = int(request.code),
 		body = JavaScriptBridge.js_buffer_to_packed_byte_array(request.body),
-		headers = {} if retry == "" else { "retry-after": retry },
+		headers = JSON.parse_string(request.headers),
 	}

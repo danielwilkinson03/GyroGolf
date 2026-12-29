@@ -40,6 +40,13 @@ func _ready() -> void:
 		var page := JavaScriptBridge.get_interface("gyrogolf")
 		use_phone(WebPhone.new(page))
 		add_child(WebTyping.new(page))
+		# The log stays open, so nothing else makes the browser keep it, and a page that runs out of memory gets no warning.
+		var keeper := Timer.new()
+		keeper.timeout.connect(func() -> void:
+			if not _moving:
+				Store.keep())
+		add_child(keeper)
+		keeper.start(10.0)
 	elif Engine.has_singleton("GyroGolfPhone"):
 		use_phone(Engine.get_singleton("GyroGolfPhone"))
 	else:

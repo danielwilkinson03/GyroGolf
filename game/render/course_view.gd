@@ -178,6 +178,6 @@ func set_quality(level: StringName) -> void:
 		# OpenGL adds a light with shadows in a second pass that doubles the drawing and comes out too bright.
 		# The precomputed tree shade takes over everywhere instead.
 		_light.sun.shadow_enabled = false
-		_light.set_shadow_reach(0.0)
+		_light.set_shadow_reach([-50.0, -70.0, -85.0][step])
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 0.35 if plain else [0.7, 0.8, 1.0][step]

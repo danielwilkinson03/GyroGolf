@@ -51,12 +51,12 @@ for (const file of readdirSync(folder).filter((f) => f.endsWith('.json'))) {
 	check(Math.max(...times.map((t, i) => Math.abs(t - truth[i]))) <= 1, 'a lost sample leaves a gap and shifts nothing');
 }
 {
-	// Flat on a table: an iPhone reads -9.8 on z, Android +9.8. Pushed upward, both must read more.
-	const flat = { rotationRate: { alpha: 180, beta: 0, gamma: 0 }, acceleration: { x: 0, y: 0, z: 1 }, timeStamp: 1 };
+	// Flat on a table: an iPhone reads -9.8 on z, Android +9.8. Pushed upward, both read further from zero.
+	const flat = { rotationRate: { alpha: 180, beta: 0, gamma: 0 }, timeStamp: 1 };
 	const iphone = make(true), android = make(false);
 	for (const m of [iphone, android]) m.on = true;
 	for (let i = 0; i < 8; i++) {
-		iphone.heard({ ...flat, timeStamp: i * STEP, accelerationIncludingGravity: { x: 0, y: 0, z: -8.8 } });
+		iphone.heard({ ...flat, timeStamp: i * STEP, accelerationIncludingGravity: { x: 0, y: 0, z: -10.8 } });
 		android.heard({ ...flat, timeStamp: i * STEP, accelerationIncludingGravity: { x: 0, y: 0, z: 10.8 } });
 	}
 	check(Math.abs(iphone.ready[6] - 10.8) < 1e-9 && Math.abs(android.ready[6] - 10.8) < 1e-9, 'acceleration as on Android');
