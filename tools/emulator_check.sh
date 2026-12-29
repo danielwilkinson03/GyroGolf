@@ -99,6 +99,22 @@ covered_by 5-cast-picker "com.android.settings"
 adb shell input keyevent BACK; sleep 3
 check logs
 covered_by 6-share-logs "chooser|resolver"
+adb shell input keyevent BACK; sleep 3
+
+# This build must find a newer version. Until the default branch publishes one, build 83 stands in for it.
+RELEASES=https://github.com/${GITHUB_REPOSITORY:?}/releases/download
+TAG=pr-2; curl -fsIL "$RELEASES/latest/gyrogolf-latest.apk" >/dev/null && TAG=latest
+check "update-$TAG"
+log_has "\[update\] (newer version|no answer)" "the search for a newer version never ended"
+if adb logcat -d -s godot | grep -qE "\[update\] no answer \((403|429)\)"; then
+  echo "NOT CHECKED: GitHub is refusing questions from this machine for now, so no newer version could be found"
+else
+  log_has "\[update\] newer version: 0\.[0-9]+" "no newer version found"
+  sleep 3; picture 7-update
+  check get-update
+  covered_by 8-update-browser "chrome|browser|resolver"
+  log_has "\[update\] download opened: true" "the download did not open"
+fi
 adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"
 grep -qF "$MOTION" "$OUT/gyrogolf-log.txt" || fail "the shared log is incomplete"
 if adb logcat -d -s godot | grep -E "SCRIPT ERROR"; then fail "script errors"; fi

@@ -22,7 +22,6 @@ var haptics_on := true
 var recording := false
 
 var _phone: Object
-var _updates := UpdateCheck.new()
 var _log := AppLog.new(LOG_FOLDER)
 var _moving := false
 var _recorded := PackedFloat64Array()
@@ -34,7 +33,6 @@ var _longest_gap_ms := 0.0
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
-	add_child(_updates)
 	OS.add_logger(_log)
 	if not Engine.has_singleton("GyroGolfPhone"):
 		log_line("app", _about() + ", no phone plugin")
@@ -139,17 +137,9 @@ func share_file(path: String) -> void:
 	log_line("share", "%s, share sheet opened: %s" % [path.get_file(), shared])
 
 
-## Awaitable. {version, url} if a newer version of the game can be downloaded, else {}. Without
-## internet the answer is {} after a while; nothing should wait for it.
-func find_update() -> Dictionary:
-	return await _updates.find(_phone.appBuild()) if _phone else {}
-
-
-## Opens the browser, which downloads the app and offers to install it. False if there is none.
-func open_download(url: String) -> bool:
-	var opened := UpdateCheck.is_download(url) and OS.shell_open(url) == OK
-	log_line("update", "download opened: %s" % opened)
-	return opened
+## Grows with every published build.
+func app_build() -> int:
+	return _phone.appBuild() if _phone else 0
 
 
 ## Keeps raw samples between start and stop; stop returns the saved file's path, or "" if there were none.

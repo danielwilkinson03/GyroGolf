@@ -26,7 +26,7 @@ class FakePhone extends Object:
 		return "0.1"
 
 	func appBuild() -> int:
-		return 1
+		return 83
 
 	func startMotion() -> void:
 		_on = true
