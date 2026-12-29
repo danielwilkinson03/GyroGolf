@@ -445,7 +445,7 @@ func _has_caddie(player_id: String) -> bool:
 func _moment(data: Dictionary, shot: ShotResult) -> Dictionary:
 	var strokes: int = data.get("strokes", 0)
 	var out := {
-		strokes = strokes, par = _turn.par, to_par = strokes - _turn.par, penalty = data.get("penalty", 0), done = data.get("done", false),
+		strokes = strokes, par = _turn.par, to_par = strokes - _turn.par, penalty = data.get("penalty", 0), picked_up = data.get("picked_up", false),
 		stroke = _turn.stroke, lie = _turn.lie, putting = _turn.putting, from_m = _turn.distance_m,
 		shot = shot != null, holed = false, gimme = bool(data.get("gimme", false)), outcome = ShotResult.REST, end_surface = _turn.lie, left_m = _turn.distance_m, travelled_m = 0.0,
 	}

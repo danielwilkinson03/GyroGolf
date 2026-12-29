@@ -90,5 +90,7 @@ func _film() -> void:
 	sheet._save_video()
 	await Platform.video_done
 	await get_tree().create_timer(5.0).timeout
-	_app.ui.close(sheet)
+	# The app stands still under Android's own screens, so a later check may have left the round by now.
+	if is_instance_valid(sheet):
+		_app.ui.close(sheet)
 	_filming = false

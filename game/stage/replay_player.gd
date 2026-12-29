@@ -44,6 +44,11 @@ func begin(p_replay: ShotReplay, p_plan: ReplayDirector.Plan, cues: Array[Dictio
 	advance(0.0, camera)
 
 
+## A new round may bring other people, or the same ones in new clothes.
+func forget_golfers() -> void:
+	_golfer.cast([])
+
+
 func end() -> void:
 	visible = false
 	_speaker.stop()

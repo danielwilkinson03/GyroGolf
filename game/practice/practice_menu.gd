@@ -12,6 +12,7 @@ const ABOUT := {
 	&"daily": "One hole a day, with the same flag and wind for everyone. Play it as often as you like: your best score counts.",
 }
 const PRACTICE_WEATHERS := { &"calm": "Calm", &"windy": "Windy", &"wet": "Wet" }
+const CONTEST_WEATHERS := { &"live": "Live", &"calm": "Calm", &"windy": "Windy", &"wet": "Wet" }
 const DAYS_SHOWN := 5
 
 ## Kept while the app is open, to come back to the same place.
@@ -88,7 +89,7 @@ func _show_options() -> void:
 			course.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			_options.add_child(Kit.setting("Course", course))
 			_options.add_child(Kit.setting("Tries each", Kit.choice({ 1: "1", 3: "3", 5: "5", 10: "10" }, _config.attempts, func(v: int) -> void: _config.attempts = v)))
-			_options.add_child(Kit.setting("Weather", Kit.choice(Kit.WEATHERS, _config.weather, func(v: StringName) -> void: _config.weather = v)))
+			_options.add_child(Kit.setting("Weather", Kit.choice(CONTEST_WEATHERS, _config.weather, func(v: StringName) -> void: _config.weather = v)))
 			_options.add_child(_people)
 			_show_people()
 

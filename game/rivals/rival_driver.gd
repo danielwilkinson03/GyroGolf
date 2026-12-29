@@ -4,6 +4,8 @@ extends Node
 ## would. It only listens to Game's events, so every format works without knowing about it.
 
 const THINK_S := 1.4
+## After a person's shot they may still take back: time to find the button and answer its question.
+const MULLIGAN_S := 7.0
 const BACK_S := 0.9
 const DOWN_S := 0.3
 
@@ -35,7 +37,7 @@ func _on_event(name: StringName, data: Dictionary) -> void:
 func _play(turn: Dictionary) -> void:
 	var mine := _turn
 	var id: String = turn.player_id
-	for step: Array in [[THINK_S, &"address"], [BACK_S, &"back"], [DOWN_S, &"down"]]:
+	for step: Array in [[THINK_S if turn.mulligan_for == "" else MULLIGAN_S, &"address"], [BACK_S, &"back"], [DOWN_S, &"down"]]:
 		await get_tree().create_timer(step[0]).timeout
 		if mine != _turn or not is_instance_valid(game):
 			return

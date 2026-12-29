@@ -204,6 +204,17 @@ func test_contest_tee_stays_when_the_first_player_leaves() -> void:
 	check(rules.balls["p1"].pos == tee, "p1 plays from the tee the contest began on")
 
 
+func test_only_giving_up_is_a_pick_up() -> void:
+	var r := _start(&"closest")
+	var result := {}
+	var id := r.players[0].id
+	for i in r.config.attempts:
+		result = r.apply_shot(id, _shot(r.course.pin_position(r.hole()) + Vector3(3, 0, 0)))
+	check(result.done and not result.get("picked_up", false), "the last try isn't")
+	r = _start(&"closest")
+	check(r.pick_up(id).picked_up, "leaving the rest is")
+
+
 func test_giving_up_keeps_the_best() -> void:
 	var rules: ContestRules = _start(&"closest", 2)
 	var flag := rules.course.pin_position(rules.hole())
@@ -355,6 +366,11 @@ func test_book_keeps_the_best() -> void:
 	for strokes: int in [5, 3, 4]:
 		_play_into(book, daily, [{ id = "a", name = "Alex", total = strokes, picked_up = [] }, { id = "b", name = "Sam", total = 10, picked_up = [2] }])
 	_play_into(book, _config(&"round"), [{ id = "a", name = "Alex", total = 1 }])
+	for i in 2:
+		book.handle_event(&"round", { id = "1000-00aa", config = _config(&"longest").to_dict(), course_id = "demo", course_name = "Links", players = [] })
+		book.handle_event(&"hole", { hole = DemoCourse.build().holes[1].to_dict() })
+		book.handle_event(&"round_over", { rows = [{ id = "a", name = "Alex", best_m = 150.0 }] })
+	check(book.marks(&"longest", "demo", 2).size() == 3, "the same result told twice counts once")
 
 	var again := PracticeBook.new()
 	var list := again.marks(&"closest", "demo", 2)

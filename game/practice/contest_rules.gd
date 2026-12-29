@@ -86,7 +86,7 @@ func pick_up(player_id: String) -> Dictionary:
 	b.done = true
 	_tee_up()
 	var result := _result(b, 0, "No more tries")
-	result.merge({ mark_m = NO_MARK, best_m = best_of(player_id), new_best = false })
+	result.merge({ mark_m = NO_MARK, best_m = best_of(player_id), new_best = false, picked_up = true }, true)
 	return result
 
 

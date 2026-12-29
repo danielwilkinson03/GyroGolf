@@ -11,6 +11,8 @@ fail() {
   adb exec-out screencap -p >"$OUT/failed.png"
   adb logcat -d >"$OUT/logcat.txt"
   adb logcat -d -b crash | tail -60
+  # Why Android says the app last stopped, if it did: a crash, too little memory, or its own doing.
+  adb shell dumpsys activity exit-info "$APP" | head -30
   grep -E " godot |AndroidRuntime|ActivityTaskManager|ANR in" "$OUT/logcat.txt" | tail -80
   # The log is the only thing every checker can reach, so the last screen goes in it too.
   python3 - "$OUT/failed.png" <<'P'
