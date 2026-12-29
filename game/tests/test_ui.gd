@@ -500,8 +500,7 @@ func test_teams() -> void:
 	await tree.process_frame
 	g.press("Tee off")
 	check(g.sent.back()[1].config.teams == PackedInt32Array([1, 1, 0]), "a tap moves someone over")
-	g.press("Team0")
-	await tree.process_frame
+	SetupScreen._team_of.clear()
 	g.press("Match play")
 	g.press("Tee off")
 	check(g.sent.back()[1].config.teams.is_empty(), "no teams in other formats")
@@ -517,3 +516,31 @@ func test_mulligan_buttons() -> void:
 	check(g.ui.top() is PlayScreen, "the card makes way when the hole opens again")
 	g.show_scene("tee")
 	check(g.ui.top().find_children("Mulligan", "Button", true, false).all(func(b: Button) -> bool: return not b.is_visible_in_tree()), "none to take, no button")
+
+
+func test_nobody_changes_sides_when_someone_leaves() -> void:
+	var g := await _gallery()
+	g.show_scene("setup_team_game")
+	await tree.process_frame
+	var list := g.people(4)
+	g.ui.handle_event(&"lobby", { players = list, hosting = true, you = "a" })
+	list.remove_at(1)
+	g.ui.handle_event(&"lobby", { players = list, hosting = true, you = "a" })
+	await tree.process_frame
+	g.press("Tee off")
+	check(g.sent.back()[1].config.teams == PackedInt32Array([0, 0, 1]), "c and d stay where they were: %s" % g.sent.back()[1].config.teams)
+
+
+func test_courses_with_holes_missing() -> void:
+	var g := await _gallery()
+	g.menu()
+	g.ui.courses[1].holes = 4
+	g.ui.courses[1].numbers = PackedInt32Array([1, 2, 5, 9])
+	g.ui.show_page(SetupScreen.new("big"))
+	g.press("ChooseHoles")
+	g.ui.top().find_child("Hole9", true, false).button_pressed = true
+	check(g.ui.top().find_child("Hole3", true, false) == null, "only holes that exist")
+	g.press("Play 1 hole")
+	g.sent.clear()
+	g.press("Tee off")
+	check(g.sent.pop_back()[1].config.holes == PackedInt32Array([9]), "hole 9 alone")

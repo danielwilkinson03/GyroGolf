@@ -193,14 +193,18 @@ func _set_mode(m: Mode) -> void:
 	_ready_button.visible = m == Mode.HANDOVER
 	for c in _controls:
 		c.visible = m == Mode.AIM
-	var again := turn != null and turn.mulligan_for in ui.players and ui.is_local(turn.mulligan_for)
-	_mulligan.visible = again and m == Mode.AIM
-	_mulligan_waiting.visible = again and m in [Mode.WAIT, Mode.HANDOVER]
+	_show_mulligan()
 	_test_button.visible = m == Mode.AIM and not Platform.has_motion
 	if m != Mode.FLIGHT:
 		_banner.visible = false
 	if m in [Mode.INTRO, Mode.SWING]:
 		_readout.visible = false
+
+
+func _show_mulligan() -> void:
+	var again := turn != null and turn.mulligan_for in ui.players and ui.is_local(turn.mulligan_for)
+	_mulligan.visible = again and mode == Mode.AIM
+	_mulligan_waiting.visible = again and mode in [Mode.WAIT, Mode.HANDOVER]
 
 
 # --- Events ---
@@ -301,6 +305,7 @@ func _update_hud() -> void:
 	var flat := absf(turn.elevation_m) < (0.05 if turn.putting else 0.5)
 	_slope.text = "Level" if flat else "%s %s" % [_height(absf(turn.elevation_m)), "uphill" if turn.elevation_m > 0.0 else "downhill"]
 	_club.text = turn.club_name
+	_show_mulligan()
 	var again: PlayerInfo = ui.players.get(turn.mulligan_for)
 	if again:
 		var whose := "Mulligan" if turn.mulligan_for == turn.player_id else "Mulligan for %s" % again.name if ui.my_id == "" else "Take a mulligan"

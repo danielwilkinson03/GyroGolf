@@ -17,8 +17,8 @@ const GIMMES_M: Array[float] = [0.0, 0.6, 0.9, 1.5, 2.4]
 
 ## Extra players sharing this phone, kept while the app is open.
 static var _friends: Array[PlayerInfo] = []
-## Who is on the second team, by place in the list.
-static var _second_team: Array[int] = [1, 3]
+## Who (see _key) -> team, 0 or 1. Kept by person, so nobody changes sides when someone else leaves.
+static var _team_of := {}
 static var _two_teams := false
 
 var _config := RoundConfig.new()
@@ -94,7 +94,7 @@ func _hole_picker() -> Control:
 		if own:
 			_show_options.call_deferred())
 	var pick := Kit.button("Holes " + _list(_config.holes) if own else "Choose", func() -> void:
-		ui.open(HolesSheet.new(_course.holes, _config.holes, func(v: PackedInt32Array) -> void:
+		ui.open(HolesSheet.new(_numbers(), _config.holes, func(v: PackedInt32Array) -> void:
 			_config.holes = v
 			_show_options())), "Choice")
 	pick.name = "ChooseHoles"
@@ -144,14 +144,20 @@ func _pick_format(v: StringName) -> void:
 
 ## Hole lists -> names. Empty = all.
 func _hole_choices() -> Dictionary:
-	var count: int = _course.get("holes", 0)
+	var numbers := _numbers()
+	var count := numbers.size()
 	var out := { PackedInt32Array(): "All %d" % count }
 	if count >= 18:
-		out[PackedInt32Array(range(1, 10))] = "Front 9"
-		out[PackedInt32Array(range(10, 19))] = "Back 9"
+		out[numbers.slice(0, 9)] = "Front 9"
+		out[numbers.slice(9, 18)] = "Back 9"
 	if count > 3:
-		out[PackedInt32Array(range(1, 4))] = "First 3"
+		out[numbers.slice(0, 3)] = "First 3"
 	return out
+
+
+## The holes this course has: the map may lack some.
+func _numbers() -> PackedInt32Array:
+	return _course.get("numbers", PackedInt32Array(range(1, _course.get("holes", 0) + 1)))
 
 
 func _show_people() -> void:
@@ -188,14 +194,23 @@ func _show_people() -> void:
 func _team_button(place: int, count: int) -> Array:
 	if not (_two_teams and count > 2 and _config.format in Kit.TEAM_FORMATS):
 		return []
-	var b := Kit.button("Team 2" if place in _second_team else "Team 1", func() -> void:
-		if place in _second_team:
-			_second_team.erase(place)
-		else:
-			_second_team.append(place)
+	var b := Kit.button("Team %d" % (_team(place) + 1), func() -> void:
+		_team_of[_key(place)] = 1 - _team(place)
 		_show_people.call_deferred())
 	b.name = "Team%d" % place
 	return [b]
+
+
+## Every other player starts on the second team.
+func _team(place: int) -> int:
+	return _team_of.get_or_add(_key(place), place % 2)
+
+
+## Someone in the list: a phone's id in a lobby, otherwise the player themselves.
+func _key(place: int) -> Variant:
+	if ui.in_lobby:
+		return ui.lobby[place].id
+	return _friends[place - 1] if place > 0 else ""
 
 
 ## The team of each player, in the order of the list.
@@ -203,7 +218,7 @@ func _teams(count: int) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	if _two_teams and count > 2 and _config.format in Kit.TEAM_FORMATS:
 		for i in count:
-			out.append(int(i in _second_team))
+			out.append(_team(i))
 	return out
 
 
@@ -212,6 +227,7 @@ func _editable(p: PlayerInfo, friend: bool, extra: Array) -> Control:
 	if friend:
 		buttons.append(Kit.button("", func() -> void:
 			_friends.erase(p)
+			_team_of.erase(p)
 			_show_people(), "Quiet", "close"))
 	return PlayerRow.new(p, PlayerRow.describe(p), buttons)
 

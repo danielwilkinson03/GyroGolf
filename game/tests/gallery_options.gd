@@ -16,7 +16,7 @@ static func scenes(g: UiGallery) -> Dictionary:
 		"setup_more_options": func() -> void:
 			g.ui.show_page(SetupScreen.new("big"))
 			_scroll_down.call_deferred(g.ui.page()),
-		"holes": func() -> void: g.ui.open(HolesSheet.new(18, PackedInt32Array([2, 5, 7]), func(_h: PackedInt32Array) -> void: pass)),
+		"holes": func() -> void: g.ui.open(HolesSheet.new(PackedInt32Array(range(1, 19)), PackedInt32Array([2, 5, 7]), func(_h: PackedInt32Array) -> void: pass)),
 		"own_weather": func() -> void: g.ui.open(OwnWeatherSheet.new(RoundConfig.new(), func() -> void: pass)),
 		"mulligan": func() -> void:
 			g.start_hole()

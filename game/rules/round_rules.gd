@@ -375,14 +375,24 @@ func _row(id: String, name: String, color: Color, card: Dictionary, picked_up: A
 func remove_player(player_id: String) -> void:
 	if not player(player_id):
 		return
-	# The others are still playing for this hole, so a score already made on it no longer counts.
+	# The others are still playing for this hole, so a score already made on it no longer counts,
+	# except a best ball: the rest of the team may have picked up because of it.
 	if not hole_complete():
-		scores[player_id].erase(hole().number)
-		pickups[player_id].erase(hole().number)
+		var helps: bool = config.format == &"best_ball" and balls[player_id].holed and _team(teams[player_id]).size() > 1
+		if not helps:
+			scores[player_id].erase(hole().number)
+			pickups[player_id].erase(hole().number)
+		if not _before.is_empty() and not helps:
+			_before.scores[player_id].erase(hole().number)
+			_before.pickups[player_id].erase(hole().number)
+	# The others may still take back their last shot.
+	if not _before.is_empty() and _before.player != player_id:
+		_before.balls.erase(player_id)
+	else:
+		_before = {}
 	players = players.filter(func(p: PlayerInfo) -> bool: return p.id != player_id)
 	balls.erase(player_id)
 	honours.erase(player_id)
-	_before = {}
 	# The rest of the team may have been waiting for this player's shot.
 	if config.format == &"scramble" and _stroke_over(teams[player_id]):
 		_play_best_ball(teams[player_id])
@@ -622,6 +632,8 @@ func _team(team: int) -> Array[String]:
 func _strokes_to_go(b: Dictionary) -> float:
 	if b.holed:
 		return 0.0
+	if _is_gimme(b):
+		return 1.0
 	var d := Heading.dist(b.pos, course.pin_position(hole()))
 	if b.lie != Surface.GREEN:
 		return 2.1 + sqrt(d) * 0.09 + LIE_COST.get(b.lie, 0.0)

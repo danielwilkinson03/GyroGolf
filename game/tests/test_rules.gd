@@ -517,6 +517,34 @@ func test_best_ball() -> void:
 	check(row.name == "B" and row.scores == { 1: 4, 2: 10 } and row.picked_up == [2], "a's score still counts after leaving, and giving up costs the limit: %s" % row)
 
 
+func test_best_ball_keeps_the_score_of_someone_who_leaves() -> void:
+	var r := _round(&"best_ball", ["a", "b", "c", "d"], [1], { teams = PackedInt32Array([0, 0, 1, 1]) })
+	for id: String in ["a", "b", "c", "d"]:
+		_shot(r, id, Vector3(0, 0, -150))
+	_shot(r, "a", PIN, ShotResult.HOLED)
+	check(r.balls.b.picked_up, "b picks up because of a")
+	r.remove_player("a")
+	check(r.scorecard().rows.any(func(x: Dictionary) -> bool: return x.name == "B" and x.scores == { 1: 2 }), "a's 2 still counts: %s" % [r.scorecard().rows])
+
+
+func test_scramble_takes_a_given_ball_over_a_putt() -> void:
+	var r := _round(&"scramble", ["a", "b"], [1], { gimme_m = 2.4 })
+	_paint(r.course, Rect2i(-10, -399, 20, 9), Surface.FRINGE)
+	_shot(r, "a", Vector3(0, 0, -398.1))
+	_shot(r, "b", Vector3(0, 0, -409))
+	check(r.hole_complete() and r.scores.a == { 1: 2 }, "the ball on the fringe is given: %s" % r.balls)
+
+
+func test_mulligan_survives_someone_else_leaving() -> void:
+	var r := _round(&"stroke", ["a", "b", "c"], [], { mulligans = 1 })
+	_shot(r, "a", Vector3(0, 0, -100))
+	r.remove_player("c")
+	check(not r.take_mulligan("a").is_empty() and r.balls.keys() == ["a", "b"] and r.current_player() == "a", "and c stays gone")
+	_shot(r, "b", Vector3(0, 0, -100))
+	r.remove_player("b")
+	check(r.mulligan_for() == "", "but not the shot of the one who left")
+
+
 # --- Leaving, saving ---
 
 func test_players_leaving() -> void:
