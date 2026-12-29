@@ -62,7 +62,7 @@ static func text(value: float) -> String:
 
 ## In match play and the like a picked-up hole has no honest score.
 static func _counts(r: RoundRecord) -> bool:
-	return r.played().size() >= MIN_HOLES and r.played().all(func(h: Dictionary) -> bool: return h.length_m > 0.0) \
+	return r.counts() and r.played().size() >= MIN_HOLES and r.played().all(func(h: Dictionary) -> bool: return h.length_m > 0.0) \
 		and (r.card.format == &"stroke" or r.my_row().picked_up.is_empty())
 
 

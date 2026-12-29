@@ -19,6 +19,8 @@ static func summary(rounds: Array[RoundRecord]) -> Dictionary:
 		c[1] += 1
 	var over := 0
 	for r in rounds:
+		if r.is_team():
+			continue
 		var row := r.my_row()
 		for h: Dictionary in r.played():
 			var up: bool = h.number in row.picked_up
@@ -72,6 +74,8 @@ const LOW: Array[String] = ["score_18", "score_9", "putts_18", "near"]
 ## What one round puts forward for bests(): key -> value.
 static func of_round(r: RoundRecord) -> Dictionary:
 	var out := {}
+	if not r.counts():
+		return out
 	var row := r.my_row()
 	var n := r.played().size()
 	if r.is_whole() and n in [9, 18]:

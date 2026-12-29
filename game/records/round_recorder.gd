@@ -15,7 +15,7 @@ var me := ""
 var _round := {}
 ## hole number -> length from this player's tee, in metres.
 var _lengths := {}
-## hole number -> {shots: {stroke: {...}}, results: {strokes after it: {...}}}
+## hole number -> {shots: {stroke: {...}}, results: {strokes after it: {...}}, replayed}
 var _holes := {}
 var _hole := 0
 var _par := 4
@@ -33,6 +33,8 @@ func handle_event(name: StringName, data: Dictionary) -> Dictionary:
 			_begin_hole(data)
 		&"turn" when data.player_id == me and _holes.has(_hole):
 			var h: Dictionary = _holes[_hole]
+			# Past a stroke that already had its result: a mulligan.
+			h.replayed = h.replayed or h.results.keys().any(func(strokes: int) -> bool: return strokes >= data.stroke)
 			for part: Dictionary in [h.shots, h.results]:
 				for stroke: int in part.keys():
 					if stroke >= data.stroke:
@@ -45,7 +47,7 @@ func handle_event(name: StringName, data: Dictionary) -> Dictionary:
 				end_lie = data.shot.end_surface, total_m = data.shot.total_m,
 			}
 		&"outcome" when data.player_id == me and _holes.has(_hole):
-			_holes[_hole].results[data.strokes] = { lie = data.get("lie", Surface.ROUGH), penalty = data.penalty }
+			_holes[_hole].results[data.strokes] = { lie = data.get("lie", Surface.ROUGH), penalty = data.penalty, gimme = data.get("gimme", false) }
 			_turn = {}
 			if data.done:
 				return hole_stats(_holes[_hole], _par, data.strokes)
@@ -83,7 +85,7 @@ func finish(card: Dictionary, time: int) -> RoundRecord:
 	return RoundRecord.read(r.to_dict())
 
 
-## What happened on a hole: {strokes, holed, putts, fairway: 1 hit, 0 missed, -1 none to hit, green: reached in
+## What happened on a hole: {strokes, holed: or given, replayed: a mulligan was used on it, putts, fairway: 1 hit, 0 missed, -1 none to hit, green: reached in
 ## regulation, penalties, sand, drive_m, putt_m: length of the holed putt, chip_m: how far off the
 ## green it was holed from, near_m: how close a par 3 tee shot finished}. {} if part of it is missing,
 ## such as after joining halfway. Picked-up holes have no putts (-1): they weren't finished.
@@ -93,9 +95,11 @@ static func hole_stats(h: Dictionary, par: int, score: int, picked_up := false) 
 	if not shots.has(1):
 		return {}
 	var penalties := 0
+	var gimme := 0
 	for strokes: int in results:
 		penalties += results[strokes].penalty
-	if not picked_up and shots.size() + penalties != score:
+		gimme += int(results[strokes].gimme)
+	if not picked_up and shots.size() + penalties + gimme != score:
 		return {}
 	var last: Dictionary = shots[shots.keys().max()]
 	var holed: bool = last.outcome == ShotResult.HOLED
@@ -106,7 +110,7 @@ static func hole_stats(h: Dictionary, par: int, score: int, picked_up := false) 
 	for strokes: int in results:
 		green = green or (strokes <= par - 2 and results[strokes].lie == Surface.GREEN)
 	return {
-		strokes = score, holed = holed, putts = -1 if picked_up else on_green.size(),
+		strokes = score, holed = holed or gimme > 0, replayed = h.replayed, putts = -1 if picked_up else on_green.size() + gimme,
 		fairway = -1 if par < 4 else int(tee_in_play and tee.end_lie in [Surface.FAIRWAY, Surface.FRINGE, Surface.GREEN]),
 		green = green, penalties = penalties, sand = shots.values().any(func(s: Dictionary) -> bool: return s.lie == Surface.BUNKER),
 		drive_m = tee.total_m if par >= 4 and tee_in_play else 0.0,
@@ -143,7 +147,8 @@ func _begin(data: Dictionary) -> void:
 	if not same:
 		_lengths = {}
 		_holes = {}
-	if mine.is_empty():
+	# Practice and contests are no rounds.
+	if mine.is_empty() or data.config.get("mode", &"round") != &"round":
 		_round = {}
 		return
 	_round = {
@@ -162,7 +167,7 @@ func _begin_hole(data: Dictionary) -> void:
 			if n != _hole:
 				_holes.erase(n)
 	if not _holes.has(_hole):
-		_holes[_hole] = { shots = {}, results = {} }
+		_holes[_hole] = { shots = {}, results = {}, replayed = false }
 	# length_m is from the back tee.
 	var tee := h.tees[h.tee_for(_round.tee_index)]
 	_lengths[_hole] = maxf(0.0, h.length_m - (h.tees[0].distance_to(h.pin) - tee.distance_to(h.pin)))

@@ -35,7 +35,7 @@ func _round(at: int, scores: Array, more := {}) -> RoundRecord:
 	var r := RoundRecord.read({
 		version = 1, id = "%d-00ab" % at, at = at, course_id = more.get("course_id", "demo"), course_name = "Demo", me = "p1", difficulty = more.get("difficulty", &"normal"),
 		stats = more.get("stats", {}), wind_ms = more.get("wind_ms", 3.0),
-		card = { format = more.get("format", &"stroke"), holes = holes, rows = [{ id = "p1", name = "Alex", color = Color.WHITE, scores = mine, picked_up = more.get("picked_up", []) }], leader = "p1", summary = "" },
+		card = { format = more.get("format", &"stroke"), holes = holes, rows = [{ id = "p1", name = "Alex", color = Color.WHITE, scores = mine, picked_up = more.get("picked_up", []), mulligans = more.get("mulligans", 0), members = more.get("members", []) }], leader = "p1", summary = "" },
 	})
 	return r
 
@@ -48,7 +48,7 @@ func _filled(n: int, value: int) -> Array:
 
 
 func _stats(more := {}) -> Dictionary:
-	return { strokes = 4, holed = true, putts = 2, fairway = 1, green = true, penalties = 0, sand = false, drive_m = 200.0, putt_m = 1.0, chip_m = 0.0, near_m = -1.0 }.merged(more, true)
+	return { strokes = 4, holed = true, putts = 2, fairway = 1, green = true, penalties = 0, sand = false, drive_m = 200.0, putt_m = 1.0, chip_m = 0.0, near_m = -1.0, replayed = false }.merged(more, true)
 
 
 # --- Following a round ---
@@ -101,6 +101,47 @@ func test_a_hole_by_hand() -> void:
 		check(s.strokes == 6 and s.putts == 2 and s.penalties == 1 and s.sand and s.holed, "counted, events twice %s: %s" % [twice, s])
 		check(s.fairway == 0 and not s.green and s.drive_m == 0.0, "water is no fairway, no green in regulation, no drive")
 		check_near(s.putt_m, 2.0, 0.001, "holed putt")
+
+
+func test_gimmes_and_mulligans() -> void:
+	var pin := Vector3(0, 0, -300)
+	var rec := RoundRecorder.new()
+	_start(rec)
+	var play := func(stroke: int, lie: int, end_lie: int, gimme := false) -> Dictionary:
+		rec.handle_event(&"turn", { player_id = "p1", stroke = stroke, lie = lie, ball = Vector3.ZERO, pin = pin })
+		var shot := ShotResult.new()
+		shot.end_surface = end_lie
+		rec.handle_event(&"shot", { player_id = "p1", shot = shot.to_dict() })
+		return rec.handle_event(&"outcome", { player_id = "p1", strokes = stroke + int(gimme), penalty = 0, lie = end_lie, done = gimme, gimme = gimme })
+	play.call(1, Surface.TEE, Surface.FAIRWAY)
+	play.call(2, Surface.FAIRWAY, Surface.GREEN)
+	var s: Dictionary = play.call(3, Surface.GREEN, Surface.GREEN, true)
+	check(s.strokes == 4 and s.putts == 2 and s.holed and s.putt_m == 0.0 and not s.replayed, "a given putt counts as one: %s" % s)
+	check(Achievements.from_hole(s, 4) == ["par"], "and par is par")
+	play.call(1, Surface.TEE, Surface.ROUGH)
+	play.call(1, Surface.TEE, Surface.FAIRWAY)
+	play.call(2, Surface.FAIRWAY, Surface.GREEN)
+	s = play.call(3, Surface.GREEN, Surface.GREEN, true)
+	check(s.strokes == 4 and s.fairway == 1 and s.replayed, "the shot taken back is forgotten: %s" % s)
+	check(Achievements.from_hole(s, 4).is_empty(), "but earns nothing")
+
+
+func test_teams_and_mulligans_stay_out_of_your_figures() -> void:
+	var fair := _round(1000, _filled(18, 5))
+	var helped := _round(2000, _filled(18, 3), { mulligans = 2 })
+	var team := _round(3000, _filled(18, 3), { members = [{ id = "p1", name = "Alex" }, { id = "p2", name = "Sam" }], format = &"scramble" })
+	var second := team.to_dict()
+	second.me = "p2"
+	check(RoundRecord.read(second).my_row().id == "p1" and RoundRecord.read(second).won() == false, "a team mate finds the team's row")
+	var all: Array[RoundRecord] = [team, helped, fair]
+	check(GolfStats.bests(all).score_18.value == 18.0, "personal bests")
+	check(Handicap.differentials(all, &"normal").size() == 1, "handicap")
+	check(GolfStats.summary(all).holes == 36, "averages leave out the team")
+	check(not "under_par" in Achievements.from_round(all) and "round" in Achievements.from_round(all), "achievements")
+	var rec := RoundRecorder.new()
+	rec.me = "p1"
+	rec.handle_event(&"round", { course_id = "demo", course_name = "Demo", config = { mode = &"range" }, weather = {}, players = [{ id = "p1" }] })
+	check(rec.finish(fair.card, 1) == null, "practice is not a round")
 
 
 func test_progress_survives_a_restart_and_a_new_round_does_not_inherit() -> void:

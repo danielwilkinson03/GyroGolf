@@ -243,7 +243,7 @@ func history(count := 24) -> void:
 		for h: Dictionary in c.holes:
 			h.length_m = 95.0 * h.par
 			row.scores[h.number] = h.par + [0, 1, 0, 1, 2, 0, -1, 1][rng.randi_range(0, 7)] + int(rng.randf() < i * 0.02)
-			stats[h.number] = { strokes = row.scores[h.number], holed = true, putts = rng.randi_range(1, 3), fairway = -1 if h.par == 3 else rng.randi_range(0, 1), green = rng.randf() < 0.4,
+			stats[h.number] = { strokes = row.scores[h.number], holed = true, replayed = false, putts = rng.randi_range(1, 3), fairway = -1 if h.par == 3 else rng.randi_range(0, 1), green = rng.randf() < 0.4,
 				penalties = int(rng.randf() < 0.06), sand = rng.randf() < 0.15, drive_m = 0.0 if h.par == 3 else rng.randf_range(180.0, 250.0), putt_m = rng.randf_range(0.3, 9.0), chip_m = 0.0, near_m = rng.randf_range(1.0, 15.0) if h.par == 3 else -1.0 }
 		var totals: Array = c.rows.map(func(other: Dictionary) -> int: return other.scores.values().reduce(func(a: int, b: int) -> int: return a + b))
 		c.leader = c.rows[totals.find(totals.min())].id

@@ -67,11 +67,22 @@ static func new_id(time: int) -> String:
 	return "%d-%06x" % [time, randi() & 0xffffff]
 
 
+## This phone's player, or their team.
 func my_row() -> Dictionary:
 	for row: Dictionary in card.rows:
-		if row.id == me:
+		if row.id == me or me in row.members:
 			return row
 	return {}
+
+
+## A team's score says little about one player.
+func is_team() -> bool:
+	return not my_row().members.is_empty()
+
+
+## Good for a handicap, a personal best or a score to be proud of: one's own ball, every shot once.
+func counts() -> bool:
+	return not is_team() and my_row().mulligans == 0
 
 
 ## The holes this phone's player has a score for, in playing order.
@@ -91,7 +102,7 @@ func is_whole() -> bool:
 
 
 func won() -> bool:
-	return card.rows.size() > 1 and card.leader == me
+	return card.rows.size() > 1 and card.leader == my_row().id
 
 
 # --- Reading ---
@@ -120,10 +131,14 @@ static func _read_card(d: Dictionary) -> Dictionary:
 				total += strokes
 				par_sum += pars[n]
 		var picked: Array = r.picked_up.filter(func(n: Variant) -> bool: return n is int and scores.has(n)) if r.get("picked_up") is Array else []
-		var name := _string(r.get("name"), 24)
+		var name := _string(r.get("name"), 40)
+		# Ids; on a live card they come with more about each player.
+		var members: Array = r.members if r.get("members") is Array else []
 		rows.append({
 			id = _string(r.id, 64), name = name if name != "" else "Player", color = Color(r.color.clamp(), 1.0) if r.get("color") is Color and is_finite(r.color.r + r.color.g + r.color.b) else Color.WHITE,
 			scores = scores, picked_up = picked, total = total, to_par = total - par_sum,
+			members = members.slice(0, 8).map(func(m: Variant) -> String: return _string(m.get("id") if m is Dictionary else m, 64)).filter(func(m: String) -> bool: return m != ""),
+			mulligans = clampi(_int(r.get("mulligans")), 0, 999),
 			points = clampi(_int(r.get("points")), -9999, 9999), position = clampi(_int(r.get("position")), 1, MAX_ROWS),
 		})
 	return {
@@ -136,7 +151,7 @@ static func _read_stats(d: Dictionary) -> Dictionary:
 	return {
 		strokes = clampi(_int(d.get("strokes")), 0, 999), holed = d.get("holed") is bool and d.holed,
 		putts = clampi(_int(d.get("putts"), -1), -1, 99), fairway = clampi(_int(d.get("fairway"), -1), -1, 1),
-		green = d.get("green") is bool and d.green, penalties = clampi(_int(d.get("penalties")), 0, 99), sand = d.get("sand") is bool and d.sand,
+		replayed = d.get("replayed") is bool and d.replayed, green = d.get("green") is bool and d.green, penalties = clampi(_int(d.get("penalties")), 0, 99), sand = d.get("sand") is bool and d.sand,
 		drive_m = clampf(_float(d.get("drive_m")), 0.0, 600.0), putt_m = clampf(_float(d.get("putt_m")), 0.0, 200.0),
 		chip_m = clampf(_float(d.get("chip_m")), 0.0, 600.0), near_m = clampf(_float(d.get("near_m"), -1.0), -1.0, 600.0),
 	}
