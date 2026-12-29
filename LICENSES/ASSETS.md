@@ -60,6 +60,14 @@ carries its own credit line, which the app must show.
   photos served by the U.S. Geological Survey, public domain (https://imagery.nationalmap.gov/).
   Some fairways and tall grass at Wabaunsee Pines come from the same photos. Hole lengths and pars
   checked against scorecards.
+- **Corrections to the season's courses** (`art/courses/fixes/`): tees, bunkers, a fairway and a pond drawn from U.S.
+  Department of Agriculture NAIP aerial photos, public domain
+  (https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer). Pars and yardages are facts
+  from published scorecards; no scorecard or course guide drawing was copied.
+- **Heights of St Andrews Old Course and The Renaissance Club**: Scottish public sector LiDAR
+  (https://registry.opendata.aws/scottish-lidar/), © Crown copyright, Open Government Licence v3.
+- **Heights of TPC Toronto**: High Resolution Digital Elevation Model, Natural Resources Canada
+  (https://registry.opendata.aws/canelevation-dem/), Open Government Licence - Canada.
 - **Heights**: Terrain Tiles on AWS (https://registry.opendata.aws/terrain-tiles/), made from public
   surveys such as USGS 3DEP and the UK Environment Agency's lidar. Credits by source:
   https://github.com/tilezen/joerd/blob/master/docs/attribution.md

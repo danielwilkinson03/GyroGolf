@@ -43,6 +43,9 @@ class TracedImporter extends CourseImporter:
 		for y in range(m.rect.position.y - has.position.y, m.rect.end.y - has.position.y):
 			var row := y * has.size.x + m.rect.position.x - has.position.x
 			m.values.append_array(values.slice(row, row + m.rect.size.x))
+		# Whose heights fill the gaps in the survey, for the credits.
+		for source in file.get_buffer(file.get_length() - file.get_position()).get_string_from_utf8().split(",", false):
+			m.sources[source] = true
 		return m
 
 	## Someone already mapped a few of the bunkers: keep only the ones the survey doesn't show.

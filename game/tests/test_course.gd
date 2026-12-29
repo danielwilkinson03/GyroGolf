@@ -460,3 +460,32 @@ func test_cancelling_an_import_that_waits() -> void:
 	await wait_until(func() -> bool: return not out.is_empty(), 1.0)
 	check(out.size() == 1 and out[0].error == "Import cancelled.", "the second import is cancelled too: %s" % [out])
 	l._importer._fetcher.free()
+
+
+func test_course_fixes_follow_the_card_and_the_photo() -> void:
+	var c := DemoCourse.build()
+	var frame := GeoFrame.new(c.lat, c.lon)
+	var h := c.holes[0]
+	var back := (h.line[0] - h.line[1]).normalized()
+	var tee := h.line[0] + back * 30.0
+	var sand := h.pin + (h.line[1] - h.pin).normalized().rotated(PI / 2.0) * 32.0
+	var step := frame.to_local(c.lat + 0.001, c.lon + 0.001) * 1000.0
+	var lat_lon := func(p: Vector2) -> Array: return [c.lat + p.y / step.y, c.lon + p.x / step.x]
+	var ring := func(at: Vector2, reach: float) -> Array:
+		return range(8).map(func(k: int) -> Array:
+			return lat_lon.call(at + Vector2.from_angle(k * TAU / 8.0) * reach))
+	var card := c.holes.map(func(o: HoleData) -> Array: return [o.par, o.length_m / 0.9144])
+	card[0] = [5, (h.length_m + 30.0) / 0.9144]
+	var length := h.length_m
+	CourseFixes.apply(c, { card = card, add = [{ surface = float(Surface.TEE), ring = ring.call(tee, 6.0) }, { surface = float(Surface.BUNKER), ring = ring.call(sand, 6.0) }] })
+	h = c.holes[0]
+	check(h.par == 5, "par comes from the card")
+	check_near(h.length_m, length + 30.0, 3.0, "the back tee moved to the new pad")
+	check(c.surface_at(tee.x, tee.y) == Surface.TEE and c.surface_at(sand.x, sand.y) == Surface.BUNKER, "both are painted")
+	var gone: Array = lat_lon.call(sand)
+	CourseFixes.apply(c, { card = card, remove = [[float(Surface.BUNKER), gone[0], gone[1]]] })
+	check(c.surface_at(sand.x, sand.y) != Surface.BUNKER, "a removed bunker is gone")
+	var order := range(c.holes.size(), 0, -1).map(func(n: int) -> float: return float(n))
+	var last := c.holes[-1].pin
+	CourseFixes.apply(c, { order = order })
+	check(c.holes[0].number == 1 and c.holes[0].pin == last, "holes are put in the tournament's order")

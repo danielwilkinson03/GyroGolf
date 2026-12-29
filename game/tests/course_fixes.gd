@@ -2,7 +2,7 @@ class_name CourseFixes
 ## Corrects a built-in course where OpenStreetMap is behind or incomplete, from a file made by
 ## art/courses/compare.py: `card` is the tournament par and yards of each hole, `remove` lists
 ## [surface, lat, lon] of outlines that are gone, `add` lists {surface, ring: [[lat, lon], ...]}, and
-## `order` the holes by the numbers the map gives them, in the order the tournament plays them.
+## `order` the holes by the numbers the map gives them, in the order the tournament plays them. `green_from_water` keeps greens that many metres off streams and ponds.
 
 const _YARD := 0.9144
 const CREDIT := " Corrected from U.S. Department of Agriculture aerial photos (public domain)."
@@ -26,6 +26,8 @@ static func apply(c: CourseData, fixes: Dictionary) -> void:
 		_shape(c, added)
 		if not c.attribution.contains(CREDIT):
 			c.attribution += CREDIT
+	if fixes.has("green_from_water"):
+		_trim_greens(c, fixes.green_from_water)
 	var order: Array = fixes.get("order", [])
 	if order.size():
 		for h in c.holes:
@@ -39,7 +41,6 @@ static func apply(c: CourseData, fixes: Dictionary) -> void:
 	_open_tees(c)
 	_clear_trees(c, added)
 	c.prepare()
-	_fringe_banks(c)
 
 
 static func _remove(c: CourseData, surface: int, at: Vector2) -> void:
@@ -48,8 +49,23 @@ static func _remove(c: CourseData, surface: int, at: Vector2) -> void:
 			var rings: Array = c.areas[i].rings
 			c.areas.remove_at(i)
 			_repaint(c, rings)
+			if surface == Surface.BUNKER:
+				_fill(c, rings[0])
 			return
 	push_error("%s: no %s at %s" % [c.name, Surface.NAMES[surface], at])
+
+
+## Evens out the hollow and lip that the import dug for a bunker, from the ground around it.
+static func _fill(c: CourseData, ring: PackedVector2Array) -> void:
+	var inside := {}
+	for s in Shapes.spans([Shapes.grow(ring, 3.0)], c.origin, c.cell, c.cols, c.rows):
+		for col in range(s.y, s.z):
+			var p := c.origin + Vector2(col, s.x) * c.cell
+			if c.surface_at(p.x, p.y) not in [Surface.GREEN, Surface.TEE, Surface.WATER, Surface.BUNKER]:
+				inside[s.x * c.cols + col] = true
+	for step in 400:
+		for i: int in inside:
+			c.heights[i] = (c.heights[i - 1] + c.heights[i + 1] + c.heights[i - c.cols] + c.heights[i + c.cols]) / 4.0
 
 
 static func _add(c: CourseData, surface: int, ring: PackedVector2Array, added: Array[Dictionary]) -> void:
@@ -136,10 +152,9 @@ static func _fit_back_tee(c: CourseData, h: HoleData, wanted: float, added: Arra
 					best_cost = cost
 					best = p
 	if best != h.line[0]:
-		var length := best.distance_to(next) + rest
 		var kept := PackedVector2Array([best])
 		for t in h.tees:
-			if t.distance_to(best) >= 6.0 and t.distance_to(next) + rest < length + 2.0:
+			if t.distance_to(best) >= 6.0 and (t - next).dot(back) < (best - next).dot(back) + 2.0:
 				kept.append(t)
 		if kept.size() > 6:
 			kept.remove_at(1)
@@ -162,16 +177,22 @@ static func _open_tees(c: CourseData) -> void:
 
 
 ## Where a green runs right up to a stream, the top of the bank is fringe, not putting surface.
-static func _fringe_banks(c: CourseData) -> void:
-	for h in c.holes:
-		for dz in range(-25, 26):
-			for dx in range(-25, 26):
-				var p := h.pin + Vector2(dx, dz)
-				if c.surface_at(p.x, p.y) != Surface.GREEN or c.normal_at(p.x, p.y).angle_to(Vector3.UP) < deg_to_rad(3.2):
-					continue
-				if range(12).any(func(k: int) -> bool: var q := p + Vector2.from_angle(k * TAU / 12.0) * 4.0; return c.surface_at(q.x, q.y) == Surface.WATER):
-					var cell := Vector2i(((p - c.origin) / c.s_cell).floor())
-					c.surfaces[cell.y * c.s_cols + cell.x] = Surface.FRINGE
+static func _trim_greens(c: CourseData, from_water: float) -> void:
+	var water := c.areas.filter(func(a: Dictionary) -> bool: return a.surface == Surface.WATER)
+	for a in c.areas:
+		if a.surface != Surface.GREEN:
+			continue
+		var before: Array = a.rings
+		var ring: PackedVector2Array = before[0]
+		for w: Dictionary in water:
+			var pieces := Geometry2D.clip_polygons(ring, Shapes.grow(w.rings[0], from_water))
+			if pieces.size() and Shapes.bounds(w.rings[0]).grow(from_water).intersects(Shapes.bounds(ring)):
+				pieces.sort_custom(func(x: PackedVector2Array, y: PackedVector2Array) -> bool: return Shapes.area(x) > Shapes.area(y))
+				ring = pieces[0]
+		if ring != before[0]:
+			var rings: Array[PackedVector2Array] = [ring]
+			a.rings = rings
+			_repaint(c, before)
 
 
 static func _clear_trees(c: CourseData, added: Array[Dictionary]) -> void:
