@@ -176,7 +176,7 @@ func test_events() -> void:
 	stage.handle_event(&"shot", data)
 	stage.stop()
 	await tree.create_timer(0.3).timeout
-	check(said.shot == 1 and stage._ball == null, "a stopped shot is dropped silently")
+	check(said.shot == 1 and stage._show._ball == null, "a stopped shot is dropped silently")
 
 
 func test_reactions_are_filmed_from_the_front() -> void:

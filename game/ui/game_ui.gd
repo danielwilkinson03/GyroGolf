@@ -31,6 +31,8 @@ var weather := WeatherState.new()
 var course_name := ""
 var card := {}                         ## last scorecard, {} before the first
 
+var replays := { last = false, best = false }   ## which shots of this hole there are to watch again
+
 # Set by App before this enters the tree. Their screens find them here.
 var coach: SwingCoach
 var records: Records
@@ -80,6 +82,8 @@ func set_course(p_course: CourseData) -> void:
 
 func handle_event(name: StringName, data: Dictionary) -> void:
 	match name:
+		&"replay":
+			replays = { last = data.last, best = data.best }
 		&"back":
 			go_back()
 			return

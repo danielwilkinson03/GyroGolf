@@ -11,16 +11,33 @@ static func scenes(g: UiGallery) -> Dictionary:
 		"coach_replay_behind": func() -> void:
 			coach(g, 12, &"replay")
 			g.press("Behind"),
+		"coach_replay_woman": func() -> void: coach(g, 12, &"replay", _designed()),
 	}
+
+
+static func _designed() -> GolferLook:
+	var look := GolferLook.new()
+	look.chosen = true
+	look.body = &"b"
+	look.skin = &"c"
+	look.hair = &"ponytail"
+	look.hair_color = Golfer.BLACK
+	look.headwear = &"none"
+	look.shirt = &"stripe"
+	look.legs = &"shorts"
+	look.legs_color = Golfer.NAVY
+	return look
 
 
 ## The coach's screen after `count` swings with each club. The last one and the best are made with the
 ## real swing detector.
-static func coach(g: UiGallery, count: int, tab: StringName = &"advice") -> void:
+static func coach(g: UiGallery, count: int, tab: StringName = &"advice", look := Golfer.stock(0)) -> void:
 	var brain := SwingCoach.new()
 	brain.book = SwingBook.new()
 	var alex := PlayerInfo.new()
 	alex.name = "Alex"
+	alex.color = Color("e5533d")
+	alex.look = look
 	var sam := PlayerInfo.new()
 	sam.name = "Sam"
 	var settings := GameSettings.new()

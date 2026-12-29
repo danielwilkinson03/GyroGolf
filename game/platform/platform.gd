@@ -11,6 +11,8 @@ signal device_changed(info: Dictionary)
 signal join_link(text: String)
 ## The QR scanner could not open.
 signal scan_failed
+## The video is saved, or why it isn't; "" is good news.
+signal video_done(error: String)
 
 const LOG_FOLDER := "user://logs"
 const SWING_FOLDER := "user://swings"
@@ -69,6 +71,9 @@ func use_phone(phone: Object) -> void:
 	phone.connect(&"join_link", func(text: String) -> void:
 		log_line("join", "link received")
 		join_link.emit(text))
+	phone.connect(&"video_done", func(error: String) -> void:
+		log_line("video", "saved" if error == "" else "failed: " + error)
+		video_done.emit("" if error == "" else "The video could not be saved."))
 	phone.connect(&"scan_failed", func(reason: String) -> void:
 		log_line("join", "scanner failed: " + reason)
 		scan_failed.emit())
@@ -135,6 +140,54 @@ func share_file(path: String) -> void:
 		return
 	var shared: bool = _phone != null and _phone.shareFile(ProjectSettings.globalize_path(path))
 	log_line("share", "%s, share sheet opened: %s" % [path.get_file(), shared])
+
+
+## Starts an MP4. Then add_video_frame for every picture, finish_video, and wait for `video_done`.
+## `sound` is the whole track. A finished video is also put in the phone's gallery.
+func start_video(path: String, size: Vector2i, fps: int, sound: PackedVector2Array, sound_rate: int) -> bool:
+	var ok: bool = _phone != null and _phone.startVideo(ProjectSettings.globalize_path(path), size.x, size.y, fps, sound.to_byte_array(), sound_rate)
+	log_line("video", "%dx%d, started: %s" % [size.x, size.y, ok])
+	return ok
+
+
+## `pixels`: four bytes each, RGBA, top row first.
+func add_video_frame(pixels: PackedByteArray) -> void:
+	_phone.addVideoFrame(pixels)
+
+
+## Frames handed over but not yet encoded.
+func video_backlog() -> int:
+	return _phone.videoBacklog()
+
+
+func finish_video() -> void:
+	_phone.finishVideo()
+
+
+func cancel_video() -> void:
+	_phone.cancelVideo()
+
+
+## Lets the player choose where a file goes on the phone. done(path) gets a path for FileAccess, or ""
+## if they went back.
+func choose_save(file_name: String, done: Callable) -> void:
+	_choose(file_name, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, done)
+
+
+func choose_open(done: Callable) -> void:
+	_choose("", DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, done)
+
+
+## Android's own file picker. It hands over the one file that was picked, so the app needs no
+## permission for the phone's storage.
+func _choose(file_name: String, mode: DisplayServer.FileDialogMode, done: Callable) -> void:
+	var answer := func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
+		log_line("file", "chosen: %s" % ok)
+		done.call(paths[0] if ok and paths.size() else "")
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE) \
+			or DisplayServer.file_dialog_show("", "", file_name, false, mode, PackedStringArray(), answer) != OK:
+		log_line("file", "no file picker")
+		done.call("")
 
 
 ## Grows with every published build.

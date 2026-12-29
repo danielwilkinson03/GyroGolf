@@ -5,6 +5,7 @@ extends Node
 
 var _app: App
 var _seen := {}
+var _filming := false
 
 
 func _ready() -> void:
@@ -22,6 +23,8 @@ func _on_event(name: StringName, data: Dictionary) -> void:
 	if name == &"turn" and not data.preview.is_empty():
 		_mark("tee")
 		await get_tree().create_timer(8.0).timeout
+		while _filming:
+			await get_tree().process_frame
 		var s := SwingResult.new()
 		s.putt = data.putting
 		s.power = data.target_power
@@ -51,6 +54,8 @@ func _on_link(text: String) -> void:
 				OS.delay_msec(500)
 				await get_tree().create_timer(0.1).timeout
 			Platform.stop_motion()
+		"video":
+			_film()
 		"update-latest", "update-pr-2":
 			_app.ui.command.emit(&"leave_round", {})
 			_app.updater.set_wanted(false) # its own search must not undo this one
@@ -61,3 +66,29 @@ func _on_link(text: String) -> void:
 			_app.ui.command.emit(&"cast", {})
 		"logs":
 			_app.ui.command.emit(&"share_logs", {})
+		"card":
+			var row := { id = "p1", name = "Alex", color = Color.WHITE, scores = { 1: 4, 2: 5, 3: 3 } }
+			var r := RoundRecord.read({ version = 1, id = "1-00ab", at = 1, me = "p1", course_name = "GyroGolf Links",
+				card = { format = &"stroke", holes = [{ number = 1, par = 4 }, { number = 2, par = 4 }, { number = 3, par = 4 }], rows = [row] } })
+			_app.records.share_round(r)
+		"save":
+			_app.ui.command.emit(&"backup", { to = "file" })
+		"restore":
+			_app.ui.command.emit(&"leave_round", {})
+			_app.ui.command.emit(&"restore", {})
+
+
+## Saves the last shot as a video, the way the replay screen does it. Platform logs how it went.
+func _film() -> void:
+	_filming = true
+	while _app.game.phase != Game.Phase.AIMING:
+		await get_tree().process_frame
+	var sheet := ReplaySheet.new(&"last")
+	_app.ui.open(sheet)
+	await get_tree().create_timer(3.0).timeout
+	sheet._angle = &"tv"
+	sheet._save_video()
+	await Platform.video_done
+	await get_tree().create_timer(5.0).timeout
+	_app.ui.close(sheet)
+	_filming = false

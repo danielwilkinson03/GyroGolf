@@ -113,6 +113,10 @@ func store(course: CourseData) -> bool:
 	return write_file(course, _path(course.id))
 
 
+func is_importing() -> bool:
+	return _importing
+
+
 func remove(id: String) -> void:
 	if is_valid_id(id) and FileAccess.file_exists(_path(id)):
 		DirAccess.remove_absolute(_path(id))

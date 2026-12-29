@@ -18,7 +18,8 @@ func build() -> void:
 			left.add_child(_item("Skip my other tries", _ask.bind("Skip your other tries?", "Your best so far still counts.", "Skip them", &"pick_up")))
 		else:
 			left.add_child(_item("Pick up", _ask.bind("Pick up your ball?", "Your hole ends here and scores as a pick-up.", "Pick up", &"pick_up")))
-	left.add_child(_item("Watch the last shot again", func() -> void: ui.open(ReplaySheet.new(&"last"))))
+	if ui.replays.last:
+		left.add_child(_item("Watch the last shot again", func() -> void: ui.open(ReplaySheet.new(&"last"))))
 	left.add_child(_item("On your TV" if ui.casting else "Cast to TV", func() -> void: send(&"cast")))
 	left.add_child(_item("Swing coach", func() -> void: ui.open(CoachScreen.new())))
 	left.add_child(_item("How to play", func() -> void: ui.open(HelpSheet.new(0))))

@@ -11,6 +11,7 @@ import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
 import org.godotengine.godot.plugin.SignalInfo
 import org.godotengine.godot.plugin.UsedByGodot
+import java.io.File
 
 /**
  * The phone hardware, for game/platform/platform.gd, the only script that talks to this.
@@ -25,10 +26,11 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
     @Volatile private var resumed = false
     private var pendingLink: String? = null
     private var listening = false
+    private var video: VideoWriter? = null
 
     override fun getPluginName() = "GyroGolfPhone"
 
-    override fun getPluginSignals() = setOf(CAST, DEVICE, LINK, SCAN_FAILED)
+    override fun getPluginSignals() = setOf(CAST, DEVICE, LINK, SCAN_FAILED, VIDEO_DONE)
 
     override fun onMainCreate(activity: Activity?): View? {
         activity ?: return null
@@ -125,6 +127,35 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot
     fun crashReports(): String = activity?.let { CrashReports.read(it) } ?: ""
 
+    /** See VideoWriter. The answer comes as the video_done signal: "" or what went wrong. */
+    @UsedByGodot
+    fun startVideo(path: String, width: Int, height: Int, fps: Int, sound: ByteArray, soundRate: Int): Boolean {
+        val context = activity?.applicationContext ?: return false
+        cancelVideo()
+        val publish = { file: File, confirm: () -> Boolean -> Gallery.addVideo(context, file, confirm) }
+        video = VideoWriter(File(path), width, height, fps, sound, soundRate, publish) { send(VIDEO_DONE, it) }.also { it.start() }
+        return true
+    }
+
+    @UsedByGodot
+    fun addVideoFrame(rgba: ByteArray) {
+        video?.add(rgba)
+    }
+
+    @UsedByGodot
+    fun videoBacklog(): Int = video?.backlog ?: 0
+
+    @UsedByGodot
+    fun finishVideo() {
+        video?.finish()
+    }
+
+    @UsedByGodot
+    fun cancelVideo() {
+        video?.cancel()
+        video = null
+    }
+
     /** Google's scanner: it has its own screen and needs no camera permission. */
     @UsedByGodot
     fun scanCode() = runOnHostThread {
@@ -164,5 +195,6 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
         val DEVICE = SignalInfo("device_changed", INT, INT, BOOL, BOOL)
         val LINK = SignalInfo("join_link", String::class.java)
         val SCAN_FAILED = SignalInfo("scan_failed", String::class.java)
+        val VIDEO_DONE = SignalInfo("video_done", String::class.java)
     }
 }

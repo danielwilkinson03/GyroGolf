@@ -32,13 +32,16 @@ var _zones: Array[Image] = []
 var _mow: Image
 var _open := PackedByteArray()
 var _tops := PackedByteArray()            ## treetops above the ground in units of TOP_UNIT, for reflections in water
+var _season: TimeOfYear
+var _litter := PackedByteArray()          ## how close a tree that sheds its leaves stands, 255 = far
 var _shade_cell := 2.0
 var _shade_size := Vector2i.ZERO
 var _textures := {}                        ## shader parameter -> its picture; a new shade replaces the last
 
 
-func _init(p_course: CourseData) -> void:
+func _init(p_course: CourseData, p_season := TimeOfYear.new()) -> void:
 	course = p_course
+	_season = p_season
 
 
 func build(progress: Callable) -> void:
@@ -87,13 +90,14 @@ func shade_image(to_sun: Vector3) -> Image:
 		# A crown's shadow is its outline pulled out along the light.
 		var long := sqrt(r * r + pow(tall * 0.38 * slope, 2.0))
 		var c := (Vector2(course.trees[o], course.trees[o + 1]) + away * middle * slope - course.origin) / _shade_cell
-		_stamp(sun, w, h, c, away if away != Vector2.ZERO else Vector2.RIGHT, maxf(long / _shade_cell, 0.8), maxf(r / _shade_cell, 0.8), 0.22)
+		_stamp(sun, w, h, c, away if away != Vector2.ZERO else Vector2.RIGHT, maxf(long / _shade_cell, 0.8), maxf(r / _shade_cell, 0.8), lerpf(0.22, 0.72, _season.thinned(int(course.trees[o + 4]))))
 	var both := PackedByteArray()
 	both.resize(w * h * 4)
 	for i in w * h:
 		both[i * 4] = _open[i]
 		both[i * 4 + 1] = sun[i]
 		both[i * 4 + 2] = _tops[i]
+		both[i * 4 + 3] = _litter[i]
 	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, both)
 
 
@@ -361,11 +365,15 @@ func _build_open_sky() -> void:
 	_shade_size = Vector2i(ceili(size.x / _shade_cell), ceili(size.y / _shade_cell))
 	_open.resize(_shade_size.x * _shade_size.y)
 	_open.fill(255)
+	_litter.resize(_open.size())
+	_litter.fill(255)
 	_tops.resize(_open.size())
 	for i in course.tree_count():
 		var o := i * CourseData.TREE_STRIDE
 		var r := course.trees[o + 3] * 1.25 / _shade_cell
-		_stamp(_open, _shade_size.x, _shade_size.y, (Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / _shade_cell, Vector2.RIGHT, r, r, 0.45)
+		_stamp(_open, _shade_size.x, _shade_size.y, (Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / _shade_cell, Vector2.RIGHT, r, r, lerpf(0.45, 0.85, _season.thinned(int(course.trees[o + 4]))))
+		if course.trees[o + 4] == 0.0:
+			_stamp(_litter, _shade_size.x, _shade_size.y, (Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / _shade_cell, Vector2.RIGHT, r * 1.25, r * 1.25, 0.0)
 		_stamp_top((Vector2(course.trees[o], course.trees[o + 1]) - course.origin) / _shade_cell, course.trees[o + 3] / _shade_cell, course.trees[o + 2])
 
 

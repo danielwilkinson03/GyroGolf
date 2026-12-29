@@ -53,6 +53,7 @@ var _ready_button: Button
 var _mulligan: Button
 var _mulligan_waiting: Button
 var _wait_box: PanelContainer
+var _replay_button: Button
 var _panel: PracticePanel              ## of a practice mode or contest, null in a round
 
 
@@ -88,7 +89,10 @@ func _build_top() -> void:
 	_conditions.pressed.connect(func() -> void: ui.open(ConditionsSheet.new()))
 	var pause := Kit.button("", back, "Hud", "pause")
 	pause.name = "Pause"
-	_pin_to(where, PRESET_TOP_LEFT)
+	_replay_button = Kit.button("Replay", func() -> void: ui.open(ReplaySheet.new(&"last")), "Hud", "replay")
+	_replay_button.name = "Replay"
+	_replay_button.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	_pin_to(Kit.column([where, _replay_button], 16), PRESET_TOP_LEFT)
 	_pin_to(Kit.row([_conditions, pause]), PRESET_TOP_RIGHT)
 
 
@@ -196,6 +200,8 @@ func _set_mode(m: Mode) -> void:
 	_ready_button.visible = m == Mode.HANDOVER
 	for c in _controls:
 		c.visible = m == Mode.AIM
+	# Practice and contests have their own panel there; the pause menu still offers it.
+	_replay_button.visible = ui.replays.last and ui.config.mode in [Practice.ROUND, &"daily"]
 	# On the practice ground every swing is one.
 	_practice_button.visible = m == Mode.AIM and ui.config.mode not in Practice.GROUNDS
 	_show_mulligan()

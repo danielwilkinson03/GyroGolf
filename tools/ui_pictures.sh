@@ -9,7 +9,7 @@ mkdir -p "$OUT/phone" "$OUT/tv"
 [ -f /opt/lavapipe/lvp_icd.json ] && export VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json
 "$GODOT" --headless --path "$ROOT/game" --import >/dev/null 2>&1
 shoot() { # folder size
-  timeout 240 xvfb-run -a -s "-screen 0 $2x24" "$GODOT" --path "$ROOT/game" --audio-driver Dummy --resolution "$2" \
+  timeout 540 xvfb-run -a -s "-screen 0 $2x24" "$GODOT" --path "$ROOT/game" --audio-driver Dummy --resolution "$2" \
     res://tests/ui_pictures.tscn -- "$OUT/$1" "$1" ${3:-}
 }
 # Half the size of a Pixel 9 Pro's screen, and a plain TV with the bigger text.

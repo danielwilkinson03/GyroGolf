@@ -67,8 +67,9 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			_players.clear()
 			book.forget_guests()
 			var taken := {}
-			for d: Dictionary in data.players:
-				var p: PlayerInfo = PlayerInfo.new().from_dict(d)
+			for i: int in data.players.size():
+				var p: PlayerInfo = PlayerInfo.new().from_dict(data.players[i])
+				p.look = Golfer.look_of(p, i)
 				# Two people with one name can't be told apart later: only the first is remembered.
 				if p.id in local_ids and not taken.has(SwingBook.key(p.name)):
 					taken[SwingBook.key(p.name)] = true
@@ -99,12 +100,22 @@ func describe(name: String) -> Dictionary:
 	# As they play now, or as they last played.
 	var level: StringName = person.level
 	var left_handed: bool = person.left_handed
+	var look: GolferLook = person.look
+	var color: Color = person.color
 	for p: PlayerInfo in [_settings.player] + _players.values():
 		if SwingBook.key(p.name) == SwingBook.key(name):
 			level = p.level
 			left_handed = p.left_handed
+			if p != _settings.player:
+				look = p.look
+				color = p.color
+	# The owner may have changed theirs since the round began.
+	var owner := _settings.player
+	if SwingBook.key(owner.name) == SwingBook.key(name):
+		look = owner.look if owner.look.chosen else look
+		color = owner.color
 	var id := calibration_id(_settings.profile)
-	var out := { name = person.name, names = names, left_handed = left_handed,
+	var out := { name = person.name, names = names, left_handed = left_handed, look = look.to_dict(), color = color,
 		clubs = book.distances(name, level, id), caddie = not SwingBook.is_guest(name) and not book.club_power(name, level, id).is_empty(),
 		full = SwingAdvice.look(swings, false, left_handed, id), putts = SwingAdvice.look(swings, true, left_handed, id),
 		last = {}, best = {} }

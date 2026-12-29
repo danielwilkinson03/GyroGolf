@@ -130,6 +130,14 @@ func strike() -> float:
 	return maxf(IMPACT - _player.current_animation_position, 0.0)
 
 
+## The swing at `t` seconds from impact, for a replay at any speed.
+func pose(t: float) -> void:
+	if _player.current_animation != "swing_" + _kind:
+		_loop("swing_" + _kind, 0.0)
+	_player.speed_scale = 0.0
+	_player.seek(clampf(IMPACT + t, 0.0, FINISH - 0.01), true)
+
+
 func react(happy: bool) -> void:
 	if not _model:
 		return

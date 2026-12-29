@@ -37,6 +37,7 @@ func start(p_course: CourseData, players: Array[PlayerInfo], config: RoundConfig
 	weather = p_weather
 	rules = Practice.rules_for(config)
 	rules.start(course, players, config)
+	rules.id = RoundRecord.new_id(int(Time.get_unix_time_from_system()))
 	_announce_round()
 	_begin_hole()
 
@@ -159,7 +160,7 @@ func _may_play(player_id: String) -> bool:
 
 func _announce_round() -> void:
 	event.emit(&"round", {
-		course_id = course.id, course_name = course.name, config = rules.config.to_dict(), weather = weather.to_dict(),
+		id = rules.id, course_id = course.id, course_name = course.name, config = rules.config.to_dict(), weather = weather.to_dict(),
 		players = rules.players.map(func(p: PlayerInfo) -> Dictionary: return p.to_dict()),
 	})
 
