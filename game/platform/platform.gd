@@ -1,6 +1,6 @@
 extends Node
 ## Autoload `Platform`: everything that needs the phone itself. On a computer it only logs and records.
-## The other half is the native plugin in /android, PhonePlugin.kt.
+## The other half is the native plugin in /android, PhonePlugin.kt, or WebPhone in a browser.
 
 ## SwingDetector.STRIDE numbers per sample, in time order, never dropped while the game draws.
 signal motion(samples: PackedFloat64Array)
@@ -34,10 +34,13 @@ var _longest_gap_ms := 0.0
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	OS.add_logger(_log)
-	if not Engine.has_singleton("GyroGolfPhone"):
+	if OS.has_feature("web"):
+		use_phone(WebPhone.new(JavaScriptBridge.get_interface("gyrogolf")))
+	elif Engine.has_singleton("GyroGolfPhone"):
+		use_phone(Engine.get_singleton("GyroGolfPhone"))
+	else:
 		log_line("app", _about() + ", no phone plugin")
 		return
-	use_phone(Engine.get_singleton("GyroGolfPhone"))
 	# App connects to the signals above during this first frame.
 	await get_tree().process_frame
 	_phone.refresh()
@@ -181,7 +184,7 @@ func _deliver() -> void:
 
 
 func _about() -> String:
-	return "GyroGolf %s on %s, Android %s, %s" % [_phone.appVersion() if _phone else "dev", OS.get_model_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
+	return "GyroGolf %s on %s, %s %s, %s" % [_phone.appVersion() if _phone else "dev", OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name()]
 
 
 func _save(path: String, text: String) -> bool:
