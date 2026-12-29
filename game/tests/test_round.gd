@@ -57,4 +57,5 @@ func test_every_bundled_course() -> void:
 	for entry: Dictionary in library.list():
 		var course := await library.load_course(entry.id)
 		print("     %s, %d holes" % [entry.name, course.holes.size()])
-		await _play(&"stroke", 1, 4.0, course)
+		# All 18 on each of the season's courses would take most of the time GitHub gives all tests.
+		await _play(&"stroke", 1, 4.0, course, PackedInt32Array([1, 5, 9, 13, 17, 18]) if CourseScores.TOUR.has(entry.id) else PackedInt32Array())
