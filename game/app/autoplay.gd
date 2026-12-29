@@ -5,7 +5,7 @@ extends Node
 
 var _app: App
 var _seen := {}
-var _filming := false
+var _busy := 0                         ## checks that need the ball to stay where it is
 
 
 func _ready() -> void:
@@ -23,7 +23,7 @@ func _on_event(name: StringName, data: Dictionary) -> void:
 	if name == &"turn" and not data.preview.is_empty():
 		_mark("tee")
 		await get_tree().create_timer(8.0).timeout
-		while _filming:
+		while _busy > 0:
 			await get_tree().process_frame
 		var s := SwingResult.new()
 		s.putt = data.putting
@@ -82,7 +82,7 @@ func _on_link(text: String) -> void:
 
 ## Takes a stance for a while, as a player does before a swing. On a TV the picture turns for it.
 func _stand() -> void:
-	_filming = true
+	_busy += 1
 	while _app.game.phase != Game.Phase.AIMING:
 		await get_tree().process_frame
 	_app.ui.close_all() # the link that started this also asked to join a round
@@ -92,12 +92,12 @@ func _stand() -> void:
 	_app.ui.command.emit(&"disarm", {})
 	_mark("stance over")
 	await get_tree().create_timer(12.0).timeout
-	_filming = false
+	_busy -= 1
 
 
 ## Saves the last shot as a video, the way the replay screen does it. Platform logs how it went.
 func _film() -> void:
-	_filming = true
+	_busy += 1
 	while _app.game.phase != Game.Phase.AIMING:
 		await get_tree().process_frame
 	var sheet := ReplaySheet.new(&"last")
@@ -110,4 +110,4 @@ func _film() -> void:
 	# The app stands still under Android's own screens, so a later check may have left the round by now.
 	if is_instance_valid(sheet):
 		_app.ui.close(sheet)
-	_filming = false
+	_busy -= 1
