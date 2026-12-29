@@ -23,6 +23,12 @@ func build() -> void:
 	elif _kind == &"scorecard":
 		action = [Kit.label("The host starts the next hole")]
 	var bar := Kit.row([Kit.grow(Kit.label(_title(card), "Title"))] + action)
+	if _kind != &"look":
+		bar.add_child(Kit.button("Best shot", func() -> void: ui.open(ReplaySheet.new(&"best"))))
+		bar.move_child(bar.get_child(-1), 1)
+	if _kind == &"round_over":
+		bar.add_child(Kit.button("Share", func() -> void: ui.records.share_card(card)))
+		bar.move_child(bar.get_child(-1), 1)
 	if _kind == &"look":
 		bar.add_child(Kit.button("", back, "Quiet", "close"))
 		bar.move_child(bar.get_child(-1), 0)

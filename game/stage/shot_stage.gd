@@ -5,6 +5,7 @@ extends Node3D
 
 signal flyover_finished
 signal shot_finished                    ## the ball has stopped on screen
+signal told(name: StringName, data: Dictionary)   ## `replay` and `video`, for this phone's screen
 signal shot_time(t: float)              ## each frame while a shot plays, 0 = impact
 
 const TEE_HEIGHT := 0.0599          ## centre of a ball sitting on the tee peg
@@ -69,7 +70,11 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 				var p: PlayerInfo = PlayerInfo.new().from_dict(d)
 				_players[p.id] = p
 		&"hole":
-			_start_flyover(HoleData.new().from_dict(data.hole))
+			if data.get("fly_over", true):
+				_start_flyover(HoleData.new().from_dict(data.hole))
+			else:
+				stop()
+				flyover_finished.emit.call_deferred()
 		&"turn":
 			_show_turn(TurnInfo.new().from_dict(data))
 		&"swing_state":
@@ -78,6 +83,12 @@ func handle_event(event_name: StringName, data: Dictionary) -> void:
 			_play_shot(ShotResult.new().from_dict(data.shot), event_name == &"practice", float(data.aim_deg))
 		&"outcome":
 			_react(data)
+
+
+## Replays and videos, on this phone only: `replay` {shot, angle, slow}, `stop_replay`, `save_video`
+## {shot, angle, slow}, `cancel_video`, `share_video`. Answers with `told`. STUB: group 4.
+func replay_command(_name: StringName, _args: Dictionary) -> void:
+	pass
 
 
 ## Drops whatever is playing without reporting it, when the round ends or moves on.

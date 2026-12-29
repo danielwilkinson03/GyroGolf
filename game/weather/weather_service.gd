@@ -55,6 +55,11 @@ func fetch(lat: float, lon: float, mode: StringName) -> WeatherState:
 	return state
 
 
+## Awaitable. The weather for a round there, with the round's own settings. STUB: group 7.
+func for_round(course: CourseData, config: RoundConfig) -> WeatherState:
+	return await fetch(course.lat, course.lon, config.weather)
+
+
 ## Made-up weather for players who choose it, always on a bright afternoon.
 static func preset(mode: StringName) -> WeatherState:
 	var w := WeatherState.new()
