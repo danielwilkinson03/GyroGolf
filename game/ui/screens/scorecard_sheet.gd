@@ -22,6 +22,10 @@ func build() -> void:
 		action = [Kit.button("See the result" if card.finished else "Next hole", func() -> void: send(&"next"), "Primary")]
 	elif _kind == &"scorecard":
 		action = [Kit.label("The host starts the next hole")]
+	if _kind == &"scorecard" and card.get("mulligan_for", "") in ui.players and ui.is_local(card.mulligan_for):
+		var again := Kit.button("Take a mulligan", func() -> void: ui.open(ConfirmSheet.mulligan(self)))
+		again.name = "Mulligan"
+		action.push_front(again)
 	var bar := Kit.row([Kit.grow(Kit.label(_title(card), "Title"))] + action)
 	if _kind != &"look":
 		bar.add_child(Kit.button("Best shot", func() -> void: ui.open(ReplaySheet.new(&"best"))))
@@ -34,6 +38,12 @@ func build() -> void:
 		bar.move_child(bar.get_child(-1), 0)
 	var under := Kit.label("%s, %s%s" % [ui.course_name, format_name(card.format), "" if card.summary == "" or _kind == &"round_over" else ". " + card.summary], "Small")
 	body.add_child(Kit.column([bar, under, Kit.scroll(table(card))], 16))
+
+
+func handle_event(name: StringName, _data: Dictionary) -> void:
+	# A mulligan opens the hole again.
+	if name in [&"outcome", &"turn"] and _kind == &"scorecard":
+		ui.close(self)
 
 
 func back() -> void:
@@ -78,7 +88,7 @@ static func result(card: Dictionary) -> String:
 
 ## The whole card, also for saved rounds and for the picture to share.
 static func table(card: Dictionary) -> Control:
-	var points: bool = StringName(card.format) != &"stroke"
+	var points: bool = StringName(card.format) in [&"match", &"skins", &"stableford"]
 	var grid := GridContainer.new()
 	var spans := _spans(card.holes)
 	grid.columns = 1 + card.holes.size() + (spans.size() if spans.size() > 1 else 0) + 2 + int(points)
@@ -102,7 +112,20 @@ static func table(card: Dictionary) -> Control:
 		grid.add_child(ScoreCell.new(Kit.to_par(row.to_par), Kit.par_color(row.to_par), 0, 84.0))
 		if points:
 			grid.add_child(ScoreCell.new(str(row.points), Kit.FLAG, 0, 124.0))
+		if StringName(card.format) == &"best_ball" and row.get("members", []).size() > 1:
+			for m: Dictionary in row.members:
+				_member_line(grid, card.holes, spans, m)
 	return grid
+
+
+## One player's own scores, quieter, under their team.
+static func _member_line(grid: GridContainer, holes: Array, spans: Array, m: Dictionary) -> void:
+	_name_cell(grid, "  " + m.name, Kit.MIST)
+	_line(grid, holes, spans, func(h: Dictionary) -> Control:
+		var strokes: int = m.scores.get(h.number, 0)
+		return ScoreCell.new("–" if h.number in m.picked_up else str(strokes) if strokes else "", Kit.MIST),
+		func(_part: Array) -> String: return " ")
+	_heads(grid, ["", ""])
 
 
 ## Nines, so a long card gets subtotals.

@@ -136,7 +136,9 @@ func test_gimmes_and_mulligans() -> void:
 func test_teams_and_mulligans_stay_out_of_your_figures() -> void:
 	var fair := _round(1000, _filled(18, 5))
 	var helped := _round(2000, _filled(18, 3), { mulligans = 2 })
-	var team := _round(3000, _filled(18, 3), { members = [{ id = "p1", name = "Alex" }, { id = "p2", name = "Sam" }], format = &"scramble" })
+	var team := _round(3000, _filled(18, 3), { members = [{ id = "p1", name = "Alex" }, { id = "p2", name = "Sam", scores = { 1: 4, 77: 3, 2: "x" }, picked_up = [1, 9] }], format = &"best_ball" })
+	check(team.my_row().members[1].scores == { 1: 4 } and team.my_row().members[1].picked_up == [1], "a team mate's own card is kept, without the nonsense")
+	ScorecardSheet.table(team.card).free()
 	var second := team.to_dict()
 	second.me = "p2"
 	check(RoundRecord.read(second).my_row().id == "p1" and RoundRecord.read(second).won() == false, "a team mate finds the team's row")

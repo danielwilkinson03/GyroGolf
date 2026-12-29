@@ -1,5 +1,5 @@
 class_name ClubDistances
-## How strong a player's usual full swing is with each club. STUB: group 3.
+## How strong a player's usual full swing is with each club. SwingBook works it out.
 
 
 ## PlayerInfo.club_power from another phone or an old save, with only real clubs and sensible numbers.

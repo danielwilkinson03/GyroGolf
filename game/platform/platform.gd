@@ -159,6 +159,11 @@ func _choose(file_name: String, mode: DisplayServer.FileDialogMode, done: Callab
 		done.call("")
 
 
+## Grows with every published build.
+func app_build() -> int:
+	return _phone.appBuild() if _phone else 0
+
+
 ## Keeps raw samples between start and stop; stop returns the saved file's path, or "" if there were none.
 func start_recording() -> void:
 	_recorded.clear()

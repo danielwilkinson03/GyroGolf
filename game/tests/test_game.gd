@@ -5,7 +5,7 @@ var game: Game
 var events: Array = []
 
 
-func _begin() -> void:
+func _begin(options := {}) -> void:
 	game = Game.new()
 	add_child(game)
 	game.event.connect(func(name: StringName, data: Dictionary) -> void: events.append([name, data]))
@@ -14,7 +14,7 @@ func _begin() -> void:
 		var p := PlayerInfo.new()
 		p.id = id
 		players.append(p)
-	game.start(DemoCourse.build(), players, RoundConfig.new(), WeatherState.new())
+	game.start(DemoCourse.build(), players, RoundConfig.new().from_dict(options), WeatherState.new())
 	game.command("", &"intro_done", {})
 
 
@@ -127,3 +127,32 @@ func test_live_weather_is_read_again_after_each_hole() -> void:
 	await app._refresh_weather(game)
 	check(game.next_weather.wind_ms == 9.0 and game.next_weather.live, "the new weather")
 	app.free()
+
+
+func test_mulligan() -> void:
+	_begin({ mulligans = 1 })
+	await _ready_to_swing()
+	game.command("a", &"swing", { swing = { power = 0.5 } })
+	game.command("", &"shot_shown", {})
+	check(game.phase == Game.Phase.OUTCOME, "the result is showing")
+	check(await wait_until(func() -> bool: return game.turn.player_id == "b", 10.0) and await _ready_to_swing(), "b is up")
+	check(game.turn.mulligan_for == "a" and game.turn.mulligans_left == 1, "and a may still play again")
+	game.command("b", &"mulligan", {})
+	check(game.turn.player_id == "b", "b can't take it for a")
+	game.command("b", &"swing_state", { state = "address" })
+	game.command("a", &"mulligan", {})
+	check(game.turn.player_id == "b", "never while b is swinging")
+	game.command("b", &"swing_state", { state = "idle" })
+	game.command("a", &"mulligan", {})
+	check(await _ready_to_swing() and game.turn.player_id == "a" and game.turn.stroke == 1, "a plays the first shot again")
+	check(game.turn.mulligan_for == "", "and has none left")
+
+
+func test_mulligan_while_the_result_shows() -> void:
+	_begin({ mulligans = 1 })
+	await _ready_to_swing()
+	game.command("a", &"swing", { swing = { power = 0.5 } })
+	game.command("", &"shot_shown", {})
+	game.command("a", &"mulligan", {})
+	check(await wait_until(func() -> bool: return game.phase == Game.Phase.AIMING, 10.0), "play goes on")
+	check(game.turn.player_id == "a" and game.turn.stroke == 1, "with a's shot again")

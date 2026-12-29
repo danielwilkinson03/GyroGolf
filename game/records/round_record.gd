@@ -71,7 +71,7 @@ static func new_id(time: int) -> String:
 ## This phone's player, or their team.
 func my_row() -> Dictionary:
 	for row: Dictionary in card.rows:
-		if row.id == me or me in row.members:
+		if row.id == me or row.members.any(func(m: Dictionary) -> bool: return m.id == me):
 			return row
 	return {}
 
@@ -131,30 +131,42 @@ static func read_card(d: Dictionary) -> Dictionary:
 	for r: Variant in d.rows:
 		if not (r is Dictionary and r.get("id") is String and r.get("scores") is Dictionary):
 			return {}
-		var scores := {}
 		var total := 0
 		var par_sum := 0
-		for n: int in pars:
-			var strokes: Variant = r.scores.get(n)
-			if strokes is int and strokes > 0 and strokes < 1000:
-				scores[n] = strokes
-				total += strokes
-				par_sum += pars[n]
-		var picked: Array = r.picked_up.filter(func(n: Variant) -> bool: return n is int and scores.has(n)) if r.get("picked_up") is Array else []
-		var name := _string(r.get("name"), 40)
-		# Ids; on a live card they come with more about each player.
-		var members: Array = r.members if r.get("members") is Array else []
-		rows.append({
-			id = _string(r.id, 64), name = name if name != "" else "Player", color = Color(r.color.clamp(), 1.0) if r.get("color") is Color and is_finite(r.color.r + r.color.g + r.color.b) else Color.WHITE,
-			scores = scores, picked_up = picked, total = total, to_par = total - par_sum,
-			members = members.slice(0, 8).map(func(m: Variant) -> String: return _string(m.get("id") if m is Dictionary else m, 64)).filter(func(m: String) -> bool: return m != ""),
+		var scores := _read_scores(r, pars)
+		for n: int in scores:
+			total += scores[n]
+			par_sum += pars[n]
+		# The players of a team, each with their own scores.
+		var members: Array = r.members.slice(0, 8).filter(func(m: Variant) -> bool: return m is Dictionary) if r.get("members") is Array else []
+		rows.append(_read_player(r, pars).merged({
+			total = total, to_par = total - par_sum, members = members.map(_read_player.bind(pars)),
 			mulligans = clampi(_int(r.get("mulligans")), 0, 999),
 			points = clampi(_int(r.get("points")), -9999, 9999), position = clampi(_int(r.get("position")), 1, MAX_ROWS),
-		})
+		}))
 	return {
 		format = StringName(_string(d.get("format"), 24)), holes = holes, rows = rows, leader = _string(d.get("leader"), 64),
 		summary = _string(d.get("summary"), 120), finished = true,
 	}
+
+
+static func _read_player(d: Dictionary, pars: Dictionary) -> Dictionary:
+	var name := _string(d.get("name"), 40)
+	var scores := _read_scores(d, pars)
+	return {
+		id = _string(d.get("id"), 64), name = name if name != "" else "Player",
+		color = Color(d.color.clamp(), 1.0) if d.get("color") is Color and is_finite(d.color.r + d.color.g + d.color.b) else Color.WHITE,
+		scores = scores, picked_up = d.picked_up.filter(func(n: Variant) -> bool: return n is int and scores.has(n)) if d.get("picked_up") is Array else [],
+	}
+
+
+static func _read_scores(d: Dictionary, pars: Dictionary) -> Dictionary:
+	var out := {}
+	for n: int in pars:
+		var strokes: Variant = d.scores.get(n) if d.get("scores") is Dictionary else null
+		if strokes is int and strokes > 0 and strokes < 1000:
+			out[n] = strokes
+	return out
 
 
 static func _read_stats(d: Dictionary) -> Dictionary:

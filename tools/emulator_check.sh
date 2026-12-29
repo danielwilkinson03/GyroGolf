@@ -99,6 +99,31 @@ covered_by 5-cast-picker "com.android.settings"
 adb shell input keyevent BACK; sleep 3
 check logs
 covered_by 6-share-logs "chooser|resolver"
+adb shell input keyevent BACK; sleep 3
+
+# This build must find a newer version. Until the default branch publishes one, build 83 stands in for it.
+RELEASES=https://github.com/${GITHUB_REPOSITORY:?}/releases/download
+TAG=pr-2; curl -fsIL "$RELEASES/latest/gyrogolf-latest.apk" >/dev/null && TAG=latest
+answers() { adb logcat -d -s godot | grep -oE "\[update\] (newer version|no answer).*"; }
+for _ in 1 2 3; do
+  before=$(answers | wc -l) # a build of the default branch has already looked by itself
+  check "update-$TAG"
+  for _ in $(seq 40); do [ "$(answers | wc -l)" -gt "$before" ] && break; sleep 1; done
+  [ "$(answers | wc -l)" -gt "$before" ] || fail "the search for a newer version never ended"
+  FOUND=$(answers | tail -1)
+  case $FOUND in *"no answer"*) sleep 20 ;; *) break ;; esac
+done
+echo "$FOUND"
+if [[ $FOUND == *"no answer"* ]]; then
+  # GitHub being out of reach, or tired of this shared machine, says nothing about the app.
+  echo "NOT CHECKED: finding a newer version"
+else
+  [[ $FOUND == *"newer version: 0."* ]] || fail "no newer version found"
+  sleep 3; picture 7-update
+  check get-update
+  covered_by 8-update-browser "chrome|browser|resolver"
+  log_has "\[update\] download opened: true" "the download did not open"
+fi
 adb shell cat "/data/data/$APP/files/gyrogolf-log.txt" >"$OUT/gyrogolf-log.txt"
 grep -qF "$MOTION" "$OUT/gyrogolf-log.txt" || fail "the shared log is incomplete"
 adb shell input keyevent BACK; sleep 3

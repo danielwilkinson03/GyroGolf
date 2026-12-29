@@ -194,7 +194,7 @@ static func _check_settings(d: Dictionary) -> Dictionary:
 
 ## The setup screen offers nothing outside this. A gale of a million metres a second would hang the ball flight.
 static func _is_usual_round(c: RoundConfig) -> bool:
-	return Kit.FORMATS.has(c.format) and Kit.WEATHERS.has(c.weather) and c.max_strokes >= 1 and c.max_strokes <= RoundConfig.NO_LIMIT and c.mode == &"round" \
+	return Kit.FORMATS.has(c.format) and Kit.WEATHERS.has(c.weather) and SetupScreen.TIMES.has(c.time_of_day) and c.max_strokes >= 1 and c.max_strokes <= RoundConfig.NO_LIMIT and c.mode == &"round" \
 		and c.mulligans >= 0 and c.mulligans <= 99 and c.gimme_m >= 0.0 and c.gimme_m <= 10.0 and c.own_wind_ms >= 0.0 and c.own_wind_ms <= 40.0 \
 		and absf(c.own_temp_c) <= 60.0 and c.own_rain_mm_h >= 0.0 and c.own_rain_mm_h <= 100.0
 
