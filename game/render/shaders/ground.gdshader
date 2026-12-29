@@ -27,7 +27,7 @@ void vertex() {
 	vec2 grid = VERTEX.xz * 32.0;
 	vec2 p = MODEL_MATRIX[3].xz + VERTEX.xz * size;
 	vec3 cam = CAMERA_POSITION_WORLD;
-	float dist = length(vec3(p.x - cam.x, INSTANCE_CUSTOM.z, p.y - cam.z));       // z: how high the camera is above the ground
+	float dist = length(vec3(p.x - cam.x, (cam.y - ground_height(cam.xz)), p.y - cam.z));
 	float morph = clamp((dist / range - 0.72) / 0.24, 0.0, 1.0);
 	p -= mod(grid, 2.0) * (size / 32.0) * morph;
 	world = vec3(p.x, ground_height(p), p.y);

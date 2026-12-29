@@ -59,13 +59,15 @@ func _init() -> void:
 	# Two layers: every layer draws all the trees again, and four cost more than the rest of the picture.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 85.0
-	sun.directional_shadow_split_1 = 0.18
+	sun.directional_shadow_split_1 = 0.1            # the sharp layer covers the golfer and little more
 	sun.directional_shadow_fade_start = 0.75
 	sun.shadow_normal_bias = 1.2
-	sun.shadow_bias = 0.04
-	sun.shadow_blur = 1.2
+	sun.shadow_bias = 0.1
+	sun.shadow_blur = 1.0
 	add_child(sun)
-	RenderingServer.directional_shadow_atlas_set_size(4096, true)
+	# Overlapping leaves are drawn many times over here, so this size decides what shadows cost: 4096 looks the
+	# same and costs four times as much. Godot rounds anything in between up to 4096.
+	RenderingServer.directional_shadow_atlas_set_size(2048, true)
 
 
 ## For a machine that draws on the processor.
