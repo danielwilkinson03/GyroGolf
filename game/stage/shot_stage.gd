@@ -6,8 +6,8 @@ extends Node3D
 signal flyover_finished
 signal shot_finished                    ## the ball has stopped on screen
 signal shot_time(t: float)              ## each frame while a shot plays, 0 = impact
+signal replay_finished                  ## it ended, was stopped, or made way for the live game
 
-const TEE_HEIGHT := 0.0599          ## centre of a ball sitting on the tee peg
 const FAR := 2500.0
 
 enum Mode { STILL, FLYOVER, ADDRESS, SHOT }
@@ -20,11 +20,10 @@ var _players := {}                      ## id -> PlayerInfo
 var _turn: TurnInfo
 var _guide := AimGuide.new()
 var _golfer := StageGolfer.new()
-var _ball: StageBall
+var _show := ShotShow.new()
 var _others := {}                       ## id -> StageBall
 var _other_spots := {}
-var _tracer := Ribbon.new()
-var _tee_peg: Node3D = preload("res://assets/items/tee_peg.glb").instantiate()
+var _live := Node3D.new()               ## everything but the camera and a replay
 
 var _view := {}                         ## address view being eased towards
 var _take: CameraTrack                  ## the flyover
@@ -35,20 +34,27 @@ var _practice := false
 var _tracks: Array[CameraTrack] = []
 var _planning := -1                     ## worker task id, -1 = none
 var _track: CameraTrack
-var _raised := 0.0                      ## ball height on its tee peg
-var _next_hit := 0
 var _struck := false
 var _holed := false
+
+var _replays: Array[ShotReplay] = []    ## the shots of this hole, oldest first
+var _weather := WeatherState.new()
+var _course_name := ""
+var _replay := ReplayPlayer.new()
+var _replaying := 0                     ## goes up with each replay; a plan that comes too late is dropped
+var _before_replay := {}                ## the view to go back to
+var _work := BackgroundWork.new()
 
 
 func _ready() -> void:
 	camera.near = 0.1
 	camera.far = FAR
 	add_child(camera)
-	add_child(_guide)
-	add_child(_golfer)
-	add_child(_tracer)
-	add_child(_tee_peg)
+	add_child(_live)
+	add_child(_replay)
+	add_child(_work)
+	for node: Node in [_guide, _golfer, _show]:
+		_live.add_child(node)
 	_clear_hole()
 
 
@@ -62,26 +68,40 @@ func set_course(p_course: CourseData) -> void:
 
 
 func handle_event(event_name: StringName, data: Dictionary) -> void:
+	# The live game goes first. Only aiming, which many small events report, can wait for a replay.
+	if event_name not in [&"turn", &"scorecard", &"round_over"] and not (event_name == &"swing_state" and str(data.state) == "idle"):
+		stop_replay()
 	match event_name:
 		&"round":
+			_replays.clear()
+			_weather.from_dict(data.get("weather", {}))
+			_course_name = data.get("course_name", "")
 			_players.clear()
 			for d: Dictionary in data.players:
 				var p: PlayerInfo = PlayerInfo.new().from_dict(d)
 				_players[p.id] = p
 		&"hole":
+			_replays.clear()
+			_weather.from_dict(data.get("weather", {}))
 			_start_flyover(HoleData.new().from_dict(data.hole))
 		&"turn":
 			_show_turn(TurnInfo.new().from_dict(data))
 		&"swing_state":
 			_on_swing_state(StringName(str(data.state)))
 		&"practice", &"shot":
-			_play_shot(ShotResult.new().from_dict(data.shot), event_name == &"practice", float(data.aim_deg))
+			var shot: ShotResult = ShotResult.new().from_dict(data.shot)
+			if event_name == &"shot":
+				_keep(shot, data)
+			_play_shot(shot, event_name == &"practice", float(data.aim_deg))
 		&"outcome":
+			if _replays and data.player_id == _replays[-1].turn.player_id:
+				_replays[-1].outcome = data
 			_react(data)
 
 
 ## Drops whatever is playing without reporting it, when the round ends or moves on.
 func stop() -> void:
+	stop_replay()
 	_finish_planning()
 	_mode = Mode.STILL
 	_shot = null
@@ -91,13 +111,63 @@ func stop() -> void:
 
 ## Tap during a flyover or a flight.
 func skip() -> void:
-	if _mode == Mode.FLYOVER:
+	if replaying():
+		stop_replay()
+	elif _mode == Mode.FLYOVER:
 		_t = _take.end()
 	elif _mode == Mode.SHOT and not _practice:
 		_t = maxf(_t, _shot.duration())
 
 
+## The last shot played on this hole, or null.
+func last_shot() -> ShotReplay:
+	return _replays[-1] if _replays else null
+
+
+## The best shot of this hole by any player, or null if nothing was worth seeing again.
+func best_shot() -> ShotReplay:
+	return ShotReplay.best_of(_replays)
+
+
+func replaying() -> bool:
+	return _replay.visible
+
+
+## Shows a shot again. False if the live game needs the picture now.
+func start_replay(replay: ShotReplay, angle := ReplayDirector.HIGHLIGHT, slow := false) -> bool:
+	if not replay or _mode not in [Mode.STILL, Mode.ADDRESS]:
+		return false
+	_replaying += 1
+	var mine := _replaying
+	var made := {}
+	await _work.run(func() -> void:
+		made.plan = ReplayDirector.plan(replay, angle, slow)
+		made.cues = ReplaySound.cues(replay, made.plan))
+	if mine != _replaying:
+		return false
+	if not replaying():
+		_before_replay = { pos = camera.global_position, dir = -camera.global_basis.z, fov = camera.fov }
+	_live.visible = false
+	_replay.begin(replay, made.plan, made.cues, camera)
+	return true
+
+
+func stop_replay() -> void:
+	_replaying += 1
+	if not replaying():
+		return
+	_replay.end()
+	_live.visible = true
+	_use(_view if _mode == Mode.ADDRESS else _before_replay)
+	replay_finished.emit()
+
+
 func _process(delta: float) -> void:
+	if replaying():
+		_replay.advance(delta, camera)
+		if _replay.finished():
+			stop_replay()
+		return
 	match _mode:
 		Mode.FLYOVER:
 			_t += delta
@@ -107,7 +177,7 @@ func _process(delta: float) -> void:
 				flyover_finished.emit()
 		Mode.ADDRESS:
 			_ease_to_view(delta)
-			_ball.place(course, camera, _turn.ball + Vector3.UP * _raised)
+			_show.show_at(-1.0, camera)
 		Mode.SHOT:
 			_advance_shot(delta)
 	for id: String in _others:
@@ -117,11 +187,7 @@ func _process(delta: float) -> void:
 func _clear_hole() -> void:
 	_guide.hide_all()
 	_golfer.visible = false
-	_tee_peg.visible = false
-	_tracer.mesh = null
-	if _ball:
-		_ball.queue_free()
-		_ball = null
+	_show.clear()
 	_show_others({})
 
 
@@ -137,6 +203,11 @@ func _player(id: String) -> PlayerInfo:
 	return _players.get(id, PlayerInfo.new())
 
 
+## The player's place in the round.
+func _look(id: String) -> int:
+	return maxi(_players.keys().find(id), 0)
+
+
 func _show_turn(turn: TurnInfo) -> void:
 	# The same shot again with a new aim, club or prediction?
 	var same := _turn != null and _mode == Mode.ADDRESS and _turn.player_id == turn.player_id and _turn.stroke == turn.stroke and _turn.ball == turn.ball
@@ -147,34 +218,20 @@ func _show_turn(turn: TurnInfo) -> void:
 		_finish_planning()
 		_shot = null
 		_holed = false
-		_tracer.mesh = null
-		_new_ball(turn.player_id, false)
+		_show.tee_up(course, turn, player.color)
 		_show_others(turn.balls)
 	_mode = Mode.ADDRESS
-	_raised = TEE_HEIGHT if turn.lie == Surface.TEE and turn.setup.club_id == &"DR" else 0.0
-	_tee_peg.visible = _raised > 0.0
-	_tee_peg.position = turn.ball
+	_show.change_setup(turn)
 	_guide.show_turn(course, turn, player.difficulty == &"pro")
 	if changed:
-		_golfer.address(course, player, maxi(_players.keys().find(turn.player_id), 0), turn, not same)
+		_golfer.address(course, player, _look(turn.player_id), turn, not same)
 		_set_view(not same)
 
 
 func _set_view(cut: bool) -> void:
-	var target := _turn.pin
-	if not _turn.putting:
-		target = _turn.ball + Heading.to_dir(_turn.setup.aim_deg) * _turn.distance_m
-		target.y = _turn.pin.y
-	_view = ShotDirector.address(course, _turn.ball, _turn.setup.aim_deg, target, _turn.putting, _player(_turn.player_id).left_handed)
+	_view = ShotDirector.turn_view(course, _turn, _player(_turn.player_id).left_handed)
 	if cut:
 		_use(_view)
-
-
-func _new_ball(id: String, ghost: bool) -> void:
-	if _ball:
-		_ball.queue_free()
-	_ball = StageBall.new(_player(id).color, "", ghost)
-	add_child(_ball)
 
 
 func _show_others(balls: Dictionary) -> void:
@@ -185,7 +242,7 @@ func _show_others(balls: Dictionary) -> void:
 	for id: String in balls:
 		var p := _player(id)
 		_others[id] = StageBall.new(p.color, p.name)
-		add_child(_others[id])
+		_live.add_child(_others[id])
 
 
 func _on_swing_state(state: StringName) -> void:
@@ -204,15 +261,12 @@ func _play_shot(shot: ShotResult, practice: bool, aim_deg: float) -> void:
 	_shot = shot
 	_practice = practice
 	_t = -_golfer.strike()
-	_next_hit = 0
 	_struck = false
 	_holed = shot.outcome == ShotResult.HOLED
 	_mode = Mode.SHOT
-	if practice:
-		_new_ball(_turn.player_id, true)
-	else:
+	if not practice:
 		_guide.hide_all()
-	_set_tracer(practice)
+	_show.play(shot, practice)
 	_track = null
 	_tracks = []
 	if not practice:
@@ -223,6 +277,23 @@ func _play_shot(shot: ShotResult, practice: bool, aim_deg: float) -> void:
 		_planning = WorkerThreadPool.add_task(func() -> void: out.append_array(ShotDirector.plan(on, shot, view, aim_deg, pin)))
 
 
+func _keep(shot: ShotResult, data: Dictionary) -> void:
+	if not _turn or shot.points.is_empty():
+		return
+	var r := ShotReplay.new()
+	r.course = course
+	r.course_name = _course_name
+	r.weather = _weather
+	r.turn = TurnInfo.new().from_dict(_turn.to_dict())
+	r.turn.setup.aim_deg = float(data.aim_deg)
+	r.player = _player(_turn.player_id)
+	r.look = _look(_turn.player_id)
+	r.shot = shot
+	r.swing = SwingResult.new().from_dict(data.swing)
+	r.value = ShotValue.of(r.turn, shot)
+	_replays.append(r)
+
+
 ## Waits for the worker, which needs a few milliseconds and has the whole downswing to finish.
 func _finish_planning() -> void:
 	if _planning >= 0:
@@ -230,40 +301,14 @@ func _finish_planning() -> void:
 		_planning = -1
 
 
-func _set_tracer(ghost: bool) -> void:
-	_tracer.mesh = null
-	if _shot.launch.launch_deg < 1.0:
-		return
-	var points := PackedVector3Array()
-	var times := PackedFloat32Array()
-	var t := 0.0
-	while t < _shot.landing_t:
-		points.append(_shot.position_at(t))
-		times.append(t)
-		t += 0.05
-	points.append(_shot.landing)
-	times.append(_shot.landing_t)
-	_tracer.set_path(points, times)
-	var color := _player(_turn.player_id).color
-	if color.get_luminance() > 0.85:
-		color = Color(1.0, 0.36, 0.12)
-	_tracer.set_param(&"color", Color(color, 0.35 if ghost else 0.9))
-	_tracer.set_param(&"screen_width", 0.004 if ghost else 0.009)
-	_tracer.set_param(&"near_fade", 14.0)
-	_tracer.set_param(&"toward_camera", 0.002)
-	_tracer.set_param(&"head", 0.0)
-	_tracer.set_param(&"fade", 0.0)
-
-
 func _advance_shot(delta: float) -> void:
 	_t += delta
 	if _t < 0.0:
-		_ball.place(course, camera, _turn.ball + Vector3.UP * _raised)
+		_show.show_at(_t, camera)
 		return
 	if not _struck:
 		_struck = true
 		_finish_planning()
-		_strike_effect()
 	if not _practice:
 		var track := ShotDirector.track_at(_tracks, _t)
 		if track != _track:
@@ -272,19 +317,8 @@ func _advance_shot(delta: float) -> void:
 			_golfer.visible = track == _tracks[0] or _shot.total_m < 60.0
 		_use(track.at(_t))
 	shot_time.emit(_t)
+	_show.show_at(_t, camera)
 	var over := _t - _shot.duration()
-	var at := _shot.position_at(_t) + Vector3.UP * _raised * clampf(1.0 - _t * 8.0, 0.0, 1.0)
-	var holed := _shot.outcome == ShotResult.HOLED and over >= 0.0
-	if holed:
-		at.y -= minf(over * 0.6, 0.1)
-	_ball.place(course, camera, at, holed)
-	_ball.visible = over < 0.17 if holed else not (_shot.outcome == ShotResult.WATER and over > 0.0)
-	_tracer.set_param(&"head", _t)
-	# The tracer lingers, then fades once the ball is down.
-	_tracer.set_param(&"fade", clampf((_t - _shot.landing_t - 0.5) / 1.0, 0.0, 1.0))
-	while _next_hit < _shot.hit_times.size() and _shot.hit_times[_next_hit] <= _t:
-		_hit_effect(_shot.hit_kinds[_next_hit], _shot.position_at(_shot.hit_times[_next_hit]))
-		_next_hit += 1
 	if over >= (0.6 if _practice else ShotDirector.HOLD):
 		if _practice:
 			_end_practice()
@@ -295,38 +329,10 @@ func _advance_shot(delta: float) -> void:
 
 
 func _end_practice() -> void:
-	_tracer.mesh = null
 	_shot = null
-	_new_ball(_turn.player_id, false)
+	_show.tee_up(course, _turn, _player(_turn.player_id).color)
 	_mode = Mode.ADDRESS
-	_tee_peg.visible = _raised > 0.0
 	_golfer.swing_state(&"idle")
-
-
-func _strike_effect() -> void:
-	_tee_peg.visible = false
-	if _turn.putting or _turn.lie == Surface.GREEN:
-		return
-	if _turn.lie == Surface.BUNKER:
-		_burst("sand", _turn.ball, 1.0)
-	elif _turn.lie != Surface.TEE:
-		_burst("turf", _turn.ball, 1.0)
-
-
-func _hit_effect(kind: String, at: Vector3) -> void:
-	match kind:
-		"sand", "splash":
-			_burst(kind, at, 0.8)
-		"bounce":
-			if _next_hit == 0 and _shot.carry_m > 40.0:
-				_burst("turf", at, 0.7)
-
-
-func _burst(kind: String, at: Vector3, strength: float) -> void:
-	var b := GroundBurst.make(kind, strength)
-	b.position = at
-	add_child(b)
-	b.emitting = true
 
 
 ## Cuts to the golfer after something worth reacting to; otherwise the picture holds.
