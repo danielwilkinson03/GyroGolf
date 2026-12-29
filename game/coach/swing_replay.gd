@@ -6,7 +6,6 @@ extends Node3D
 ## supplies the hands and body, at the moment where its club has turned as far as the measured one,
 ## and the club in the hands follows the measurement. That makes the club head's path approximate.
 
-const MODEL := preload("res://assets/golfer/golfer.glb")
 const NOW := Color("ffc928")           ## Kit.FLAG
 const BEST := Color("5cc8ff")
 const CLIPS := { &"wood": "driver", &"iron": "iron", &"short": "chip", &"putt": "putt" }
@@ -40,19 +39,23 @@ class Drawn:
 
 
 func _init() -> void:
-	_model = MODEL.instantiate()
-	add_child(_model)
-	_player = _model.find_children("*", "AnimationPlayer", true, false)[0]
-	_skeleton = _model.find_children("*", "Skeleton3D", true, false)[0]
-	# Drawn in a small window of its own, close up.
-	for mesh: MeshInstance3D in _model.find_children("*_1", "MeshInstance3D", true, false) + _model.find_children("*_2", "MeshInstance3D", true, false):
-		mesh.visible = false
 	add_child(_ground())
 	var ball: Node3D = (load("res://assets/items/ball.glb") as PackedScene).instantiate()
 	add_child(ball)
 
 
-## `best` may be null. Call when this is in the tree.
+## Who swings, and the colour of their ball. Call first, when this is in the tree.
+func dress(look: GolferLook, ball: Color) -> void:
+	if _model:
+		_model.free()
+	_model = Golfer.create(look.body)
+	add_child(_model)
+	_model.put_on(look, ball)
+	_player = _model.find_children("*", "AnimationPlayer", true, false)[0]
+	_skeleton = _model.find_children("*", "Skeleton3D", true, false)[0]
+
+
+## `best` may be null.
 func show_swings(swing: SwingRecord, path: SwingPath, best: SwingPath, left_handed: bool, best_back_deg := 0.0) -> void:
 	for old in _swings:
 		old.club.queue_free()

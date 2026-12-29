@@ -13,7 +13,7 @@ const MAX_PEOPLE := 12
 const ENOUGH := 5
 const KINDS: Array[StringName] = [&"wood", &"iron", &"short", &"putt"]
 
-## key -> { name, level, left_handed, swings: Array[SwingRecord] oldest first, last: Replay, best: { kind: Replay } }.
+## key -> { name, level, left_handed, look: GolferLook as worn, color, swings: Array[SwingRecord] oldest first, last: Replay, best: { kind: Replay } }.
 ## The person who swung last comes last.
 var people := {}
 
@@ -52,7 +52,8 @@ func forget_guests() -> void:
 			people.erase(k)
 
 
-## `path` may be null when the movement wasn't recorded.
+## `path` may be null when the movement wasn't recorded. `player.look` is what their golfer wears, also
+## when they haven't designed one.
 func add(player: PlayerInfo, swing: SwingRecord, path: SwingPath) -> void:
 	var k := key(player.name)
 	var person: Dictionary = people.get(k, _new_person(player.name))
@@ -63,6 +64,8 @@ func add(player: PlayerInfo, swing: SwingRecord, path: SwingPath) -> void:
 	person.name = player.name
 	person.level = player.level
 	person.left_handed = player.left_handed
+	person.look = player.look
+	person.color = player.color
 	person.swings.append(swing)
 	_trim(person.swings, swing)
 	if not path or not path.usable():
@@ -138,7 +141,7 @@ func to_dict() -> Dictionary:
 		var best := {}
 		for kind: StringName in p.best:
 			best[kind] = p.best[kind].to_dict()
-		out[k] = { name = p.name, level = p.level, left_handed = p.left_handed, swings = p.swings.map(func(s: SwingRecord) -> Dictionary: return s.to_dict()),
+		out[k] = { name = p.name, level = p.level, left_handed = p.left_handed, look = p.look.to_dict(), color = p.color, swings = p.swings.map(func(s: SwingRecord) -> Dictionary: return s.to_dict()),
 			last = p.last.to_dict() if p.last else {}, best = best }
 	return { version = VERSION, people = out }
 
@@ -164,6 +167,13 @@ static func from_dict(d: Dictionary) -> SwingBook:
 		if p.get("level") in BallPhysics.LEVEL_SPEED:
 			person.level = StringName(p.level)
 		person.left_handed = p.get("left_handed") is bool and p.left_handed
+		if p.get("look") is Dictionary:
+			person.look.from_dict(p.look)
+			for part: String in person.look.to_dict():
+				if person.look.get(part) is Color:
+					person.look.set(part, _safe(person.look.get(part)))
+		if p.get("color") is Color:
+			person.color = _safe(p.color)
 		person.last = Replay.from_dict(p.get("last"))
 		if p.get("best") is Dictionary:
 			for kind in KINDS:
@@ -185,13 +195,17 @@ static func open(piece := PIECE) -> SwingBook:
 
 static func _new_person(name: String) -> Dictionary:
 	var none: Array[SwingRecord] = []
-	return { name = name, level = &"amateur", left_handed = false, swings = none, last = null, best = {} }
+	return { name = name, level = &"amateur", left_handed = false, look = Golfer.stock(0), color = Color.WHITE, swings = none, last = null, best = {} }
 
 
 static func _trim(list: Array[SwingRecord], added: SwingRecord) -> void:
 	var same := list.filter(func(s: SwingRecord) -> bool: return s.club == added.club and s.is_full() == added.is_full())
 	if same.size() > PER_CLUB:
 		list.erase(same[0])
+
+
+static func _safe(c: Color) -> Color:
+	return Color(c.clamp(), 1.0) if is_finite(c.r) and is_finite(c.g) and is_finite(c.b) else Color.WHITE
 
 
 static func _mean(values: Array) -> float:
