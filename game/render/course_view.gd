@@ -136,9 +136,9 @@ func show_hole(hole: HoleData) -> void:
 func set_quality(level: StringName) -> void:
 	_quality = level
 	var step := maxi([&"low", &"medium", &"high"].find(level), 0)
-	# Every phone with a proper graphics chip runs on Vulkan. OpenGL means an emulator drawing on the processor,
-	# which would need seconds for one full picture.
-	var plain := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	# Every phone with a proper graphics chip runs on Vulkan, and a browser always on OpenGL. OpenGL in the app
+	# means an emulator drawing on the processor, which would need seconds for one full picture.
+	var plain := RenderingServer.get_current_rendering_method() == "gl_compatibility" and not OS.has_feature("web")
 	if plain:
 		step = 0
 		if is_inside_tree():
