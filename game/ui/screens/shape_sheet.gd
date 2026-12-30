@@ -39,7 +39,8 @@ func _reset() -> void:
 		_sliders[key].value = 0.0
 
 
-func handle_event(name: StringName, _data: Dictionary) -> void:
-	# The controls beside this stay live, so a swing can start while it is open.
-	if name in [&"swing_state", &"shot", &"hole"]:
+func handle_event(name: StringName, data: Dictionary) -> void:
+	# The controls beside this stay live, so a swing can start while it is open. Every change to the
+	# shot is answered with "idle", which must not close it.
+	if name in [&"shot", &"hole"] or (name == &"swing_state" and StringName(data.state) != &"idle"):
 		ui.close(self)
