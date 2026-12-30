@@ -17,7 +17,8 @@ Each folder belongs to one piece of work. Change only your own folder; if you ne
 | `weather/` | `WeatherService` | Live conditions and presets |
 | `render/`, `assets/`, `/art/` | `CourseView` | Ground, grass, trees, water, sky, rain, and all models and materials, including the golfer |
 | `stage/` | `ShotStage` | Cameras, balls, tracer, aim line, flyover, placing and animating the golfer |
-| `ui/` | `GameUi` | Every menu, read-out and screen |
+| `ui/` | `GameUi` | Every menu, read-out and screen on the phone |
+| `tv/` | `TvScreen`, `TvHud` | The widescreen picture for a TV, and the read-outs on it |
 | `audio/` | `GameAudio` | Sound effects, the talking caddie, the commentator and the music |
 | `net/` | `Session` | Several phones in one round |
 | `practice/` | `Practice`, `PracticeBook`, `PracticePanel`, `PracticeScenery` | Driving range, putting green, contests, daily challenge: everything played with a `RoundConfig.mode` other than `round` |
@@ -77,8 +78,10 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - Swing signs: face + is open, path + is in-to-out, already mirrored for left-handers.
 
 ## Main decisions
-- **Casting is Android's own screen casting.** The app opens the system picker, and the TV shows a copy of the phone's screen. It works with any TV that has Google Cast and needs no TV app or fees. The TV picture lags slightly, so timing cues (vibration, sound, meter) happen on the phone.
-- **The phone stays upright.** Every screen is laid out for an upright phone (`GameUi.CANVAS`). While a TV shows the game, the picture turns wide whenever there is nothing to press: the flyover, the swing and the ball's flight (`GameUi.turn_picture`). Only screens marked `to_watch` and those moments need a wide layout. `StageCamera` fits planned views to either shape. A separate wide picture for the TV would need Android to offer the app a second display, which casting may not do; the log's "[cast] screens" line shows it.
+- **Two ways to play: on the phone, or on a TV with the phone as the remote** (`GameSettings.play_on_tv`). Casting is Android's own: the app opens the system picker, and it needs no TV app or fees. Android then offers most TVs as a second screen, and the game draws its own widescreen picture there (`TvPicture.kt`). The phone shows only what aiming and swinging need. The TV lags slightly, so timing cues (vibration, and the detector's own clock) stay on the phone. Sound follows Android's casting.
+- **How the picture gets to the TV:** `App` moves the course and everything on it into `TvScreen.screen`, so it is drawn once, not twice. `tv_pack.gdshader` packs the finished picture to a third of its size, it is read back without waiting, and the plugin draws it on the TV's screen. Moving waits while a course is being built, and ends a replay. The log's "[tv] N pictures a second" says how well it goes.
+- **A TV that can only copy the phone** gets the upright phone picture, as does a screen recording. The log's "[cast] screens" line says "own picture" for a TV that can do better.
+- **The phone stays upright, always.** Nothing turns, in either way of playing. Every phone screen is laid out for an upright phone (`GameUi.CANVAS`), and with `GameUi.remote` on it leaves out what the TV shows. `TvHud` reads the same events as `GameUi`, so a new read-out for the course needs a place in both. `StageCamera` fits planned views to either shape.
 - **The swing is measured on the phone that swings.** Motion samples carry the sensor's own time stamps, are collected on their own thread, and are handed over in batches. A slow frame delays a sample but never changes or drops it. `MotionQueue.kt` is that hand-over.
 - **Multiplayer is several phones on one Wi-Fi or hotspot, or passing one phone around.** The host's phone runs `Game` and is the one that casts. Up to 4 players.
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.

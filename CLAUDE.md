@@ -1,5 +1,5 @@
 # GyroGolf
-Golf game that runs entirely in one Android app: the phone is the club, runs the game and draws it, and casts to any TV that supports casting. It plays imported real courses in live weather, with multiplayer. Tested on a Pixel 9 Pro.
+Golf game that runs entirely in one Android app: the phone is the club, runs the game and draws it, either on its own upright screen or as a widescreen picture on a TV it casts to, with the phone as the remote. It plays imported real courses in live weather, with multiplayer. Tested on a Pixel 9 Pro.
 
 **Read `docs/ARCHITECTURE.md` before changing code.** It says which folder belongs to which piece and how the pieces talk. The old game is only in the git history (commit 9dd218f, `shared/` and `godot/`): look there for ideas and known bugs, don't copy its structure.
 
@@ -7,6 +7,7 @@ Golf game that runs entirely in one Android app: the phone is the club, runs the
 Godot is downloaded on first use; nothing else to install.
 - Test: `tools/test.sh`, or `tools/test.sh swing` for the test files whose name contains "swing". Run before every commit.
 - See it working: `tools/screenshots.sh [out-dir]` opens the real app, plays a shot and saves pictures. Look at them.
+- See the real app played on a TV: `res://tests/tv_pictures.tscn -- <existing out-dir>`, run like any scene, below. It unpacks the very bytes the TV gets and checks their colours. Run it after changing `tv/`.
 - See round options in the real app: run the scene `res://tests/options_pictures.tscn -- <existing out-dir>`. It plays a sunset scramble with moved flags and takes a mulligan.
 - See the cameras: `tools/shots.sh [out-dir] [flyover drive approach bunker putt]` saves pictures and a clip. Look at them after changing `stage/` or models.
 - See a replay: `tools/replay_pictures.sh out-dir [drive|approach|putt] [angle] [slow|normal]` films one with the game's own video code. Look at the frames after changing `stage/replay_*`.
@@ -14,7 +15,7 @@ Godot is downloaded on first use; nothing else to install.
 - See the course: `tools/render_views.sh out-dir [views] [weathers] [course file] [hole]` saves pictures from typical spots and prints the drawing cost. `DATE=2026-10-25,2027-01-10` in front shows other seasons; the `crowd` views need a closing hole. Look at them after changing `render/` or `assets/nature/`; the views and weathers are listed in `game/tests/render_views.gd`.
 - See the practice ground (needs a screen, like any scene below): `res://tests/range_view.tscn -- <out-dir>`. Look at the pictures after changing `practice/practice_ground.gd` or `practice_scenery.gd`.
 - Rebuild trees, grass, ground and skies: the scripts in `art/nature/`, with Python 3.13 and `pip install bpy numpy pillow scipy`. Run `fetch.py` first; each script's first lines say what it makes. Change the script, not the model files.
-- See every screen and menu (add yours in `game/tests/gallery_<piece>.gd`): `tools/ui_pictures.sh [out-dir] [name]` saves each one upright, and the ones that turn wide for a TV at TV size too, and reports anything cut off, overlapping or too small to tap.
+- See every screen and menu (add yours in `game/tests/gallery_<piece>.gd`): `tools/ui_pictures.sh [out-dir] [name]` saves each one as played on the phone, and as played on a TV (the TV's picture and the phone as its remote), and reports anything cut off, overlapping or too small to tap.
 - See the scorecard picture players share: run `res://tests/card_picture.tscn -- <out-dir>` like any scene, below.
 - Try a real course import (needs internet): `"$GODOT" --headless --path game -s res://tests/import_tool.gd -- <out-dir> "course name"` after `source tools/env.sh`. It saves the course and a picture from above, and an automated golfer plays every hole. Look at the picture after changing `importer/`.
 - Add a course that the map has only an outline of, or fix one it has wrong: `art/courses/trace.py` traces holes from public laser surveys and aerial photos (its first lines say how), then `game/tests/bake_course.gd` builds the course file. Check hole lengths against the printed scorecard and look at both pictures. Never invent a hole.
