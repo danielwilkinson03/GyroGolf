@@ -226,16 +226,29 @@ func set_remote(on: bool) -> void:
 		_page.refresh()
 	elif _page is HomeScreen:
 		_page.refresh()
+	for sheet: UiScreen in _sheets:
+		if sheet is PauseSheet:
+			sheet.refresh()
 
 
 ## The two ways to play. Without a TV to play on yet, Android's own picker opens to choose one.
 func mode_choice() -> Control:
-	return Kit.choice({ false: "This phone", true: "TV" }, remote, func(tv: bool) -> void:
-		if settings.play_on_tv != tv:
-			settings.play_on_tv = tv
-			save_settings()
-		if tv and not remote:
-			command.emit(&"cast", {}))
+	var choice := Kit.choice({ false: "This phone", true: "TV" }, remote, func(_tv: bool) -> void: pass)
+	(choice.get_child(0) as Button).pressed.connect(_play_on.bind(false))
+	(choice.get_child(1) as Button).pressed.connect(func() -> void:
+		if not remote:
+			# It stays on the phone until a TV has really come.
+			(choice.get_child(0) as Button).button_pressed = true
+		_play_on(true))
+	return choice
+
+
+func _play_on(tv: bool) -> void:
+	if settings.play_on_tv != tv:
+		settings.play_on_tv = tv
+		save_settings()
+	if tv and not remote:
+		command.emit(&"cast", {})
 
 
 func close_all() -> void:

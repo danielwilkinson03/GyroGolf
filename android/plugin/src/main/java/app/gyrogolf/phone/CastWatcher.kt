@@ -51,6 +51,11 @@ class CastWatcher(private val activity: Activity, private val onChange: (Boolean
         if (Build.VERSION.SDK_INT >= 35) windows.removeScreenRecordingCallback(captureCallback)
     }
 
+    /** The TV refused the picture. The next check offers it again, as when the player picks it once more. */
+    fun forgetTv() {
+        tv = null
+    }
+
     fun check() {
         val route = router.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_VIDEO)
         val remote = route?.playbackType == MediaRouter.RouteInfo.PLAYBACK_TYPE_REMOTE

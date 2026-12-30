@@ -6,6 +6,12 @@ var _count: Button
 
 func build() -> void:
 	backing(Color(Kit.INK, 0.95))
+	refresh()
+
+
+## Also when a TV comes or goes: the remote reaches some things only from here.
+func refresh() -> void:
+	Kit.clear(body)
 	var left := Kit.column([], 0)
 	left.add_child(_item("Keep playing", back))
 	if not ui.card.is_empty():

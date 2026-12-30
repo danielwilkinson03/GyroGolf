@@ -100,11 +100,23 @@ func test_a_tv_can_come_and_go_during_a_round() -> void:
 	check(hud.show_now == TvHud.Show.TITLE, "an old round is forgotten")
 
 
+func test_the_pause_menu_follows_the_tv() -> void:
+	var g := await _gallery()
+	g.show_scene("pause")
+	check(not _seen(g).contains("Aim on the map"), "on the phone the map is on the play screen")
+	g.ui.set_remote(true)
+	check(_seen(g).contains("Aim on the map"), "on the remote it is here: " + _seen(g))
+	g.ui.set_remote(false)
+	check(not _seen(g).contains("Aim on the map"), "and back")
+
+
 func test_choosing_where_to_play() -> void:
 	var g := await _gallery()
 	g.show_scene("home")
 	g.press("TV")
 	check(g.ui.settings.play_on_tv and g.sent.any(func(c: Array) -> bool: return c[0] == &"cast"), "without a TV the picker opens")
+	var phone: Button = g.ui.page().find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "This phone")[0]
+	check(phone.button_pressed, "and it says phone until a TV comes")
 	g.sent.clear()
 	g.ui.set_remote(true)
 	g.press("This phone")

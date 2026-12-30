@@ -129,18 +129,28 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
         val display = cast?.tv ?: return
         if (tv != null || !resumed) return
         try {
-            tv = TvPicture(a, display, width, height).also { it.show() }
+            tv = TvPicture(a, display, width, height).also { picture ->
+                // Some Android versions close it by themselves, for example when the TV changes its resolution.
+                picture.setOnDismissListener {
+                    if (tv === picture) {
+                        tv = null
+                        showTv()
+                    }
+                }
+                picture.show()
+            }
         } catch (e: WindowManager.InvalidDisplayException) {
             // The TV went away this moment, or refuses. The game goes back to the phone.
             Log.w("GyroGolf", "no picture on the TV", e)
-            tv = null
+            cast?.forgetTv()
             send(TV, false)
         }
     }
 
     private fun hideTv() {
-        tv?.dismiss()
+        val old = tv
         tv = null
+        old?.dismiss()
     }
 
     @UsedByGodot
