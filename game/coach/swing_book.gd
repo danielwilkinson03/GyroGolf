@@ -5,7 +5,8 @@ extends RefCounted
 ## kept the name the game gave them could be anyone next time, so their swings are never saved.
 
 const PIECE := "swings"
-const VERSION := 1
+## Before 2, putts were measured on another scale, so they are left out.
+const VERSION := 2
 ## The newest swings kept with each club, full ones and others apart: distances and advice should be about today's swing.
 const PER_CLUB := 20
 const MAX_PEOPLE := 12
@@ -153,6 +154,8 @@ static func from_dict(d: Dictionary) -> SwingBook:
 	var saved: Variant = d.get("people")
 	if not saved is Dictionary:
 		return book
+	var version: Variant = d.get("version")
+	var old_putts: bool = not version is int or version < 2
 	for k: Variant in saved:
 		var p: Variant = saved[k]
 		if book.people.size() >= MAX_PEOPLE or not p is Dictionary or not p.get("name") is String or not p.get("swings") is Array:
@@ -161,7 +164,7 @@ static func from_dict(d: Dictionary) -> SwingBook:
 		var person := _new_person(name)
 		for s: Variant in p.swings.slice(-2 * PER_CLUB * Clubs.ORDER.size()):
 			var swing: SwingRecord = SwingRecord.new().from_dict(s) if s is Dictionary else null
-			if swing and swing.usable():
+			if swing and swing.usable() and not (old_putts and swing.kind == &"putt"):
 				person.swings.append(swing)
 				_trim(person.swings, swing)
 		if p.get("level") in BallPhysics.LEVEL_SPEED:
@@ -175,10 +178,12 @@ static func from_dict(d: Dictionary) -> SwingBook:
 		if p.get("color") is Color:
 			person.color = _safe(p.color)
 		person.last = Replay.from_dict(p.get("last"))
+		if old_putts and person.last and person.last.swing.kind == &"putt":
+			person.last = null
 		if p.get("best") is Dictionary:
 			for kind in KINDS:
 				var best := Replay.from_dict(p.best.get(kind))
-				if best:
+				if best and not (old_putts and best.swing.kind == &"putt"):
 					person.best[kind] = best
 		book.people[key(name)] = person
 	return book
