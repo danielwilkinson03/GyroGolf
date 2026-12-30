@@ -86,14 +86,19 @@ func is_counting() -> bool:
 
 
 ## For the round being played, on this phone only. Leaving it out takes back what it unlocked,
-## and counting it after all gives that again.
+## unless a finished round earned it as well, and counting it after all gives that again.
 func count_round(on: bool) -> void:
 	_recorder.set_counts(on)
 	if not _recorder.unlocked().is_empty():
+		var elsewhere := {}
+		if not on:
+			for r in rounds:
+				for id in Achievements.from_holes(r):
+					elsewhere[id] = true
 		for id: String in _recorder.unlocked():
 			if on:
 				earned.get_or_add(id, int(Time.get_unix_time_from_system()))
-			else:
+			elif not elsewhere.has(id):
 				earned.erase(id)
 		Store.save_piece(ACHIEVEMENTS, earned)
 	_keep_progress()

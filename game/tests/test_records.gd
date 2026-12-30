@@ -655,6 +655,19 @@ func test_leaving_a_round_out_takes_back_what_it_unlocked() -> void:
 	records.queue_free()
 
 
+func test_leaving_a_round_out_keeps_what_another_round_earned() -> void:
+	var records := _records()
+	records.owner_id = "p1"
+	# The first round unlocks it, is left halfway, and another one with the same feat is finished.
+	_play_round(records, "1000-00aa")
+	_play_round(records, "2000-00aa")
+	_end_round(records)
+	records.handle_event(&"round", { id = "1000-00aa", course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = [{ id = "p1", difficulty = &"normal", level = &"amateur", tee_index = 0 }] })
+	records.count_round(false)
+	check(records.earned.has("ace"), "the finished round earned it too")
+	records.queue_free()
+
+
 func test_restarts_a_phone_missed_and_what_they_unlocked() -> void:
 	var records := _records()
 	records.owner_id = "p1"

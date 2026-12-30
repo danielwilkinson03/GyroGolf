@@ -42,6 +42,12 @@ func _ready() -> void:
 	RenderingServer.frame_post_draw.connect(_fetch)
 
 
+## The game starts again after a backup is restored, and a picture without a sender would stay on the TV.
+func _exit_tree() -> void:
+	if on:
+		stop()
+
+
 func start() -> void:
 	# OpenGL means an emulator drawing on the processor, which can't keep up with a full picture.
 	var size := SIZE if RenderingServer.get_rendering_device() else SIZE / 3

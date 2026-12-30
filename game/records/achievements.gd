@@ -55,7 +55,12 @@ static func from_hole(stats: Dictionary, par: int) -> Array[String]:
 ## Ids earned by the newest round, also counting its holes.
 static func from_round(rounds: Array[RoundRecord]) -> Array[String]:
 	var r := rounds[0]
-	var out := _earned("round", r) + _earned("career", rounds)
+	return _earned("round", r) + _earned("career", rounds) + from_holes(r)
+
+
+## Ids earned by the single holes of a finished round.
+static func from_holes(r: RoundRecord) -> Array[String]:
+	var out: Array[String] = []
 	for h: Dictionary in r.played():
 		if r.stats.has(h.number):
 			for id in from_hole(r.stats[h.number], h.par):

@@ -60,3 +60,13 @@ func test_a_round_moves_between_phone_and_tv() -> void:
 	Engine.time_scale = 1.0
 	app.queue_free()
 	await tree.process_frame
+
+
+func test_the_tv_is_let_go_when_the_game_starts_again() -> void:
+	var app := _app()
+	_tv(true)
+	check(app.tv.on, "on the TV")
+	remove_child(app)
+	check(not app.tv.on, "no picture is left behind")
+	app.free()
+	_tv(false)

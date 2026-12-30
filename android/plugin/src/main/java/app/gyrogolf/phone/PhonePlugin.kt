@@ -120,7 +120,8 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
 
     private fun onTv(there: Boolean) {
         if (there) showTv() else hideTv()
-        send(TV, there)
+        // A TV that has just refused the picture is not there after all.
+        send(TV, there && cast?.tv != null)
     }
 
     private fun showTv() {
