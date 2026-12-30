@@ -1,6 +1,8 @@
 class_name PauseSheet
 extends UiScreen
 
+var _count: Button
+
 
 func build() -> void:
 	backing(Color(Kit.INK, 0.95))
@@ -24,6 +26,12 @@ func build() -> void:
 	left.add_child(_item("Swing coach", func() -> void: ui.open(CoachScreen.new())))
 	left.add_child(_item("How to play", func() -> void: ui.open(HelpSheet.new(0))))
 	left.add_child(_item("Settings", func() -> void: ui.open(SettingsSheet.new())))
+	if ui.records.is_following():
+		_count = _item("", _switch_count)
+		_name_count()
+		left.add_child(_count)
+	if ui.leads() and ui.config.mode not in Practice.GROUNDS:
+		left.add_child(_item("Restart round" if ui.config.mode == Practice.ROUND else "Start again", _restart))
 	left.add_child(_item("Leave practice" if ui.config.mode in Practice.GROUNDS else "Leave round", _leave))
 	var people := Kit.column([Kit.label(ui.course_name, "Heading")], 12)
 	if ui.course and ui.course.attribution != "":
@@ -49,6 +57,21 @@ func _ask(title: String, text: String, yes: String, command: StringName) -> void
 	ui.open(ConfirmSheet.new(title, text, yes, func() -> void:
 		send(command)
 		ui.close(self)))
+
+
+func _name_count() -> void:
+	_count.text = "Don't count this round" if ui.records.is_counting() else "Count this round again"
+
+
+func _switch_count() -> void:
+	ui.records.count_round(not ui.records.is_counting())
+	_name_count()
+	ui.notice("This round counts toward your stats and achievements." if ui.records.is_counting() else "This round won't count toward your stats and achievements.")
+
+
+func _restart() -> void:
+	var text := "Everyone goes back to the start with a clean card." if ui.players.size() > 1 else "You go back to the start with a clean card."
+	ui.open(ConfirmSheet.new("Start this round again?" if ui.config.mode == Practice.ROUND else "Start again?", text + " The scores so far are lost.", "Restart", func() -> void: send(&"restart_round")))
 
 
 func _leave() -> void:

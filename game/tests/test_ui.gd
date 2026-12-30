@@ -498,6 +498,9 @@ func test_swing_while_reconnecting_is_not_lost_silently() -> void:
 	app.detector.disarm()
 	app._show(&"turn", t.to_dict())
 	check(play.mode == PlayScreen.Mode.AIM, "and when it was sent but never arrived")
+	swinging.call()
+	app._show(&"hole", { hole = DemoCourse.build().holes[0].to_dict(), index = 0, count = 3 })
+	check(not app.detector.armed, "a restart by the host puts the club down")
 
 
 func test_others_playing_does_not_stop_a_calibration() -> void:
@@ -611,3 +614,100 @@ func test_courses_with_holes_missing() -> void:
 	g.sent.clear()
 	g.press("Tee off")
 	check(g.sent.pop_back()[1].config.holes == PackedInt32Array([9]), "hole 9 alone")
+
+
+## Waits until this stroke of the hole can be played.
+func _at_stroke(app: App, stroke: int) -> bool:
+	return await wait_until(func() -> bool:
+		var play := app.ui.page() as PlayScreen
+		return play and play.mode == PlayScreen.Mode.AIM and play.turn.stroke == stroke and not play.turn.preview.is_empty(), 60.0)
+
+
+func test_restart_a_round() -> void:
+	DirAccess.remove_absolute(App.ROUND_PATH)
+	var app := await _app()
+	app.ui.command.emit(&"start_round", { config = { course_id = "demo", holes = PackedInt32Array([2, 3]), mulligans = 3 }, players = [] })
+	check(await _at_stroke(app, 1), "on the tee")
+	var old := app.game
+	var first := old.rules.id
+	Engine.time_scale = 8.0
+	check(_press(app, "Test swing") and await _at_stroke(app, 2), "second shot")
+	check(_press(app, "Pause") and _press(app, "Don't count this round") and _press(app, "Restart round"), "asked for")
+	check(app.game == old and _press(app, "Restart"), "after a question")
+	check(app.game != old and app.ui.top() is PlayScreen, "back on the course at once")
+	check(app.game.rules.id != first and app.game.rules.hole().number == 2 and app.game.rules.config.mulligans == 3, "a new round with the same holes and options")
+	check(await _at_stroke(app, 1) and app.game.rules.scores.p1.is_empty(), "with a clean card")
+	check(not app.records.is_counting(), "still left out of the stats")
+	check(Store.read(App.ROUND_PATH).get("id") == app.game.rules.id, "leaving now resumes the new round")
+	var unfinished := Store.read(Records.PROGRESS)
+	check(unfinished.has(app.game.rules.id) and not unfinished.has(first), "the old one is forgotten")
+
+	# With a shot in the air: nothing of the old round may reach the new one.
+	check(_press(app, "Test swing") and await wait_until(func() -> bool: return app.game.phase == Game.Phase.FLYING, 20.0), "in the air")
+	app.ui.command.emit(&"restart_round", {})
+	app.ui.command.emit(&"restart_round", {})
+	check(await _at_stroke(app, 1), "back on the tee")
+	await tree.create_timer(Game.OUTCOME_SECONDS * 2.0).timeout
+	check(app.game.turn.stroke == 1 and app.game.phase == Game.Phase.AIMING, "and nothing arrives late")
+	app.ui.command.emit(&"leave_round", {})
+
+	# Contests and the daily challenge start again too, in the weather of the day.
+	for config: Dictionary in [{ course_id = "demo", mode = &"closest", weather = &"calm" }, { mode = &"daily", day = "2027-01-02" }]:
+		app.ui.command.emit(&"start_round", { config = config, players = [] })
+		check(await _at_stroke(app, 1), "%s begins" % config.mode)
+		var weather := app.game.weather.to_dict()
+		old = app.game
+		check(_press(app, "Pause") and _press(app, "Start again") and _press(app, "Restart") and app.game != old, "%s starts again" % config.mode)
+		check(await _at_stroke(app, 1) and app.game.weather.to_dict() == weather, "in the same weather")
+		app.ui.command.emit(&"leave_round", {})
+	Engine.time_scale = 1.0
+
+
+func test_restart_without_someone_who_left() -> void:
+	var app := await _app()
+	var players := []
+	for i in 4:
+		var p := PlayerInfo.new()
+		p.name = "P%d" % i
+		players.append(p.to_dict())
+	app.ui.command.emit(&"start_round", { config = { course_id = "demo", format = &"best_ball", teams = PackedInt32Array([0, 0, 1, 1]) }, players = players })
+	check(await wait_until(func() -> bool: return app.game != null, 60.0), "started")
+	app.ui.command.emit(&"remove_player", { id = "p1" })
+	app.ui.command.emit(&"restart_round", {})
+	check(app.game.rules.teams == { "p2": 0, "p3": 1, "p4": 1 }, "the others keep their teams: %s" % app.game.rules.teams)
+	app.ui.command.emit(&"leave_round", {})
+
+
+func test_only_the_leader_restarts() -> void:
+	var g := await _gallery()
+	for hosting: bool in [true, false]:
+		g.show_scene("tee")
+		g.lobby(hosting, "a" if hosting else "b")
+		g.start_hole(3)
+		g.turn()
+		g.ui.open(PauseSheet.new())
+		check(_has_button(g, "Restart round") == hosting, "host %s" % hosting)
+
+
+func test_leaving_a_round_out_is_chosen_each_time() -> void:
+	var g := await _gallery()
+	g.menu()
+	g.ui.show_page(SetupScreen.new("big"))
+	g.press("Don't count it")
+	g.press("Tee off")
+	check(g.sent.pop_back()[1].config.counts == false, "chosen")
+	g.ui.show_page(SetupScreen.new("big"))
+	g.press("Tee off")
+	check(g.sent.pop_back()[1].config.counts == true, "the next round counts again")
+
+
+func test_reset_asks_first() -> void:
+	var g := await _gallery()
+	g.show_scene("scores_rounds")
+	g.press("Reset stats")
+	check(g.ui.records.rounds.size() > 0, "nothing happens before the answer")
+	g.press("Cancel")
+	check(g.ui.records.rounds.size() > 0, "or after a no")
+	g.press("Reset stats")
+	g.press("Reset")
+	check(g.ui.records.rounds.is_empty() and g.ui.records.earned.is_empty() and g.ui.top() is HistoryScreen, "gone")

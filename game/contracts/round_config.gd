@@ -17,6 +17,9 @@ var attempts := 3
 var day := ""
 ## The tournament this round belongs to, "" for none.
 var event := ""
+## Whether it goes into each phone's stats and achievements. A player can still change that for their
+## own phone while playing.
+var counts := true
 
 ## Shots each player may take again in this round.
 var mulligans := 0

@@ -26,6 +26,15 @@ static func scenes(g: UiGallery) -> Dictionary:
 			g.ui.open(HistoryScreen.new())
 			g.ui.open(RoundSheet.new(g.ui.records.rounds[0]))
 			g.ui.top()._ask(),
+		"scores_reset": func() -> void:
+			g.ui.open(HistoryScreen.new())
+			g.ui.open(HistoryScreen.reset_question(g.ui)),
+		"pause_uncounted": func() -> void:
+			_pause(g)
+			g.press("Don't count this round"),
+		"restart": func() -> void:
+			_pause(g)
+			g.press("Restart round"),
 		"backup": func() -> void: g.ui.open(BackupSheet.new()),
 		"backup_done": func() -> void:
 			g.ui.open(BackupSheet.new())
@@ -38,6 +47,15 @@ static func scenes(g: UiGallery) -> Dictionary:
 				_history(g)
 			all[name].call()
 	return out
+
+
+## Paused in a round that this phone is following.
+static func _pause(g: UiGallery) -> void:
+	g.start_hole()
+	g.ui.records.owner_id = "a"
+	g.ui.records.handle_event(&"round", { id = "1000-00aa", course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = g.people(1) })
+	g.turn()
+	g.press("Pause")
 
 
 ## Made-up rounds that slowly get better, and a few achievements.

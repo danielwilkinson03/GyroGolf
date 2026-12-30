@@ -37,6 +37,8 @@ func build() -> void:
 	backing()
 	var picked := _config.course_id
 	_config.from_dict(ui.settings.last_round.to_dict())
+	# Chosen for each round, or stats would quietly stop growing.
+	_config.counts = true
 	if picked != "":
 		_config.course_id = picked
 	for c: Dictionary in ui.courses:
@@ -93,6 +95,7 @@ func _show_options() -> void:
 	_options.add_child(Kit.setting("Mulligans", Kit.choice(MULLIGANS, _config.mulligans, func(v: int) -> void: _config.mulligans = v)))
 	_options.add_child(Kit.setting("Gimmes", Kit.choice(_gimme_choices(), _config.gimme_m, func(v: float) -> void: _config.gimme_m = v)))
 	_options.add_child(Kit.setting("Pick up after", Kit.choice({ 6: "6 strokes", 8: "8", 10: "10", RoundConfig.NO_LIMIT: "Never" }, _config.max_strokes, func(v: int) -> void: _config.max_strokes = v)))
+	_options.add_child(Kit.setting("Stats and achievements", Kit.choice({ true: "Count this round", false: "Don't count it" }, _config.counts, func(v: bool) -> void: _config.counts = v)))
 
 
 func _hole_picker() -> Control:

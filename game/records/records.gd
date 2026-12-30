@@ -27,6 +27,8 @@ var _recorder := RoundRecorder.new()
 ## The newest `round` event.
 var _about := {}
 var _par := 4
+## The last round that ended without counting: a phone that reconnects is told about it again.
+var _left_out := ""
 var _work := BackgroundWork.new()
 
 
@@ -36,8 +38,13 @@ func _ready() -> void:
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
+	var before: Variant = null
 	match name:
 		&"round":
+			# A round that is started again counts, or not, as this phone last chose.
+			if _recorder.is_following() and _recorder.round_id() == str(data.get("restarts", "")):
+				before = _recorder.counts()
+				_forget_progress()
 			# The host of the round may be anyone.
 			var id := str(data.get("id", ""))
 			_about = data.merged({ id = id }, true)
@@ -51,8 +58,10 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		&"hole":
 			_par = data.hole.par
 	var hole := _recorder.handle_event(name, data)
-	if not hole.is_empty():
-		_earn(Achievements.from_hole(hole, _par))
+	if before != null:
+		_recorder.set_counts(before)
+	if not hole.is_empty() and _recorder.counts():
+		_recorder.set_unlocked(_recorder.unlocked() + _earn(Achievements.from_hole(hole, _par)))
 	if name in [&"hole", &"outcome"] and _recorder.is_following():
 		_keep_progress()
 	elif name == &"round_over":
@@ -64,6 +73,46 @@ func round_by_id(id: String) -> RoundRecord:
 		if r.id == id:
 			return r
 	return null
+
+
+## Whether a round is being played that could go into the stats.
+func is_following() -> bool:
+	return _recorder.is_following()
+
+
+func is_counting() -> bool:
+	return _recorder.counts()
+
+
+## For the round being played, on this phone only. Leaving it out takes back what it unlocked; if it
+## counts after all, the end of the round finds those achievements again.
+func count_round(on: bool) -> void:
+	_recorder.set_counts(on)
+	if not on and not _recorder.unlocked().is_empty():
+		for id: String in _recorder.unlocked():
+			earned.erase(id)
+		_recorder.set_unlocked([])
+		Store.save_piece(ACHIEVEMENTS, earned)
+	_keep_progress()
+
+
+## Forgets every round and achievement. False if the phone could not save that. Rounds that aren't
+## finished no longer count, or their first holes would bring back what was just removed.
+func reset() -> bool:
+	rounds.clear()
+	earned = {}
+	_recorder.set_counts(false)
+	_recorder.set_unlocked([])
+	var unfinished := Store.read(PROGRESS)
+	for id: Variant in unfinished:
+		var kept := RoundRecorder.new()
+		kept.from_dict(unfinished[id])
+		kept.set_counts(false)
+		kept.set_unlocked([])
+		unfinished[id] = kept.to_dict()
+	var saved := unfinished.is_empty() or Store.write(PROGRESS, unfinished)
+	saved = _save_rounds() and saved
+	return Store.save_piece(ACHIEVEMENTS, earned) and saved
 
 
 ## Achievements stay: they were earned.
@@ -224,12 +273,23 @@ func _keep_progress() -> void:
 	Store.write(PROGRESS, all)
 
 
-func _finish(card: Dictionary) -> void:
-	var r := _recorder.finish(card, int(Time.get_unix_time_from_system()))
+func _forget_progress() -> void:
 	var unfinished := Store.read(PROGRESS)
 	if unfinished.erase(_recorder.round_id()):
 		Store.write(PROGRESS, unfinished)
+
+
+func _finish(card: Dictionary) -> void:
+	var r := _recorder.finish(card, int(Time.get_unix_time_from_system()))
+	var id := _recorder.round_id()
+	var left_out := id != "" and (not _recorder.counts() or id == _left_out)
+	_forget_progress()
 	_recorder = RoundRecorder.new()
+	if left_out:
+		if id != _left_out:
+			told.emit(&"notice", { text = "This round didn't count toward your stats and achievements." })
+		_left_out = id
+		return
 	# A phone that reconnects while the result is showing is told about it again.
 	if not r or round_by_id(r.id):
 		return
@@ -247,7 +307,8 @@ func _finish(card: Dictionary) -> void:
 	_earn(Achievements.from_round(rounds))
 
 
-func _earn(ids: Array[String]) -> void:
+## Returns the ones that are new.
+func _earn(ids: Array[String]) -> Array[String]:
 	var fresh: Array[String] = []
 	for id in ids:
 		if not earned.has(id):
@@ -256,6 +317,7 @@ func _earn(ids: Array[String]) -> void:
 	if fresh.size():
 		Store.save_piece(ACHIEVEMENTS, earned)
 		told.emit(&"notice", { text = ScoreWords.achievement(fresh) })
+	return fresh
 
 
 func _load_all() -> void:
