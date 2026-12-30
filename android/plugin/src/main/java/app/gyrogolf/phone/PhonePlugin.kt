@@ -119,7 +119,7 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
     fun tvBacklog(): Int = tv?.backlog ?: 0
 
     private fun onTv(there: Boolean) {
-        if (!there) hideTv()
+        if (there) showTv() else hideTv()
         send(TV, there)
     }
 

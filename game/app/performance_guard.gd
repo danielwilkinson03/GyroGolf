@@ -36,12 +36,10 @@ func device_changed(info: Dictionary) -> void:
 func watch(delta: float, covered: bool, moving: bool) -> void:
 	if covered != _covered:
 		_covered = covered
-		# Menus are redrawn only when something in them changes, and the course behind them not at all.
-		(picture if picture else get_viewport()).disable_3d = covered
-		OS.low_processor_usage_mode = covered
+		_cover()
 		_skip = 2
 	_still = 0.0 if moving else _still + delta
-	if _resting != (_still > REST_AFTER and not covered):
+	if _resting != (_still > REST_AFTER and (picture or not covered)):
 		_resting = not _resting
 		_apply_frame_limit()
 		_skip = 2
@@ -50,10 +48,17 @@ func watch(delta: float, covered: bool, moving: bool) -> void:
 ## The course is drawn on the TV now, or on the phone again if `on` is null.
 func draw_on(on: Viewport) -> void:
 	picture = on
-	if on:
-		on.disable_3d = _covered
-	get_viewport().disable_3d = _covered or on != null
+	_cover()
 	ignore_until_now()
+
+
+## Menus are redrawn only when something in them changes, and the course behind them not at all.
+func _cover() -> void:
+	if picture:
+		picture.disable_3d = _covered
+	get_viewport().disable_3d = _covered or picture != null
+	# A picture reaches the TV with the help of the frames after it, so those must keep coming.
+	OS.low_processor_usage_mode = _covered and not picture
 
 
 func _input(_event: InputEvent) -> void:

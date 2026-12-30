@@ -80,7 +80,7 @@ func _on_link(text: String) -> void:
 			_app.ui.command.emit(&"restore", {})
 
 
-## Takes a stance for a while, as a player does before a swing. On a TV the picture turns for it.
+## Takes a stance for a while, as a player does before a swing.
 func _stand() -> void:
 	_busy += 1
 	while _app.game.phase != Game.Phase.AIMING:
