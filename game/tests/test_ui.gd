@@ -310,6 +310,16 @@ func test_controls_wait_after_a_drop() -> void:
 	g.press("Shape")
 	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
 	check(g.ui.top() == play, "shaping closes when a swing starts")
+	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"idle" })
+	g.turn(0, 100.0, Surface.ROUGH)
+	g.press("Shape")
+	g.turn(0, 100.0, Surface.ROUGH)
+	check(g.ui.top() is ShapeSheet, "stays for the same shot")
+	g.turn(0, 60.0, Surface.ROUGH)
+	check(g.ui.top() == play, "closes when the shot is another, as after a mulligan")
+	g.press("Shape")
+	g.ui.handle_event(&"outcome", _sample(g, "outcome"))
+	check(g.ui.top() == play, "closes when the turn is over")
 
 
 func _touch(at: Vector2, pressed: bool) -> void:

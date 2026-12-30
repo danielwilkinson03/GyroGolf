@@ -6,6 +6,7 @@ const SHAPES := [["curve", "Draw", "Fade"], ["height", "Low", "High"], ["spin", 
 
 var _play: PlayScreen
 var _sliders := {}
+var _shot: Array                       ## whose shot this is, and from where
 
 
 func _init(play: PlayScreen) -> void:
@@ -16,6 +17,7 @@ func _init(play: PlayScreen) -> void:
 
 func build() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	_shot = _which(_play.turn)
 	var col := Kit.column([], 0)
 	col.add_child(Kit.row([Kit.grow(Kit.label("Shape the shot", "Heading")), Kit.button("Reset", _reset, "Quiet"), Kit.button("Done", back)]))
 	for shape: Array in SHAPES:
@@ -39,8 +41,17 @@ func _reset() -> void:
 		_sliders[key].value = 0.0
 
 
+static func _which(t: TurnInfo) -> Array:
+	return [t.player_id, t.stroke, t.ball, t.putting]
+
+
 func handle_event(name: StringName, data: Dictionary) -> void:
-	# The controls beside this stay live, so a swing can start while it is open. Every change to the
-	# shot is answered with "idle", which must not close it.
-	if name in [&"shot", &"hole"] or (name == &"swing_state" and StringName(data.state) != &"idle"):
-		ui.close(self)
+	match name:
+		&"shot", &"hole", &"outcome":
+			ui.close(self)
+		&"swing_state" when StringName(data.state) != &"idle":
+			# The controls beside this stay live, so a swing can start while it is open. "idle" comes
+			# with every change to the shot and must not close it.
+			ui.close(self)
+		&"turn" when _which(TurnInfo.new().from_dict(data)) != _shot:
+			ui.close(self)
