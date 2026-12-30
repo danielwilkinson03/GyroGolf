@@ -564,3 +564,127 @@ func test_picture_fits() -> void:
 		for c: ScoreCell in picture.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is ScoreCell):
 			check(c.text_fits(), "score fits")
 		picture.free()
+
+
+# --- Rounds that don't count, and starting over ---
+
+func _play_round(records: Records, id: String, config := {}, during := Callable()) -> void:
+	var h := HoleData.new()
+	h.number = 1
+	h.tees = PackedVector2Array([Vector2.ZERO])
+	h.pin = Vector2(0, -300)
+	h.length_m = 300.0
+	records.handle_event(&"round", { id = id, course_id = "demo", course_name = "Demo", config = config, weather = {}, players = [{ id = "p1", difficulty = &"normal", level = &"amateur", tee_index = 0 }] })
+	records.handle_event(&"hole", { hole = h.to_dict(), index = 0 })
+	if during.is_valid():
+		during.call()
+	# An ace.
+	records.handle_event(&"turn", { player_id = "p1", stroke = 1, lie = Surface.TEE, ball = Vector3.ZERO, pin = Vector3(0, 0, -300) })
+	var shot := ShotResult.new()
+	shot.outcome = ShotResult.HOLED
+	shot.end = Vector3(0, 0, -300)
+	records.handle_event(&"shot", { player_id = "p1", shot = shot.to_dict() })
+	records.handle_event(&"outcome", { player_id = "p1", strokes = 1, penalty = 0, lie = Surface.GREEN, done = true })
+
+
+func _end_round(records: Records) -> void:
+	records.handle_event(&"round_over", { format = &"stroke", rows = [{ id = "p1", scores = { 1: 1 } }], holes = [{ number = 1, par = 4 }] })
+
+
+func test_a_round_that_does_not_count_leaves_no_trace() -> void:
+	var records := _records()
+	records.owner_id = "p1"
+	var heard := []
+	records.told.connect(func(_name: StringName, data: Dictionary) -> void: heard.append(data.text))
+	_play_round(records, "1000-00aa", { counts = false })
+	check(records.is_following() and not records.is_counting(), "chosen before the round")
+	_end_round(records)
+	check(records.rounds.is_empty() and records.earned.is_empty() and Store.read(Records.PROGRESS).is_empty(), "nothing kept")
+	check(heard.size() == 1 and "didn't count" in heard[0], "said once: %s" % [heard])
+	# Chosen from the pause menu, then left and resumed on a game that was closed in between.
+	_play_round(records, "2000-00aa", {}, func() -> void: records.count_round(false))
+	check(records.earned.is_empty(), "no achievements either")
+	records.queue_free()
+	await tree.process_frame
+	records = _records(false)
+	records.owner_id = "p1"
+	_play_round(records, "2000-00aa")
+	check(not records.is_counting(), "still left out after resuming")
+	_end_round(records)
+	_play_round(records, "2000-00aa")
+	_end_round(records)
+	check(records.rounds.is_empty(), "a phone that hears the end twice still leaves it out")
+	_play_round(records, "3000-00aa", {}, func() -> void: records.count_round(false))
+	records.count_round(true)
+	_end_round(records)
+	check(records.rounds.size() == 1 and records.earned.has("ace"), "switched back on, all of it counts")
+	_play_round(records, "4000-00aa")
+	check(records.is_counting(), "and the next round counts by itself")
+	records.queue_free()
+
+
+func test_choice_follows_a_restart_on_every_phone() -> void:
+	for chosen: bool in [true, false]:
+		var records := _records()
+		records.owner_id = "p1"
+		_play_round(records, "1000-00aa", { counts = not chosen }, func() -> void: records.count_round(chosen))
+		var again := { id = "2000-00aa", restarts = "1000-00aa", course_id = "demo", course_name = "Demo", config = { counts = not chosen }, weather = {}, players = [{ id = "p1", difficulty = &"normal", level = &"amateur", tee_index = 0 }] }
+		records.handle_event(&"round", again)
+		check(records.is_counting() == chosen and Store.read(Records.PROGRESS).is_empty(), "restarted, counting %s" % chosen)
+		again.id = "3000-00aa"
+		again.restarts = ""
+		records.handle_event(&"round", again)
+		check(records.is_counting() == not chosen, "another round goes by its own setup")
+		records.queue_free()
+		await tree.process_frame
+
+
+func test_leaving_a_round_out_takes_back_what_it_unlocked() -> void:
+	var records := _records()
+	records.owner_id = "p1"
+	records._earn(["par"])
+	_play_round(records, "1000-00aa")
+	check(records.earned.has("ace"), "earned")
+	records.queue_free()
+	await tree.process_frame
+	records = _records(false)
+	records.owner_id = "p1"
+	records.handle_event(&"round", { id = "1000-00aa", course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = [{ id = "p1", difficulty = &"normal", level = &"amateur", tee_index = 0 }] })
+	records.count_round(false)
+	check(records.earned.keys() == ["par"] and Store.load_piece(Records.ACHIEVEMENTS).keys() == ["par"], "only what this round unlocked is gone: %s" % records.earned)
+	records.queue_free()
+
+
+func test_reset_leaves_out_unfinished_rounds() -> void:
+	var records := _records()
+	records.owner_id = "p1"
+	_play_round(records, "1000-00aa")
+	_play_round(records, "2000-00aa")
+	check(records.reset() and records.earned.is_empty(), "reset")
+	_end_round(records)
+	check(records.rounds.is_empty() and records.earned.is_empty(), "the round being played brings nothing back")
+	_play_round(records, "1000-00aa")
+	_end_round(records)
+	check(records.rounds.is_empty() and records.earned.is_empty(), "nor does one resumed later")
+	records.queue_free()
+
+
+func test_reset_stays_reset() -> void:
+	var records := _some_history()
+	var book := PracticeBook.new()
+	book.days = { "2027-01-01": { course_name = "Demo", hole = 1, par = 4, best = { "Alex": 4 } } }
+	book.contests = { "closest|demo|1": [{ name = "Alex", mark_m = 2.0, day = "2027-01-01" }] }
+	book._save()
+	check(records.reset() and book.reset(), "saved")
+	check(records.rounds.is_empty() and records.earned.is_empty() and book.days.is_empty() and book.contests.is_empty(), "empty at once")
+	records.queue_free()
+	book.free()
+	await tree.process_frame
+	records = _records(false)
+	book = PracticeBook.new()
+	check(records.rounds.is_empty() and records.earned.is_empty() and book.days.is_empty() and book.contests.is_empty(), "and after a restart")
+	check(FileAccess.file_exists(records.courses_folder.path_join("w123.course")), "courses stay")
+	records._earn(["par"])
+	check(records.earned.has("par"), "achievements can be earned again")
+	records.queue_free()
+	book.free()

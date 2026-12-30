@@ -130,6 +130,26 @@ func round_id() -> String:
 	return _round.get("id", "")
 
 
+## Whether the round goes into this phone's stats and achievements.
+func counts() -> bool:
+	return _round.get("counts", true)
+
+
+func set_counts(on: bool) -> void:
+	if is_following():
+		_round.counts = on
+
+
+## The achievements this round unlocked, to take back if it turns out not to count.
+func unlocked() -> Array:
+	return _round.get("unlocked", [])
+
+
+func set_unlocked(ids: Array) -> void:
+	if is_following():
+		_round.unlocked = ids
+
+
 func to_dict() -> Dictionary:
 	return { version = VERSION, me = me, round = _round, lengths = _lengths, holes = _holes }
 
@@ -152,7 +172,12 @@ func _begin(data: Dictionary) -> void:
 		if p.id == me:
 			mine = p
 	var weather: WeatherState = WeatherState.new().from_dict(data.weather)
+	# What the player chose while playing outlasts leaving and resuming.
+	var counted: bool = counts()
+	var had := unlocked()
 	if _round.is_empty() or round_id() != str(data.get("id", "")):
+		counted = data.config.get("counts", true)
+		had = []
 		_lengths = {}
 		_holes = {}
 	# Practice and contests are no rounds.
@@ -162,6 +187,7 @@ func _begin(data: Dictionary) -> void:
 	_round = {
 		id = str(data.get("id", "")), course_id = data.get("course_id", ""), course_name = data.course_name,
 		wind_ms = weather.wind_ms, temp_c = weather.temp_c, rain = weather.rain_mm_h > 0.0, difficulty = mine.difficulty, level = mine.level, tee_index = mine.tee_index,
+		counts = counted, unlocked = had,
 	}
 
 

@@ -155,6 +155,8 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			_start_round(RoundConfig.new().from_dict(args.get("config", {})), args.get("players", []))
 		&"resume_round":
 			_resume_round()
+		&"restart_round" when game:
+			_restart_round()
 		&"leave_round":
 			session.leave()
 			_end_round()
@@ -287,6 +289,25 @@ func _resume_round() -> void:
 		_refuse_save()
 
 
+## The same people play the same holes again, from the first tee. The course is still there, so nothing loads.
+func _restart_round() -> void:
+	var rules := game.rules
+	var config := rules.config
+	var conditions := game.next_weather if game.next_weather else game.weather
+	# Someone may have left since the teams were made.
+	if rules.is_team_format():
+		config.teams = PackedInt32Array(rules.players.map(func(p: PlayerInfo) -> int: return rules.teams[p.id]))
+	for id in coach.local_ids:
+		if rules.player(id):
+			coach.fill(rules.player(id))
+	_disarm()
+	stage.stop()
+	_new_game()
+	game.restarts = rules.id
+	game.start(_course, rules.players, config, Practice.weather_for(config, conditions))
+	_refresh_weather(game)
+
+
 ## The swing may have been set up again since the round was saved.
 func _fill_club_powers(saved_players: Array) -> void:
 	for d: Dictionary in saved_players:
@@ -346,7 +367,11 @@ func _new_game() -> void:
 		game.queue_free()
 	game = Game.new()
 	add_child(game)
+	var mine := game
 	game.event.connect(func(name: StringName, data: Dictionary) -> void:
+		# A round that was started again may still finish what it was doing.
+		if mine != game:
+			return
 		session.send_event(name, data)
 		_show(name, data))
 	for c in _companions:
@@ -365,6 +390,9 @@ func _tell(name: StringName, data: Dictionary) -> void:
 ## A round event, from our own game or the host's.
 func _show(name: StringName, data: Dictionary) -> void:
 	performance.stir()
+	if name in [&"round", &"hole"]:
+		# The host can start the round again while someone here is swinging.
+		_disarm()
 	match name:
 		&"round":
 			_loading = false

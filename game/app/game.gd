@@ -20,6 +20,9 @@ var next_weather: WeatherState
 var rules: RoundRules
 var turn: TurnInfo
 
+## The round this one starts again, or "".
+var restarts := ""
+
 var _turn_serial := 0
 var _shots := 0
 ## The player whose turn it is has started a swing.
@@ -160,7 +163,7 @@ func _may_play(player_id: String) -> bool:
 
 func _announce_round() -> void:
 	event.emit(&"round", {
-		id = rules.id, course_id = course.id, course_name = course.name, config = rules.config.to_dict(), weather = weather.to_dict(),
+		id = rules.id, restarts = restarts, course_id = course.id, course_name = course.name, config = rules.config.to_dict(), weather = weather.to_dict(),
 		players = rules.players.map(func(p: PlayerInfo) -> Dictionary: return p.to_dict()),
 	})
 

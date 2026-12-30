@@ -34,7 +34,7 @@ Events and commands are a name and a Dictionary of plain values (no objects), so
 ### Events
 | Name | Data |
 |---|---|
-| `round` | id (stays the same when a round is resumed), course_id, course_name, config (RoundConfig), weather (WeatherState), players [PlayerInfo] |
+| `round` | id (stays the same when a round is resumed), restarts (id of the round this one starts again, or ""), course_id, course_name, config (RoundConfig), weather (WeatherState), players [PlayerInfo] |
 | `hole` | hole (HoleData), index, count, weather (WeatherState: live weather is read again for each hole), fly_over. The stage flies over it unless fly_over is false, then says `flyover_finished` |
 | `turn` | a TurnInfo. Sent twice after each change: at once, then again with `preview` filled in |
 | `swing_state` | player_id, state: idle, arming, address, back, down, missed. text: a short tip after missed |
@@ -50,7 +50,7 @@ From the player whose turn it is: `aim` {delta or deg, floats}, `club` {id}, `sh
 From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `practice_spot` (plain values, listed at `PracticeRules.set_spot()`).
 
 ### Commands `GameUi` sends to `App`
-`start_round` {config, players}, `resume_round`, `leave_round`, `arm` {practice, putting}, `disarm`, `calibrate`, `cancel_calibration`, `settings` (GameSettings fields), `cast`, `share_logs`, `backup` {to: share or file}, `restore` (refused during a round, lobby or course import), `start_recording`, `stop_recording` {label}, `search_courses` {text}, `import_course` (a search result), `cancel_import`, `remove_course` {id}, `host`, `scan_code`, `join` {code}, `leave_lobby`, `skip`, `replay` {shot: last or best, angle, slow, units}, `stop_replay`, `save_video` {as `replay`}, `cancel_video`, `share_video`, `coach` {player}, `get_update`. Anything else goes on to `Game`.
+`start_round` {config, players}, `resume_round`, `restart_round` (host only: same players and holes, as a new round), `leave_round`, `arm` {practice, putting}, `disarm`, `calibrate`, `cancel_calibration`, `settings` (GameSettings fields), `cast`, `share_logs`, `backup` {to: share or file}, `restore` (refused during a round, lobby or course import), `start_recording`, `stop_recording` {label}, `search_courses` {text}, `import_course` (a search result), `cancel_import`, `remove_course` {id}, `host`, `scan_code`, `join` {code}, `leave_lobby`, `skip`, `replay` {shot: last or best, angle, slow, units}, `stop_replay`, `save_video` {as `replay`}, `cancel_video`, `share_video`, `coach` {player}, `get_update`. Anything else goes on to `Game`.
 
 ## Pieces beside the round
 `SwingCoach`, `Records`, `Rivals`, `PracticeBook` and `Updater` are `Companion`s. App makes one of each, passes them every event the screen gets, and tells them who plays on this phone (`local_ids`). They ask for things with `command` and speak to this phone's screen and sound with `told`. A round never waits for them. Their own screens live in their own folder and find them on `ui` (`ui.records`).
@@ -65,7 +65,7 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - **The flag** may stand somewhere else than on the course's own spot. Use the hole from the `hole` event or `RoundRules.hole()`, never `course.hole(n).pin`.
 - **Clubs**: `Clubs.ORDER` is every club there is; `Clubs.bag(player)` is what this player carries, at most 14 with the putter. `Clubs.family(id)` says how a club looks, swings and sounds.
 - **Saved files**: `Store.save_piece("name", {…})` for anything the player would miss. Backups are described below.
-- **Rounds kept** (`records/`): `RoundRecorder` follows the events of this phone's owner, on a guest's phone too, and `RoundRecord` is the finished round. Practice and contests are not rounds. Team rounds and rounds with mulligans are kept, but left out of bests and the handicap.
+- **Rounds kept** (`records/`): `RoundRecorder` follows the events of this phone's owner, on a guest's phone too, and `RoundRecord` is the finished round. Practice and contests are not rounds. Team rounds and rounds with mulligans are kept, but left out of bests and the handicap. A round with `RoundConfig.counts` off, or that the player switched off from the pause menu, is not kept at all; the pause menu's choice is for that phone only.
 - **Backups**: a new piece's file must be added to `Backup.OTHERS`, and its loader must cope with odd values, because a backup can come from anyone. After a restore App loads its whole scene again, so read saved files when starting.
 - **Pictures of screens**: add `tests/gallery_<piece>.gd` with a static `scenes(gallery)`, and the tests and `tools/ui_pictures.sh` find it.
 

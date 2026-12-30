@@ -22,8 +22,18 @@ func build() -> void:
 	var tabs := Kit.choice({ Tab.ROUNDS: "Rounds", Tab.STATS: "Averages", Tab.BESTS: "Bests", Tab.ACHIEVEMENTS: "Achievements" }, _tab, func(t: Tab) -> void:
 		_tab = t
 		_fill())
-	page("Your scores", Kit.column([tabs, Kit.fill(_content)]))
+	page("Your scores", Kit.column([tabs, Kit.fill(_content)]), [Kit.button("Reset stats", func() -> void: ui.open(reset_question(ui, _fill)), "Quiet")])
 	_fill()
+
+
+## Asks, then empties everything this screen shows. done() is called afterwards.
+static func reset_question(ui: GameUi, done := Callable()) -> ConfirmSheet:
+	return ConfirmSheet.new("Reset your stats and achievements?", "This removes your rounds, averages, bests, handicap, achievements, and contest and daily challenge bests. A round you haven't finished won't count either. It can't be undone. Your swing setup, club distances, golfer, courses, season and settings stay.", "Reset", func() -> void:
+		var records_saved := ui.records.reset()
+		var saved := ui.practice_book.reset() and records_saved
+		ui.notice("Your stats and achievements are reset." if saved else "The reset couldn't be saved. Free up space on the phone, then try again.")
+		if done.is_valid():
+			done.call())
 
 
 func _fill() -> void:

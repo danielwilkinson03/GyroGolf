@@ -113,5 +113,12 @@ func _add_day(player_name: String, strokes: int) -> void:
 		days.erase(old)
 
 
-func _save() -> void:
-	Store.save_piece(PIECE, { contests = contests, days = days })
+## Forgets every mark and every day. False if the phone could not save that.
+func reset() -> bool:
+	contests = {}
+	days = {}
+	return _save()
+
+
+func _save() -> bool:
+	return Store.save_piece(PIECE, { contests = contests, days = days })

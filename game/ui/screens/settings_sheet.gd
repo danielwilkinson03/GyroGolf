@@ -25,6 +25,7 @@ func build() -> void:
 		Kit.setting("Replays", Kit.choice({ true: "Best shot of each hole", false: "Only when I ask" }, s.best_replay, _change.bind("best_replay"))),
 		Kit.setting("Vibration", _switch("haptics")),
 		Kit.setting("Your saved game", _left(Kit.button("Back up or restore", func() -> void: ui.open(BackupSheet.new())))),
+		Kit.setting("Your stats", _left(Kit.button("Reset stats and achievements", func() -> void: ui.open(HistoryScreen.reset_question(ui))))),
 		Kit.setting("New versions", Kit.choice({ true: "Tell me", false: "Don't look" }, s.check_updates, _change.bind("check_updates"))),
 		Kit.setting("Problems", Kit.column([
 			Kit.choice_buttons([["Send logs", func() -> void: send(&"share_logs")], ["Record swings", func() -> void: ui.open(RecordSheet.new())]]),
