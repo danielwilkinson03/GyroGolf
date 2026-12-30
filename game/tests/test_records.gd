@@ -655,6 +655,26 @@ func test_leaving_a_round_out_takes_back_what_it_unlocked() -> void:
 	records.queue_free()
 
 
+func test_restarts_a_phone_missed_and_what_they_unlocked() -> void:
+	var records := _records()
+	records.owner_id = "p1"
+	_play_round(records, "1000-00aa")
+	var again := func(id: String) -> void:
+		records.handle_event(&"round", { id = id, restarts = "1000-00aa", course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = [{ id = "p1", difficulty = &"normal", level = &"amateur", tee_index = 0 }] })
+	again.call("2000-00aa")
+	check(records.earned.has("ace"), "restarting keeps what was unlocked")
+	records.count_round(false)
+	check(records.earned.is_empty(), "leaving it out then takes that back too")
+	# The third one never reached this phone.
+	again.call("4000-00aa")
+	check(not records.is_counting(), "the choice outlasts a missed restart")
+	again.call("4000-00aa")
+	check(not records.is_counting(), "and hearing about it again")
+	records.count_round(true)
+	check(records.earned.has("ace"), "counting it after all gives it back")
+	records.queue_free()
+
+
 func test_reset_leaves_out_unfinished_rounds() -> void:
 	var records := _records()
 	records.owner_id = "p1"

@@ -140,7 +140,12 @@ func set_counts(on: bool) -> void:
 		_round.counts = on
 
 
-## The achievements this round unlocked, to take back if it turns out not to count.
+## Whether a `round` event with this in `restarts` starts the round being followed again.
+func is_restarted_by(restarts: String) -> bool:
+	return is_following() and restarts != "" and restarts in [round_id(), _round.get("restarts", "")]
+
+
+## The achievements this round and the ones it starts again unlocked, to take back if it turns out not to count.
 func unlocked() -> Array:
 	return _round.get("unlocked", [])
 
@@ -187,7 +192,7 @@ func _begin(data: Dictionary) -> void:
 	_round = {
 		id = str(data.get("id", "")), course_id = data.get("course_id", ""), course_name = data.course_name,
 		wind_ms = weather.wind_ms, temp_c = weather.temp_c, rain = weather.rain_mm_h > 0.0, difficulty = mine.difficulty, level = mine.level, tee_index = mine.tee_index,
-		counts = counted, unlocked = had,
+		counts = counted, unlocked = had, restarts = str(data.get("restarts", "")),
 	}
 
 

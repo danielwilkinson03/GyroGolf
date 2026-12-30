@@ -135,7 +135,7 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			_start_round(RoundConfig.new().from_dict(args.get("config", {})), args.get("players", []))
 		&"resume_round":
 			_resume_round()
-		&"restart_round" when game:
+		&"restart_round" when game and game.rules.config.event == "":
 			_restart_round()
 		&"leave_round":
 			session.leave()
@@ -281,8 +281,9 @@ func _restart_round() -> void:
 			coach.fill(rules.player(id))
 	_disarm()
 	stage.stop()
+	var first := game.restarts if game.restarts != "" else rules.id
 	_new_game()
-	game.restarts = rules.id
+	game.restarts = first
 	game.start(_course, rules.players, config, Practice.weather_for(config, conditions))
 	_refresh_weather(game)
 
