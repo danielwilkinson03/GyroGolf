@@ -64,6 +64,25 @@ func test_a_still_picture_is_drawn_less_often() -> void:
 	check(Engine.max_fps == 60, "and during a shot or a swing")
 
 
+func test_a_tv_keeps_getting_pictures() -> void:
+	_begin()
+	var tv := SubViewport.new()
+	add_child(tv)
+	guard.watch(0.02, true, false)
+	guard.draw_on(tv)
+	check(not OS.low_processor_usage_mode, "a still menu would leave an old picture on the TV")
+	check(tv.disable_3d and get_viewport().disable_3d, "but the course is not drawn behind it")
+	guard.watch(20.0, true, false)
+	check(Engine.max_fps == 30, "and it is drawn less often")
+	guard.watch(0.02, false, true)
+	check(not tv.disable_3d and get_viewport().disable_3d, "the course is on the TV only")
+	guard.draw_on(null)
+	check(not get_viewport().disable_3d, "and back on the phone")
+	guard.watch(0.02, true, false)
+	check(OS.low_processor_usage_mode, "where still menus cost nothing")
+	guard.watch(0.02, false, false)
+
+
 func test_a_slow_phone_is_noticed_between_rests() -> void:
 	_begin()
 	for shot in 4:

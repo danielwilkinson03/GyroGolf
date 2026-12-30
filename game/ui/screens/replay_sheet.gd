@@ -26,7 +26,6 @@ func _init(shot: StringName, by_itself := false) -> void:
 	super()
 	_shot = shot
 	_by_itself = by_itself
-	to_watch = by_itself
 
 
 func build() -> void:

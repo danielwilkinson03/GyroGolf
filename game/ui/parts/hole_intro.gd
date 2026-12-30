@@ -9,6 +9,7 @@ var _title := Kit.label("", "Heading")
 var _facts := Kit.label("", "Strong")
 var _where := Kit.label("", "Small")
 var _conditions := ConditionsBar.new()
+var _skip := Kit.button("Skip", skipped.emit, "Hud")
 
 
 func _init() -> void:
@@ -18,10 +19,9 @@ func _init() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var words := Kit.column([_title, _facts, _where], 4)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	var skip := Kit.button("Skip", skipped.emit, "Hud")
-	skip.name = "SkipIntro"
-	skip.size_flags_horizontal = SIZE_SHRINK_END
-	var plate := Kit.column([skip, Kit.row([Pennant.with(_number), Kit.grow(Kit.panel(words))], 0)])
+	_skip.name = "SkipIntro"
+	_skip.size_flags_horizontal = SIZE_SHRINK_END
+	var plate := Kit.column([_skip, Kit.row([Pennant.with(_number), Kit.grow(Kit.panel(words))], 0)])
 	add_child(plate)
 	Kit.pin_bottom(plate)
 	resized.connect(func() -> void: plate.anchor_right = 0.62 if Kit.is_wide(self) else 1.0)
@@ -29,6 +29,11 @@ func _init() -> void:
 	add_child(_conditions)
 	_conditions.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	_conditions.grow_horizontal = GROW_DIRECTION_BEGIN
+
+
+## On the TV: only what to read.
+func watch_only() -> void:
+	_skip.visible = false
 
 
 func show_hole(ui: GameUi, hole: HoleData, index: int, count: int) -> void:

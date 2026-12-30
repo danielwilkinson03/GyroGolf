@@ -5,10 +5,12 @@ extends Node
 
 const COLORS: Array[Color] = [Color("ffffff"), Color("ff8a3d"), Color("5cc8ff"), Color("ff7ac8")]
 
-var ui := GameUi.new()
+var ui := ToldUi.new()
+var tv: TvScreen                       ## with `remote`: the TV's picture, told everything the phone is
 var course := DemoCourse.build()
 var sent: Array = []                   ## [name, args] of every command
-var tv := false
+var big := false                       ## the bigger text
+var remote := false                    ## a TV shows the game, and the phone is the remote
 var long_names := false
 var weather := WeatherState.new()
 var mulligans := 0                     ## how many the first player has left
@@ -24,6 +26,12 @@ func _ready() -> void:
 	for c: Companion in [ui.coach, ui.records, ui.rivals, ui.practice_book, ui.updater]:
 		add_child(c)
 	add_child(ui)
+	if remote:
+		tv = TvScreen.new(ui)
+		add_child(tv)
+		tv.start()
+		ui.hud = tv.hud
+		ui.set_remote(true)
 
 
 ## name -> what to do. Each starts from a fresh menu.
@@ -105,17 +113,17 @@ func _scenes() -> Dictionary:
 		"conditions": func() -> void:
 			start_hole()
 			turn()
-			press("Conditions"),
+			ui.open(ConditionsSheet.new()),
 		"conditions_light_wind": func() -> void:
 			weather = WeatherState.new().from_dict({ live = true, wind_ms = 0.4, gust_ms = 5.0 })
 			start_hole()
 			turn()
-			press("Conditions"),
+			ui.open(ConditionsSheet.new()),
 		"conditions_storm": func() -> void:
 			storm()
 			start_hole()
 			turn()
-			press("Conditions"),
+			ui.open(ConditionsSheet.new()),
 		"pass_phone": func() -> void:
 			start_hole(4)
 			turn(1),
@@ -215,6 +223,11 @@ func show_scene(name: String) -> void:
 	scenes()[name].call()
 
 
+## Has the TV anything of its own to show in this scene?
+func on_tv(name: String) -> bool:
+	return remote and (tv.hud.show_now != TvHud.Show.TITLE or name == "home")
+
+
 ## The longest words the conditions can need.
 func storm() -> void:
 	weather = WeatherState.new().from_dict({ live = true, thunder = true, rain_mm_h = 12.0, cloud = 1.0, temp_c = 38.0, wind_ms = 19.0, gust_ms = 31.0, wind_from_deg = 315.0, firmness = 0.2 })
@@ -225,7 +238,7 @@ func menu(calibrated := true, can_resume := true) -> void:
 	s.player.name = "Alex"
 	s.profile.calibrated = calibrated
 	s.last_round.course_id = "demo"
-	s.tv_layout = &"on" if tv else &"off"
+	s.tv_layout = &"on" if big else &"off"
 	ui.handle_event(&"menu", { settings = s.to_dict(), can_resume = can_resume, courses = [
 		{ id = "demo", name = "GyroGolf Links", place = "Practice course", holes = 3, par = 12, builtin = true },
 		{ id = "big", name = "Pinewood Muni", place = "Example Town", holes = 18, par = 72, builtin = false },
@@ -344,12 +357,12 @@ func press(what: String) -> bool:
 	return false
 
 
-## What is wrong with the layout of the top screen: cut off, too small to tap, or overlapping.
-func problems() -> Array[String]:
+## What is wrong with the layout of the top screen, or of `on`: cut off, too small to tap, or overlapping.
+func problems(on: Node = ui.top()) -> Array[String]:
 	var out: Array[String] = []
-	var full := ui.get_viewport().get_visible_rect().grow(0.5)
+	var full := on.get_viewport().get_visible_rect().grow(0.5)
 	var seen: Array[Control] = []
-	for c: Control in ui.top().find_children("*", "Control", true, false):
+	for c: Control in on.find_children("*", "Control", true, false):
 		if c is ScoreCell and not c.text_fits():
 			out.append("%s: a score is cut off" % c.name)
 		if not c.is_visible_in_tree() or not (c is Button or c is Label or c is LineEdit or c is HSlider or c is HoleMap or c is WindDial):
@@ -386,3 +399,13 @@ func _scroller(c: Node) -> ScrollContainer:
 			return c
 		c = c.get_parent()
 	return null
+
+
+## As App does it: the TV hears everything after the phone.
+class ToldUi extends GameUi:
+	var hud: TvHud
+
+	func handle_event(name: StringName, data: Dictionary) -> void:
+		super(name, data)
+		if hud:
+			hud.handle_event(name, data)

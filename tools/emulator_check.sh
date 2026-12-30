@@ -141,13 +141,18 @@ echo "$MOTION"
 echo "$MOTION" | grep -qE "longest gap [0-9]{1,2}\.[0-9] ms" || fail "motion samples were lost"
 adb shell settings put global overlay_display_devices 1280x720/213
 log_has "\[cast\] on" "a second screen was not noticed"
+# Android shows its pretend TV as a window over the phone's picture, so each picture has both. Look at the TV in it.
+log_has "\[tv\] own picture, " "the game did not move to the TV"
+sleep 20; picture 18-aim-on-tv; shape 18-aim-on-tv upright
 check stance
 wait_for "stance" 180
-sleep 5; picture 16-stance-on-tv; shape 16-stance-on-tv wide
+sleep 5; picture 16-stance-on-tv; shape 16-stance-on-tv upright
 wait_for "stance over" 300 # the game's clock runs several times slower here
-sleep 5; picture 17-upright-again; shape 17-upright-again upright
+log_has "\[tv\] [0-9]+ pictures a second" "no pictures were sent to the TV"
 adb shell settings put global overlay_display_devices none
 log_has "\[cast\] off" "a removed screen was not noticed"
+log_has "\[tv\] own picture ended" "the game did not come back to the phone"
+sleep 5; picture 17-back-on-phone; shape 17-back-on-phone upright
 check cast
 covered_by 5-cast-picker "com.android.settings"
 adb shell input keyevent BACK; sleep 3

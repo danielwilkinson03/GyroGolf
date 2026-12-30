@@ -13,10 +13,12 @@ func run(work: Callable) -> void:
 	_tasks.append(id)
 	# Always at least one frame, so callers see the same order whether the work is quick or slow.
 	await get_tree().process_frame
-	while not WorkerThreadPool.is_task_completed(id):
+	# Gone from the list: already waited for below, when this moved to another place in the tree.
+	while id in _tasks and not WorkerThreadPool.is_task_completed(id):
 		await get_tree().process_frame
-	_tasks.erase(id)
-	WorkerThreadPool.wait_for_task_completion(id)
+	if id in _tasks:
+		_tasks.erase(id)
+		WorkerThreadPool.wait_for_task_completion(id)
 
 
 func _exit_tree() -> void:

@@ -7,6 +7,7 @@ const PlatformScript := preload("res://platform/platform.gd")
 ## Same methods and signals as PhonePlugin.kt. Its sensor runs on a thread, as on the phone.
 class FakePhone extends Object:
 	signal cast_changed(on: bool)
+	signal tv_changed(there: bool)
 	signal device_changed(thermal: int, battery: int, charging: bool, power_saver: bool)
 	signal join_link(text: String)
 	signal scan_failed(reason: String)
@@ -15,6 +16,7 @@ class FakePhone extends Object:
 	var made := 0
 	var haptics: Array[String] = []
 	var shared := ""
+	var tv_calls: Array = []
 	var _rows := PackedFloat64Array()
 	var _mutex := Mutex.new()
 	var _thread: Thread
@@ -59,6 +61,18 @@ class FakePhone extends Object:
 
 	func screens() -> String:
 		return "1080x2424, 1920x1080 own picture"
+
+	func startTv(width: int, height: int) -> void:
+		tv_calls.append([width, height])
+
+	func stopTv() -> void:
+		tv_calls.append("stop")
+
+	func addTvFrame(frame: PackedByteArray) -> void:
+		tv_calls.append(frame.size())
+
+	func tvBacklog() -> int:
+		return 1
 
 	func openCastPicker() -> bool:
 		return true
@@ -172,4 +186,22 @@ func test_phone_signals_and_haptics() -> void:
 	p.haptics_on = false
 	p.haptic(&"tick")
 	check(phone.haptics == ["strike"], str(phone.haptics))
+	phone.free()
+
+
+func test_the_tv_gets_its_own_picture() -> void:
+	var phone := FakePhone.new()
+	var p := _platform(phone)
+	var seen: Array = []
+	p.tv_changed.connect(func(there: bool) -> void: seen.append(there))
+	phone.tv_changed.emit(false) # Nothing was there.
+	phone.tv_changed.emit(true)
+	check(seen == [true] and p.has_tv, str(seen))
+	p.start_tv(Vector2i(1920, 1080))
+	p.add_tv_frame(PackedByteArray([1, 2, 3]))
+	check(p.tv_backlog() == 1, "backlog")
+	p.stop_tv()
+	check(phone.tv_calls == [[1920, 1080], 3, "stop"], str(phone.tv_calls))
+	phone.tv_changed.emit(false)
+	check(seen == [true, false] and not p.has_tv, "gone")
 	phone.free()

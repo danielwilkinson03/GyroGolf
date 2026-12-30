@@ -6,11 +6,21 @@ var _count: Button
 
 func build() -> void:
 	backing(Color(Kit.INK, 0.95))
+	refresh()
+
+
+## Also when a TV comes or goes: the remote reaches some things only from here.
+func refresh() -> void:
+	Kit.clear(body)
 	var left := Kit.column([], 0)
 	left.add_child(_item("Keep playing", back))
 	if not ui.card.is_empty():
 		left.add_child(_item("Scorecard", func() -> void: ui.open(ScorecardSheet.new(&"look"))))
 	var play := ui.page() as PlayScreen
+	# Without a TV these open from the play screen.
+	if ui.remote and play and play.turn:
+		left.add_child(_item("Aim on the map", func() -> void: ui.open(MapSheet.new(play))))
+		left.add_child(_item("Weather and ground", func() -> void: ui.open(ConditionsSheet.new())))
 	# On the practice ground every ball is a fresh one.
 	if play and play.mode == PlayScreen.Mode.AIM and ui.config.mode not in Practice.GROUNDS:
 		if not play.turn.putting and play.turn.stroke > 1 and ui.config.mode not in Practice.CONTESTS:
@@ -22,7 +32,6 @@ func build() -> void:
 			left.add_child(_item("Pick up", _ask.bind("Pick up your ball?", "Your hole ends here and scores as a pick-up.", "Pick up", &"pick_up")))
 	if ui.replays.last:
 		left.add_child(_item("Watch the last shot again", func() -> void: ui.open(ReplaySheet.new(&"last"))))
-	left.add_child(_item("On your TV" if ui.casting else "Cast to TV", func() -> void: send(&"cast")))
 	left.add_child(_item("Swing coach", func() -> void: ui.open(CoachScreen.new())))
 	left.add_child(_item("How to play", func() -> void: ui.open(HelpSheet.new(0))))
 	left.add_child(_item("Settings", func() -> void: ui.open(SettingsSheet.new())))
@@ -36,6 +45,7 @@ func build() -> void:
 	if ui.leads() and ui.config.mode not in Practice.GROUNDS and ui.config.event == "":
 		left.add_child(_item("Restart round" if ui.config.mode == Practice.ROUND else "Start again", _restart))
 	left.add_child(_item("Leave practice" if ui.config.mode in Practice.GROUNDS else "Leave round", _leave))
+	var where := Kit.row([Kit.label("Play on", "Strong"), Kit.grow(ui.mode_choice())])
 	var people := Kit.column([Kit.label(ui.course_name, "Heading")], 12)
 	if ui.course and ui.course.attribution != "":
 		people.add_child(Kit.label(ui.course.attribution, "Small", true))
@@ -45,7 +55,7 @@ func build() -> void:
 		if ui.leads() and ui.players.size() > 1 and not (ui.my_id != "" and id == ui.my_id):
 			buttons.append(Kit.button("", _remove.bind(p), "Quiet", "close"))
 		people.add_child(PlayerRow.new(p, "", buttons))
-	page("Paused", Kit.scroll(Kit.column([left, people], 48)))
+	page("Paused", Kit.scroll(Kit.column([left, where, people], 48)))
 
 
 func _item(text: String, action: Callable) -> Button:

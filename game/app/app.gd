@@ -10,6 +10,7 @@ var settings := GameSettings.new()
 var view := CourseView.new()
 var stage := ShotStage.new()
 var ui := GameUi.new()
+var tv := TvScreen.new(ui)
 var audio := GameAudio.new()
 var library := CourseLibrary.new()
 var weather := WeatherService.new()
@@ -25,6 +26,7 @@ var detector := SwingDetector.new()
 var calibration: Calibration
 var game: Game
 
+var _world := Node3D.new()            ## the course and the play on it: on the phone, or in `tv`
 var _companions: Array[Companion] = [coach, records, rivals, practice_book, updater]
 var _course: CourseData
 var _practice := false
@@ -46,9 +48,10 @@ func _ready() -> void:
 	ui.rivals = rivals
 	ui.practice_book = practice_book
 	ui.updater = updater
-	for node: Node in [view, scenery, stage, audio, library, weather, session, performance] + _companions + [ui]:
+	add_child(_world)
+	for node: Node in [view, scenery, stage, audio, library, weather, session, performance] + _companions + [ui, tv]:
 		node.name = node.get_script().get_global_name()
-		add_child(node)
+		(_world if node in [view, scenery, stage] else self).add_child(node)
 	for c in _companions:
 		c.command.connect(_on_command)
 		c.told.connect(_tell)
@@ -88,6 +91,7 @@ func _ready() -> void:
 		_tell(&"notice", { text = reason }))
 	Platform.motion.connect(_on_motion)
 	Platform.cast_changed.connect(func(on: bool) -> void: _tell(&"cast", { on = on }))
+	Platform.tv_changed.connect(func(_there: bool) -> void: _choose_screen())
 	Platform.device_changed.connect(func(info: Dictionary) -> void:
 		performance.device_changed(info)
 		_tell(&"device", info))
@@ -119,9 +123,27 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
-	performance.watch(delta, ui.hides_course() and not stage.moving() and not _first_look, detector.armed or stage.moving())
+	performance.watch(delta, (tv.hud.hides_course() if tv.on else ui.hides_course()) and not stage.moving() and not _first_look, detector.armed or stage.moving())
 	if detector.armed:
-		ui.set_meter(detector.progress())
+		var progress := detector.progress()
+		ui.set_meter(progress)
+		tv.hud.set_meter(progress)
+
+
+## The TV shows the game while there is one that can and the player wants it; otherwise the phone does.
+func _choose_screen() -> void:
+	var on := Platform.has_tv and settings.play_on_tv
+	# Moving a course that is still being built would cut the work short. _prepare_course asks again.
+	if on == tv.on or _building:
+		return
+	stage.stop_replay()
+	if on:
+		tv.start()
+	else:
+		tv.stop()
+	_world.reparent(tv.screen if on else self)
+	performance.draw_on(tv.screen if on else null)
+	ui.set_remote(on)
 
 
 func _show_menu() -> void:
@@ -144,6 +166,7 @@ func _on_command(name: StringName, args: Dictionary) -> void:
 			_tell(&"notice", { text = "Reconnecting to the host. Swing when you're back in the game." })
 		&"arm":
 			_practice = args.get("practice", false)
+			tv.hud.practice = _practice
 			detector.profile = SwingProfile.new().from_dict(settings.profile.to_dict())
 			detector.profile.left_handed = _left_handed.get(_turn_player, settings.player.left_handed)
 			detector.putting = args.get("putting", false)
@@ -339,6 +362,7 @@ func _prepare_course(course: CourseData) -> void:
 	_first_look = false
 	_building = false
 	performance.ignore_until_now()
+	_choose_screen()
 
 
 func _new_game() -> void:
@@ -360,6 +384,7 @@ func _new_game() -> void:
 ## News for this phone only: the screen and the sound.
 func _tell(name: StringName, data: Dictionary) -> void:
 	ui.handle_event(name, data)
+	tv.hud.handle_event(name, data)
 	audio.handle_event(name, data)
 	for c in _companions:
 		c.handle_event(name, data)
@@ -526,6 +551,7 @@ func _apply_settings() -> void:
 	Platform.haptics_on = settings.haptics
 	scenery.units = settings.units
 	updater.set_wanted(settings.check_updates)
+	_choose_screen()
 
 
 func _load_settings() -> void:

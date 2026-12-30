@@ -20,6 +20,7 @@ var _meter := SwingMeter.new()
 var _light := ColorRect.new()
 var _cancel := Kit.button("Tap twice to cancel", _on_cancel, "Hud")
 var _strip: BoxContainer
+var _plate: Control
 var _tapped_ms := -DOUBLE_TAP_MS
 
 
@@ -33,13 +34,23 @@ func _init() -> void:
 	# A low strip, so the golfer and the ball stay in view during the swing.
 	_strip = Kit._fill(BoxContainer.new(), [Kit.grow(words, 0.8), Kit.grow(_meter)], 32)
 	resized.connect(func() -> void: _strip.vertical = not Kit.is_wide(self))
-	var plate := Kit.panel(Kit.column([_light, _strip], 8))
-	plate.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(plate)
-	Kit.pin_bottom(plate)
+	_plate = Kit.panel(Kit.column([_light, _strip], 8))
+	_plate.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_plate)
+	Kit.pin_bottom(_plate)
 	add_child(_cancel)
 	_cancel.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	_cancel.grow_horizontal = GROW_DIRECTION_BOTH
+
+
+## On the TV: only what to read.
+func watch_only() -> void:
+	_cancel.visible = false
+
+
+## On the phone while the TV shows the rest: only what to press.
+func press_only(on: bool) -> void:
+	_plate.visible = not on
 
 
 func set_state(state: StringName, turn: TurnInfo, practice: bool, why := "") -> void:

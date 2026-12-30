@@ -17,11 +17,15 @@ var _left := VBoxContainer.new()
 var _mark := Pennant.new()
 var _mark_text := Kit.label("", "Title")
 var _marks := {}                       ## as in the last TurnInfo
+var _to_watch: bool
 
 
-func _init(p_ui: GameUi) -> void:
+## to_watch: on the TV, without anything to press.
+func _init(p_ui: GameUi, to_watch := false) -> void:
 	ui = p_ui
-	SpotSheet.reset()
+	_to_watch = to_watch
+	if not to_watch:
+		SpotSheet.reset()
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_preset(PRESET_FULL_RECT)
 	_box = Kit.panel(Kit.column([_status, _detail, _more], 4))
@@ -34,10 +38,8 @@ func _init(p_ui: GameUi) -> void:
 	_left.add_child(_change)
 	add_child(_left)
 	_left.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
-	# Lying flat, there is no height to spare: beside the hole plate.
-	resized.connect(func() -> void:
-		_left.offset_left = 760.0 if Kit.is_wide(self) else 0.0
-		_left.offset_top = 0.0 if Kit.is_wide(self) else TOP)
+	# On the TV the plates above it stand side by side.
+	resized.connect(func() -> void: _left.offset_top = 160.0 if Kit.is_wide(self) else TOP)
 	_mark_text.add_theme_color_override("font_color", Kit.INK)
 	_mark.add_child(_mark_text)
 	add_child(_mark)
@@ -92,7 +94,7 @@ func _contest() -> bool:
 
 
 func _show_status(id: String) -> void:
-	_change.visible = not _contest() and ui.leads()
+	_change.visible = not _contest() and ui.leads() and not _to_watch
 	if not _contest():
 		# Nothing to tell before the first ball.
 		_box.visible = _status.text != ""

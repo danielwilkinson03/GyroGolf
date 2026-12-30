@@ -7,8 +7,8 @@ signal command(name: StringName, args: Dictionary)
 
 ## The canvas across and down on the upright phone.
 const CANVAS := Vector2i(1080, 1920)
-## On a TV everything is drawn this much bigger, to read from the sofa.
-const TV_SCALE := 1.15
+## Everything is this much bigger with the bigger text of the settings.
+const BIG_TEXT := 1.15
 const EDGE := 36.0
 const NOTICE_SECONDS := 4.5
 
@@ -16,10 +16,9 @@ var settings := GameSettings.new()
 var courses: Array = []
 var can_resume := false
 var casting := false
-## The phone is always held upright, and casting copies its screen, which would leave a narrow picture
-## on the TV. So while casting, the picture lies flat whenever there is nothing to press: the
-## flyover, the swing (the phone is a club then) and the ball in the air.
-var wide := false
+## The TV shows the game itself (see TvScreen) and this phone is only the remote: no course behind
+## the screens here, and only what there is to press during a round.
+var remote := false
 var course: CourseData
 
 # Playing with other phones. Without a session everyone is on this phone.
@@ -47,6 +46,7 @@ var practice_book: PracticeBook
 var updater: Updater
 
 var _root := Control.new()
+var _dark := ColorRect.new()           ## in place of the course while this is the remote
 var _page: UiScreen
 var _new_round := false
 var _sheets: Array[UiScreen] = []
@@ -60,6 +60,11 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.theme = Kit.theme()
 	add_child(_root)
+	_dark.color = Kit.INK
+	_dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dark.visible = false
+	_root.add_child(_dark)
 	_notices.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_notices.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -141,8 +146,6 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			open(JoinRequestSheet.new(str(data.code), data.in_round))
 		&"cast":
 			casting = data.on
-			_place()
-			notice("Now showing on your TV" if casting else "Stopped casting")
 		&"cast_opened":
 			if not data.ok:
 				open(HelpSheet.new(HelpSheet.CASTING))
@@ -176,7 +179,6 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 		_page.handle_event(name, data)
 	for sheet: UiScreen in _sheets.duplicate():
 		sheet.handle_event(name, data)
-	turn_picture()
 
 
 func show_page(page: UiScreen) -> void:
@@ -187,7 +189,6 @@ func show_page(page: UiScreen) -> void:
 		_page.queue_free()
 	_page = page
 	_add(page)
-	turn_picture()
 
 
 func open(sheet: UiScreen) -> void:
@@ -213,26 +214,41 @@ func _show_top() -> void:
 		covered = covered or _sheets[i].covers
 	if _page:
 		_page.visible = not covered
-	turn_picture()
 
 
-func turn_picture() -> void:
-	var now := false
-	if not settings.tv_fill:
-		pass
-	elif casting and not _sheets.is_empty():
-		now = _sheets[-1].to_watch
-	elif casting and _page is PlayScreen:
-		match _page.mode:
-			PlayScreen.Mode.INTRO, PlayScreen.Mode.SWING, PlayScreen.Mode.FLIGHT:
-				now = true
-			PlayScreen.Mode.WAIT:
-				now = wide                 # turning back and forth between a computer golfer's shots would only distract
-	if now != wide:
-		wide = now
-		Platform.turn_picture(wide)
-		# Android can report where the camera hole is a moment after the picture has turned.
-		get_tree().create_timer(0.5).timeout.connect(_place)
+## The TV has taken over the picture, or given it back.
+func set_remote(on: bool) -> void:
+	remote = on
+	_dark.visible = on
+	Kit.dress_remote(_root.theme, on)
+	notice("Your phone is now the remote" if on else "Playing on your phone")
+	if _page is PlayScreen:
+		_page.refresh()
+	elif _page is HomeScreen:
+		_page.refresh()
+	for sheet: UiScreen in _sheets:
+		if sheet is PauseSheet:
+			sheet.refresh()
+
+
+## The two ways to play. Without a TV to play on yet, Android's own picker opens to choose one.
+func mode_choice() -> Control:
+	var choice := Kit.choice({ false: "This phone", true: "TV" }, remote, func(_tv: bool) -> void: pass)
+	(choice.get_child(0) as Button).pressed.connect(_play_on.bind(false))
+	(choice.get_child(1) as Button).pressed.connect(func() -> void:
+		if not remote:
+			# It stays on the phone until a TV has really come.
+			(choice.get_child(0) as Button).button_pressed = true
+		_play_on(true))
+	return choice
+
+
+func _play_on(tv: bool) -> void:
+	if settings.play_on_tv != tv:
+		settings.play_on_tv = tv
+		save_settings()
+	if tv and not remote:
+		command.emit(&"cast", {})
 
 
 func close_all() -> void:
@@ -330,16 +346,13 @@ func _read_players(list: Array) -> void:
 		players[p.id] = p
 
 
-## Text size for phone or TV, and room for the camera hole and rounded corners.
+## Text size, and room for the camera hole and rounded corners.
 func _place() -> void:
 	var window := get_window()
-	var flat := window.size.x > window.size.y
-	var canvas := Vector2i(CANVAS.y, CANVAS.x) if flat else CANVAS
-	var tv := settings.tv_layout == &"on" or (settings.tv_layout == &"auto" and casting and flat)
-	var factor := TV_SCALE if tv else 1.0
+	var factor := BIG_TEXT if settings.tv_layout == &"on" else 1.0
 	# Setting these announces a new size, which leads back here.
-	if window.content_scale_size != canvas:
-		window.content_scale_size = canvas
+	if window.content_scale_size != CANVAS:
+		window.content_scale_size = CANVAS
 	if not is_equal_approx(window.content_scale_factor, factor):
 		window.content_scale_factor = factor
 	var edges := _edges(window)

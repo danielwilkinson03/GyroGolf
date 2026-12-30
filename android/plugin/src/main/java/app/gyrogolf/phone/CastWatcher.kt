@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Display
 import android.view.WindowManager
 import java.util.function.Consumer
 
@@ -17,8 +18,12 @@ import java.util.function.Consumer
  * the app's window is being captured (Android 15+, how Google Cast sends the screen; a screen
  * recording looks the same), a remote video route is selected, or a second display is plugged in.
  */
-class CastWatcher(private val activity: Activity, private val onChange: (Boolean) -> Unit) {
+class CastWatcher(private val activity: Activity, private val onChange: (Boolean) -> Unit, private val onTv: (Boolean) -> Unit) {
     var casting = false
+        private set
+
+    /** The screen an app may draw its own picture on, if there is one. */
+    var tv: Display? = null
         private set
 
     private val displays = activity.getSystemService(DisplayManager::class.java)
@@ -46,14 +51,25 @@ class CastWatcher(private val activity: Activity, private val onChange: (Boolean
         if (Build.VERSION.SDK_INT >= 35) windows.removeScreenRecordingCallback(captureCallback)
     }
 
+    /** The TV refused the picture. The next check offers it again, as when the player picks it once more. */
+    fun forgetTv() {
+        tv = null
+    }
+
     fun check() {
         val route = router.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_VIDEO)
         val remote = route?.playbackType == MediaRouter.RouteInfo.PLAYBACK_TYPE_REMOTE
-        val secondDisplay = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).isNotEmpty()
-        val now = captured || remote || secondDisplay
+        val before = tv
+        tv = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull()
+        val now = captured || remote || tv != null
         if (now != casting) {
             casting = now
             onChange(now)
+        }
+        if (tv?.displayId != before?.displayId) {
+            // Another TV in the same moment is still a new place to draw.
+            if (before != null) onTv(false)
+            if (tv != null) onTv(true)
         }
     }
 
