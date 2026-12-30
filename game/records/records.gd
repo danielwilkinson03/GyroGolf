@@ -38,15 +38,15 @@ func _ready() -> void:
 
 
 func handle_event(name: StringName, data: Dictionary) -> void:
-	var before: Variant = null
+	var before: RoundRecorder = null
 	match name:
 		&"round":
-			# A round that is started again counts, or not, as this phone last chose.
-			if _recorder.is_following() and _recorder.round_id() == str(data.get("restarts", "")):
-				before = _recorder.counts()
-				_forget_progress()
 			# The host of the round may be anyone.
 			var id := str(data.get("id", ""))
+			# A round that is started again counts, or not, as this phone last chose.
+			if _recorder.round_id() != id and _recorder.is_restarted_by(str(data.get("restarts", ""))):
+				before = _recorder
+				_forget_progress()
 			_about = data.merged({ id = id }, true)
 			# A phone that reconnects still knows it, and better than the file does.
 			if _recorder.round_id() == "" or _recorder.round_id() != id or _recorder.me != owner_id:
@@ -59,7 +59,8 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			_par = data.hole.par
 	var hole := _recorder.handle_event(name, data)
 	if before != null:
-		_recorder.set_counts(before)
+		_recorder.set_counts(before.counts())
+		_recorder.set_unlocked(before.unlocked())
 	if not hole.is_empty() and _recorder.counts():
 		_recorder.set_unlocked(_recorder.unlocked() + _earn(Achievements.from_hole(hole, _par)))
 	if name in [&"hole", &"outcome"] and _recorder.is_following():
@@ -84,14 +85,16 @@ func is_counting() -> bool:
 	return _recorder.counts()
 
 
-## For the round being played, on this phone only. Leaving it out takes back what it unlocked; if it
-## counts after all, the end of the round finds those achievements again.
+## For the round being played, on this phone only. Leaving it out takes back what it unlocked,
+## and counting it after all gives that again.
 func count_round(on: bool) -> void:
 	_recorder.set_counts(on)
-	if not on and not _recorder.unlocked().is_empty():
+	if not _recorder.unlocked().is_empty():
 		for id: String in _recorder.unlocked():
-			earned.erase(id)
-		_recorder.set_unlocked([])
+			if on:
+				earned.get_or_add(id, int(Time.get_unix_time_from_system()))
+			else:
+				earned.erase(id)
 		Store.save_piece(ACHIEVEMENTS, earned)
 	_keep_progress()
 

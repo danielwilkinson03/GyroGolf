@@ -20,7 +20,7 @@ var next_weather: WeatherState
 var rules: RoundRules
 var turn: TurnInfo
 
-## The round this one starts again, or "".
+## The round this one starts again, or "": the very first one, so that a phone that was away for some still knows it.
 var restarts := ""
 
 var _turn_serial := 0

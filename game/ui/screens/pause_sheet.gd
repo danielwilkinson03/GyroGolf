@@ -29,8 +29,11 @@ func build() -> void:
 	if ui.records.is_following():
 		_count = _item("", _switch_count)
 		_name_count()
+		# A reset in the settings changes it.
+		_count.visibility_changed.connect(_name_count)
 		left.add_child(_count)
-	if ui.leads() and ui.config.mode not in Practice.GROUNDS:
+	# A tournament score stands, or anyone could play on until they win.
+	if ui.leads() and ui.config.mode not in Practice.GROUNDS and ui.config.event == "":
 		left.add_child(_item("Restart round" if ui.config.mode == Practice.ROUND else "Start again", _restart))
 	left.add_child(_item("Leave practice" if ui.config.mode in Practice.GROUNDS else "Leave round", _leave))
 	var people := Kit.column([Kit.label(ui.course_name, "Heading")], 12)

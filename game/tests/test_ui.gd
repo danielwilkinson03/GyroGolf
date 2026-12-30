@@ -689,6 +689,28 @@ func test_only_the_leader_restarts() -> void:
 		check(_has_button(g, "Restart round") == hosting, "host %s" % hosting)
 
 
+func test_a_tournament_score_stands() -> void:
+	var app := await _app()
+	app.ui.command.emit(&"start_round", { config = { course_id = "demo", event = "single:1:0" }, players = [] })
+	check(await _at_stroke(app, 1), "on the tee")
+	var old := app.game
+	check(_press(app, "Pause") and not _press(app, "Restart round"), "no restart to press")
+	app.ui.command.emit(&"restart_round", {})
+	check(app.game == old, "and none to ask for")
+	app.ui.command.emit(&"leave_round", {})
+
+
+func test_pause_menu_knows_about_a_reset() -> void:
+	var g := await _gallery()
+	g.show_scene("restart")
+	g.press("Cancel")
+	g.press("Settings")
+	g.press("Reset stats and achievements")
+	g.press("Reset")
+	g.ui.top().back()
+	check(g.ui.top() is PauseSheet and _has_button(g, "Count this round again"), "it says the round is left out")
+
+
 func test_leaving_a_round_out_is_chosen_each_time() -> void:
 	var g := await _gallery()
 	g.menu()
