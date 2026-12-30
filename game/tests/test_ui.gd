@@ -310,6 +310,105 @@ func test_controls_wait_after_a_drop() -> void:
 	g.press("Shape")
 	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
 	check(g.ui.top() == play, "shaping closes when a swing starts")
+	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"idle" })
+	g.turn(0, 100.0, Surface.ROUGH)
+	g.press("Shape")
+	g.turn(0, 100.0, Surface.ROUGH)
+	check(g.ui.top() is ShapeSheet, "stays for the same shot")
+	g.turn(0, 60.0, Surface.ROUGH)
+	check(g.ui.top() == play, "closes when the shot is another, as after a mulligan")
+	g.press("Shape")
+	g.ui.handle_event(&"outcome", _sample(g, "outcome"))
+	check(g.ui.top() == play, "closes when the turn is over")
+
+
+func _touch(at: Vector2, pressed: bool) -> void:
+	var t := InputEventScreenTouch.new()
+	t.position = at * Vector2(tree.root.size) / tree.root.get_visible_rect().size
+	t.pressed = pressed
+	Input.parse_input_event(t)
+	for i in 3:
+		await tree.process_frame
+
+
+func _tap(at: Vector2) -> void:
+	await _touch(at, true)
+	await _touch(at, false)
+
+
+## In build 0.153 the first touch of a slider closed the sheet and pressed Swing underneath. Only the
+## whole game showed it: there every change to the shot is answered with a new turn.
+func test_sliders_do_not_press_what_is_under_them() -> void:
+	(await _gallery()).queue_free()
+	await tree.process_frame
+	var app: App = load("res://app/app.tscn").instantiate()
+	add_child(app)
+	app.ui.command.emit(&"start_round", { config = { course_id = "demo", weather = &"calm" }, players = [] })
+	check(await wait_until(func() -> bool: return app.game != null and app.game.phase == Game.Phase.INTRO, 60.0), "round starts")
+	app.ui.command.emit(&"skip", {})
+	check(await wait_until(func() -> bool: return app.game.phase == Game.Phase.AIMING, 60.0), "ready to aim")
+	var play: PlayScreen = app.ui.page()
+	await tree.process_frame
+	var sent: Array[StringName] = []
+	app.ui.command.connect(func(name: StringName, _args: Dictionary) -> void: sent.append(name))
+	await _tap(play._shape.get_global_rect().get_center())
+	var sheet := app.ui.top() as ShapeSheet
+	check(sheet != null, "Shape opens")
+	if not sheet:
+		return
+	for key: String in sheet._sliders:
+		var box: Rect2 = sheet._sliders[key].get_global_rect()
+		for part: float in [0.8, 0.3]:
+			await _tap(box.position + box.size * Vector2(part, 0.5))
+			check(app.ui.top() == sheet, "still open after a touch on %s" % key)
+		check(app.game.turn.setup.get(key) < 0.0, "%s is set" % key)
+	check(sent.all(func(name: StringName) -> bool: return name == &"shape"), "nothing else was pressed: %s" % [sent])
+	app.queue_free()
+
+
+## A menu that a press closes or opens must not hand that same press on.
+func test_one_press_reaches_one_screen() -> void:
+	var g := await _gallery()
+	g.show_scene("shape")
+	var play: PlayScreen = g.ui.page()
+	for i in 3:
+		await tree.process_frame
+	var slider: HSlider = g.ui.top()._sliders.spin
+	slider.value_changed.connect(func(_v: float) -> void: g.ui.close(g.ui.top()))
+	g.sent.clear()
+	var swing := play._swing_button.get_global_rect().get_center()
+	check(slider.get_global_rect().has_point(swing), "the slider lies over Swing")
+	await _tap(swing)
+	check(g.ui.top() == play and g.sent.all(func(c: Array) -> bool: return c[0] == &"shape"), "closed, and Swing not pressed: %s" % [g.sent])
+	await _tap(swing)
+	check(g.sent.back()[0] == &"arm", "the next press counts")
+
+
+## Wherever a menu draws a plate, also between its controls, a touch stays on it.
+func test_plates_block_touches() -> void:
+	var g := await _gallery()
+	var plates := 0
+	for name: String in g.scenes():
+		g.show_scene(name)
+		var top := g.ui.top()
+		if not g.ui.is_sheet(top):
+			continue
+		for i in 3:
+			await tree.process_frame
+		for plate: PanelContainer in top.find_children("*", "PanelContainer", true, false):
+			if not plate.is_visible_in_tree() or plate.theme_type_variation != &"Sheet":
+				continue
+			plates += 1
+			var box := plate.get_global_rect().grow(-2.0)
+			for x in 12:
+				for y in 12:
+					var move := InputEventMouseMotion.new()
+					move.position = box.position + box.size * Vector2(x, y) / 11.0
+					move.global_position = move.position
+					tree.root.push_input(move, true)
+					var hit := tree.root.gui_get_hovered_control()
+					check(hit != null and top.is_ancestor_of(hit), "%s lets a touch through at %s" % [name, move.position])
+	check(plates >= 4, "found the menus: %d" % plates)
 
 
 func test_cancel_needs_two_taps() -> void:
