@@ -94,6 +94,12 @@ static func theme() -> Theme:
 	return t
 
 
+## Buttons over the course are see-through plates. On the plain dark remote they need an edge.
+static func dress_remote(t: Theme, on: bool) -> void:
+	for state in ["normal", "hover"]:
+		t.set_stylebox(state, "Hud", box(RAISED if on else PLATE))
+
+
 static func box(color: Color, side := 32, top := 18) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
@@ -324,7 +330,7 @@ static func wrap_at(l: Label, width: float) -> void:
 	l.custom_minimum_size.x = width if needed > width else 0.0
 
 
-## Does the window lie flat? Only while the TV shows a swing: see GameUi.wide.
+## Is this drawn on the TV (see TvScreen), not on the upright phone?
 static func is_wide(c: CanvasItem) -> bool:
 	var size := c.get_viewport_rect().size
 	return size.x > size.y

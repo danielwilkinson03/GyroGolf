@@ -5,6 +5,9 @@ extends Node
 ## SwingDetector.STRIDE numbers per sample, in time order, never dropped while the game draws.
 signal motion(samples: PackedFloat64Array)
 signal cast_changed(casting: bool)
+## A TV on which the game may draw a picture of its own came or went. Android offers that for most ways
+## of casting and for a cable; other TVs only copy the phone's screen.
+signal tv_changed(there: bool)
 ## {thermal: 0..6, battery: 0..100, charging: bool, power_saver: bool}
 signal device_changed(info: Dictionary)
 ## A link opened the app, or a QR code was scanned, with this join text. Anyone can make one.
@@ -19,6 +22,7 @@ const SWING_FOLDER := "user://swings"
 const SHARED_LOG := "user://gyrogolf-log.txt"
 
 var casting := false
+var has_tv := false
 var has_motion := false
 var haptics_on := true
 var recording := false
@@ -67,6 +71,12 @@ func use_phone(phone: Object) -> void:
 		if on:
 			log_line("cast", "screens: " + phone.screens())
 		cast_changed.emit(on))
+	phone.connect(&"tv_changed", func(there: bool) -> void:
+		if there == has_tv:
+			return
+		has_tv = there
+		log_line("tv", "there" if there else "gone")
+		tv_changed.emit(there))
 	phone.connect(&"device_changed", func(thermal: int, battery: int, charging: bool, power_saver: bool) -> void:
 		log_line("device", "heat %d, battery %d%%, charging %s, power saver %s" % [thermal, battery, charging, power_saver])
 		device_changed.emit({ thermal = thermal, battery = battery, charging = charging, power_saver = power_saver }))
@@ -107,11 +117,28 @@ func haptic(kind: StringName) -> void:
 		_phone.haptic(String(kind))
 
 
-## Lays the picture flat to fill a TV, or stands it upright again.
-func turn_picture(wide: bool) -> void:
-	log_line("picture", "wide" if wide else "upright")
-	if OS.has_feature("mobile"):
-		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE if wide else DisplayServer.SCREEN_PORTRAIT)
+## The game's own picture on the TV instead of a copy of the phone. Then add_tv_frame for each picture,
+## packed by game/tv/tv_pack.gdshader.
+func start_tv(size: Vector2i) -> void:
+	log_line("tv", "own picture, %dx%d" % [size.x, size.y])
+	if _phone:
+		_phone.startTv(size.x, size.y)
+
+
+func stop_tv() -> void:
+	log_line("tv", "own picture ended")
+	if _phone:
+		_phone.stopTv()
+
+
+func add_tv_frame(frame: PackedByteArray) -> void:
+	if _phone:
+		_phone.addTvFrame(frame)
+
+
+## Pictures handed over but not yet on the TV.
+func tv_backlog() -> int:
+	return _phone.tvBacklog() if _phone else 0
 
 
 ## Opens Android's "Cast screen" picker. False if there is none.

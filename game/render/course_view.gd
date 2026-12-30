@@ -42,13 +42,15 @@ func _init() -> void:
 	_set_sky(_weather)
 
 
-func _ready() -> void:
-	get_window().size_changed.connect(_set_resolution)
-	_set_resolution()
+## Again each time the picture moves between the phone and the TV.
+func _enter_tree() -> void:
+	get_viewport().size_changed.connect(_set_resolution)
+	set_quality(_quality)
 
 
 ## The app can close, or a round end, while a course is still being built.
 func _exit_tree() -> void:
+	get_viewport().size_changed.disconnect(_set_resolution)
 	if _loader:
 		_loader.wait_to_finish()
 		_loader = null
@@ -207,5 +209,6 @@ func set_quality(level: StringName) -> void:
 
 ## A television shows no more than 1080 lines, and on a phone nobody can see more, so sharper screens don't pay for it.
 func _set_resolution() -> void:
-	var short := mini(get_window().size.x, get_window().size.y)
+	var size := get_viewport().get_texture().get_size()
+	var short := minf(size.x, size.y)
 	get_viewport().scaling_3d_scale = _share_of_pixels * minf(1.0, MOST_LINES / maxf(short, 1.0))

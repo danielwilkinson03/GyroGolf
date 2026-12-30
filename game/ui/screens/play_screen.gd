@@ -1,7 +1,7 @@
 class_name PlayScreen
 extends UiScreen
 ## Everything over the course during a hole: the introduction, the shot controls, the swing, and
-## what the ball did.
+## what the ball did. While a TV shows all that (GameUi.remote), only what there is to press.
 
 const AIM_DEG_PER_UNIT := 0.045        ## dragging across the course turns the aim this much
 const PUTT_AIM_DEG_PER_UNIT := 0.012
@@ -54,7 +54,8 @@ var _mulligan: Button
 var _mulligan_waiting: Button
 var _wait_box: PanelContainer
 var _replay_button: Button
-var _watching := false                ## a practice ball on the TV
+var _to_watch: Array[Control] = []     ## left to the TV when there is one
+var _pad := AimPad.new()
 var _panel: PracticePanel              ## of a practice mode or contest, null in a round
 
 
@@ -63,7 +64,8 @@ func build() -> void:
 	_drag_area.gui_input.connect(_on_drag)
 	add_child(_drag_area)
 	move_child(_drag_area, 0)
-	for c: Control in [_hud, _intro, _swing, _readout]:
+	_pad.mouse_filter = MOUSE_FILTER_IGNORE
+	for c: Control in [_pad, _hud, _intro, _swing, _readout]:
 		c.mouse_filter = MOUSE_FILTER_IGNORE
 		body.add_child(c)
 	_intro.skipped.connect(func() -> void: send(&"skip"))
@@ -97,6 +99,7 @@ func _build_top() -> void:
 	where.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	pause.size_flags_vertical = SIZE_SHRINK_BEGIN
 	_pin_to(Kit.column([Kit.row([where, Kit.gap(), pause]), _conditions, _replay_button], 16), PRESET_TOP_WIDE)
+	_to_watch.append_array([where, _conditions])
 
 
 func _build_bottom() -> void:
@@ -140,6 +143,7 @@ func _build_bottom() -> void:
 	var bottom := Kit.column([_mulligan, Kit.column([lie, plate], 0), _wait_box, clubs, strike], 16)
 	_hud.add_child(bottom)
 	Kit.pin_bottom(bottom)
+	_to_watch.append_array([lie, plate])
 	_controls = [clubs, _swing_button, _practice_button, _test_button]
 
 
@@ -151,6 +155,7 @@ func _build_map() -> void:
 	_pin_to(_map, PRESET_TOP_RIGHT)
 	_map.offset_top = ShotReadout.TOP
 	_map.offset_bottom = _map.offset_top + _map.custom_minimum_size.y
+	_to_watch.append(_map)
 
 
 func _build_middle() -> void:
@@ -195,17 +200,22 @@ func _pin_to(c: Control, preset: LayoutPreset) -> void:
 
 func _set_mode(m: Mode) -> void:
 	mode = m
-	_watching = false
+	var remote := ui.remote
+	for c in _to_watch:
+		c.visible = not remote
+	_pad.visible = remote
+	_pad.show_mode(m == Mode.AIM)
+	_swing.press_only(remote)
 	_hud.visible = m in [Mode.AIM, Mode.WAIT, Mode.HANDOVER]
-	_intro.visible = m == Mode.INTRO
+	_intro.visible = m == Mode.INTRO and not remote
 	_swing.visible = m == Mode.SWING
-	_skip.visible = m == Mode.FLIGHT
+	_skip.visible = m == Mode.FLIGHT or (m == Mode.INTRO and remote)
 	_wait_box.visible = m in [Mode.WAIT, Mode.HANDOVER]
 	_ready_button.visible = m == Mode.HANDOVER
 	for c in _controls:
 		c.visible = m == Mode.AIM
 	# Practice and contests have their own panel there; the pause menu still offers it.
-	_replay_button.visible = ui.replays.last and ui.config.mode in [Practice.ROUND, &"daily"]
+	_replay_button.visible = ui.replays.last and not remote and ui.config.mode in [Practice.ROUND, &"daily"]
 	# On the practice ground every swing is one.
 	_practice_button.visible = m == Mode.AIM and ui.config.mode not in Practice.GROUNDS
 	_show_mulligan()
@@ -248,36 +258,22 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			# The practice ball is a ghost; the turn stays where it is.
 			if name == &"shot":
 				_set_mode(Mode.FLIGHT)
-			elif ui.wide:
-				_watch_practice(ShotResult.new().from_dict(data.shot).duration())
 			else:
 				_set_mode(Mode.AIM if ui.is_local(data.player_id) else Mode.WAIT)
-			_readout.show_swing(data, _units, name == &"practice")
+			if not ui.remote:
+				_readout.show_swing(data, _units, name == &"practice")
 		&"outcome":
 			# A drop or pick-up comes without a shot. The controls wait for the next turn.
 			_set_mode(Mode.FLIGHT)
 			_skip.visible = false
 			_banner_text.text = data.message
 			Kit.wrap_at(_banner_text, _drag_area.size.x - GameUi.EDGE * 2.0 - 110.0)
-			_banner.visible = data.message != ""
-			_readout.show_result()
+			_banner.visible = data.message != "" and not ui.remote
+			if not ui.remote:
+				_readout.show_result()
 		&"lobby":
 			if turn and mode == Mode.WAIT:
 				_show_waiting()
-
-
-## On a TV the picture stays wide, without controls, until the practice ball has stopped.
-func _watch_practice(seconds: float) -> void:
-	_set_mode(Mode.FLIGHT)
-	_skip.visible = false
-	_watching = true
-	get_tree().create_timer(seconds + 0.6).timeout.connect(_end_watching)
-
-
-func _end_watching() -> void:
-	if _watching and turn:
-		_set_mode(Mode.AIM if ui.is_local(turn.player_id) else Mode.WAIT)
-		ui.turn_picture()
 
 
 func _on_turn(t: TurnInfo) -> void:
@@ -301,10 +297,13 @@ func _on_turn(t: TurnInfo) -> void:
 	_last_local = t.player_id
 
 
-## After a settings change.
+## After a settings change, or when a TV comes or goes.
 func refresh() -> void:
 	if turn:
 		_update_hud()
+	if ui.remote:
+		_readout.visible = false
+	_set_mode(mode)
 
 
 func _show_waiting(doing := "") -> void:
@@ -337,10 +336,9 @@ func _update_hud() -> void:
 	_player_line.text = turn.player_name if practising else "%s, stroke %d" % [turn.player_name, turn.stroke]
 	_player_stripe.color = p.color if p else Color.WHITE
 	_conditions.show_weather(ui, turn.setup.aim_deg)
-	_distance.text = Kit.short_distance(turn.distance_m, _units) if turn.putting else Kit.distance(turn.distance_m, _units)
+	_distance.text = distance_text(turn, _units)
 	_lie.text = Surface.NAMES[turn.lie]
-	var flat := absf(turn.elevation_m) < (0.05 if turn.putting else 0.5)
-	_slope.text = "Level" if flat else "%s %s" % [_height(absf(turn.elevation_m)), "uphill" if turn.elevation_m > 0.0 else "downhill"]
+	_slope.text = slope_text(turn, _units)
 	_club.text = turn.club_name
 	_show_mulligan()
 	var again: PlayerInfo = ui.players.get(turn.mulligan_for)
@@ -349,19 +347,37 @@ func _update_hud() -> void:
 		for b in [_mulligan, _mulligan_waiting]:
 			b.text = whose if turn.mulligans_left > 9 else "%s (%d left)" % [whose, turn.mulligans_left]
 	_shape.visible = not turn.putting
-	var s := turn.setup
-	_shape.text = "Shape" if s.curve == 0.0 and s.height == 0.0 and s.spin == 0.0 else "Shaped"
-	var strength := "Swing %d%%" % roundi(turn.target_power * 100.0)
-	_carry.text = strength + " to reach the hole" if turn.putting else "Carries %s with a full swing" % Kit.distance(turn.preview_carry_m, _units)
-	_carry.get_parent().visible = not turn.preview.is_empty()
+	_shape.text = "Shape" if plain(turn.setup) else "Shaped"
+	_carry.text = carry_text(turn, _units)
+	_carry.get_parent().visible = not turn.preview.is_empty() and not ui.remote
 	_map.set_turn(turn)
 
 
+# --- The same words on the phone and the TV ---
+
+static func distance_text(t: TurnInfo, units: StringName) -> String:
+	return Kit.short_distance(t.distance_m, units) if t.putting else Kit.distance(t.distance_m, units)
+
+
+static func slope_text(t: TurnInfo, units: StringName) -> String:
+	if absf(t.elevation_m) < (0.05 if t.putting else 0.5):
+		return "Level"
+	return "%s %s" % [_height(absf(t.elevation_m), units), "uphill" if t.elevation_m > 0.0 else "downhill"]
+
+
+static func carry_text(t: TurnInfo, units: StringName) -> String:
+	return "Swing %d%% to reach the hole" % roundi(t.target_power * 100.0) if t.putting else "Carries %s with a full swing" % Kit.distance(t.preview_carry_m, units)
+
+
+static func plain(s: ShotSetup) -> bool:
+	return s.curve == 0.0 and s.height == 0.0 and s.spin == 0.0
+
+
 ## Small rises read better in inches than "0 ft".
-func _height(m: float) -> String:
-	if _units != &"metres" and m < 0.6:
+static func _height(m: float, units: StringName) -> String:
+	if units != &"metres" and m < 0.6:
 		return "%d in" % roundi(m * 39.3701)
-	return Kit.short_distance(m, _units)
+	return Kit.short_distance(m, units)
 
 
 # --- What the player does ---

@@ -1,5 +1,6 @@
 extends Node
-## Saves a picture of every screen: tools/ui_pictures.sh. With `tv` it uses the bigger TV text.
+## Saves a picture of every screen: tools/ui_pictures.sh. With `tv` a TV shows the game: its picture is
+## saved, and the phone's beside it when that is different from without a TV.
 
 
 func _ready() -> void:
@@ -9,18 +10,18 @@ func _ready() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var gallery := UiGallery.new()
-	gallery.tv = "tv" in args
-	gallery.ui.casting = gallery.tv
+	gallery.remote = "tv" in args
 	var view := CourseView.new()
 	var stage := ShotStage.new()
-	add_child(view)
-	add_child(stage)
 	add_child(gallery)
+	var place: Node = gallery.tv.screen if gallery.remote else self
+	place.add_child(view)
+	place.add_child(stage)
 	stage.set_course(gallery.course)
 	await view.load_course(gallery.course)
 	# The course is only a backdrop here, and slow to draw without a graphics chip.
 	view.set_quality(&"low")
-	get_viewport().scaling_3d_scale = 0.3
+	view.get_viewport().scaling_3d_scale = 0.3
 	var bad := 0
 	for name: String in gallery.scenes():
 		if args.size() > 2 and not name.contains(args[2]):
@@ -28,7 +29,7 @@ func _run() -> void:
 		# Drawing the course without a graphics chip is slow, so only the saved frames are drawn.
 		RenderingServer.render_loop_enabled = false
 		gallery.show_scene(name)
-		if gallery.tv and not gallery.ui.wide:
+		if gallery.remote and not gallery.on_tv(name):
 			continue
 		if gallery.ui.page() is PlayScreen and gallery.ui.page().turn:
 			stage.handle_event(&"turn", gallery.ui.page().turn.to_dict())
@@ -39,8 +40,15 @@ func _run() -> void:
 		RenderingServer.render_loop_enabled = true
 		for i in 2:
 			await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [args[0], name], 0.9)
-		for p in gallery.problems():
+		var found := gallery.problems()
+		if gallery.remote:
+			gallery.tv.screen.get_texture().get_image().save_jpg("%s/%s.jpg" % [args[0], name], 0.9)
+			found += gallery.problems(gallery.tv.hud)
+			if gallery.ui.top() is PlayScreen:
+				get_viewport().get_texture().get_image().save_jpg("%s/%s_phone.jpg" % [args[0], name], 0.9)
+		else:
+			get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [args[0], name], 0.9)
+		for p in found:
 			bad += 1
 			print("PROBLEM %s: %s" % [name, p])
 	print("UI PICTURES DONE, %d problems" % bad)

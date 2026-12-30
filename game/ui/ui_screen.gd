@@ -8,8 +8,6 @@ var covers := true
 ## Nothing of the course can be seen through it, so the course need not be drawn.
 var opaque := false
 var body := MarginContainer.new()
-## Nothing to press here, so a TV may have it all: see GameUi.wide.
-var to_watch := false
 
 
 func _init() -> void:

@@ -7,6 +7,7 @@ const PlatformScript := preload("res://platform/platform.gd")
 ## Same methods and signals as PhonePlugin.kt. Its sensor runs on a thread, as on the phone.
 class FakePhone extends Object:
 	signal cast_changed(on: bool)
+	signal tv_changed(there: bool)
 	signal device_changed(thermal: int, battery: int, charging: bool, power_saver: bool)
 	signal join_link(text: String)
 	signal scan_failed(reason: String)

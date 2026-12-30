@@ -3,6 +3,7 @@ package app.gyrogolf.phone
 import android.app.Activity
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -28,22 +29,21 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
     private var pendingLink: String? = null
     private var listening = false
     private var video: VideoWriter? = null
+    @Volatile private var tv: TvPicture? = null
+    /** Width and height of the game's picture for the TV, null while it isn't wanted. */
+    private var tvSize: Pair<Int, Int>? = null
 
     override fun getPluginName() = "GyroGolfPhone"
 
-    override fun getPluginSignals() = setOf(CAST, DEVICE, LINK, SCAN_FAILED, VIDEO_DONE)
+    override fun getPluginSignals() = setOf(CAST, TV, DEVICE, LINK, SCAN_FAILED, VIDEO_DONE)
 
     override fun onMainCreate(activity: Activity?): View? {
         activity ?: return null
-        // The picture turns for the TV just before a swing: cut to it instead of spinning.
-        activity.window.attributes = activity.window.attributes.also {
-            it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT
-        }
         if (sensors == null) {
             CrashReports.install(activity.applicationContext)
             sensors = MotionSensors(activity.applicationContext)
         }
-        cast = CastWatcher(activity) { send(CAST, it) }.also { it.start() }
+        cast = CastWatcher(activity, { send(CAST, it) }, { onTv(it) }).also { it.start() }
         device = DeviceWatcher(activity) { sendDevice(it) }.also { it.start() }
         // The new watchers don't know what the game was last told.
         if (listening) refresh()
@@ -54,15 +54,19 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
         resumed = true
         updateSensors()
         cast?.check()
+        showTv()
         readLink()
     }
 
     override fun onMainPause() {
         resumed = false
         updateSensors()
+        // The game stands still now, so the TV shows whatever the phone does instead.
+        hideTv()
     }
 
     override fun onMainDestroy() {
+        hideTv()
         cast?.stop()
         cast = null
         device?.stop()
@@ -72,7 +76,10 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
     /** Sends the current state. Called once the game listens, as signals sent before that are lost. */
     @UsedByGodot
     fun refresh() = runOnHostThread {
-        cast?.let { send(CAST, it.casting) }
+        cast?.let {
+            send(CAST, it.casting)
+            send(TV, it.tv != null)
+        }
         device?.let { sendDevice(it.state) }
         listening = true
         sendPendingLink()
@@ -89,6 +96,52 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot
     fun screens(): String = cast?.screens() ?: ""
+
+    /** Puts the game's own picture on the TV. Frames come with addTvFrame, laid out as TvPicture says. */
+    @UsedByGodot
+    fun startTv(width: Int, height: Int) = runOnHostThread {
+        tvSize = width to height
+        showTv()
+    }
+
+    @UsedByGodot
+    fun stopTv() = runOnHostThread {
+        tvSize = null
+        hideTv()
+    }
+
+    @UsedByGodot
+    fun addTvFrame(frame: ByteArray) {
+        tv?.add(frame)
+    }
+
+    @UsedByGodot
+    fun tvBacklog(): Int = tv?.backlog ?: 0
+
+    private fun onTv(there: Boolean) {
+        if (!there) hideTv()
+        send(TV, there)
+    }
+
+    private fun showTv() {
+        val (width, height) = tvSize ?: return
+        val a = activity ?: return
+        val display = cast?.tv ?: return
+        if (tv != null || !resumed) return
+        try {
+            tv = TvPicture(a, display, width, height).also { it.show() }
+        } catch (e: WindowManager.InvalidDisplayException) {
+            // The TV went away this moment, or refuses. The game goes back to the phone.
+            Log.w("GyroGolf", "no picture on the TV", e)
+            tv = null
+            send(TV, false)
+        }
+    }
+
+    private fun hideTv() {
+        tv?.dismiss()
+        tv = null
+    }
 
     @UsedByGodot
     fun hasMotion(): Boolean = sensors?.available ?: false
@@ -200,6 +253,7 @@ class PhonePlugin(godot: Godot) : GodotPlugin(godot) {
         val BOOL = Boolean::class.javaObjectType
         val INT = Int::class.javaObjectType
         val CAST = SignalInfo("cast_changed", BOOL)
+        val TV = SignalInfo("tv_changed", BOOL)
         val DEVICE = SignalInfo("device_changed", INT, INT, BOOL, BOOL)
         val LINK = SignalInfo("join_link", String::class.java)
         val SCAN_FAILED = SignalInfo("scan_failed", String::class.java)

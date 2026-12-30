@@ -60,10 +60,6 @@ func _ready() -> void:
 	_replay.moved.connect(replay_moved.emit)
 	add_child(_work)
 	add_child(_video)
-	# The picture turns while a TV shows it.
-	get_viewport().size_changed.connect(func() -> void:
-		if _mode == Mode.ADDRESS:
-			_set_view(true))
 	_video.progress.connect(func(f: float) -> void: told.emit(&"video", { fraction = f, done = false }))
 	_video.finished.connect(func(error: String) -> void:
 		_filming = false
@@ -73,8 +69,20 @@ func _ready() -> void:
 	_clear_hole()
 
 
+## Again each time the picture moves between the phone and the TV.
+func _enter_tree() -> void:
+	get_viewport().size_changed.connect(_reframe)
+	_reframe.call_deferred()
+
+
 func _exit_tree() -> void:
+	get_viewport().size_changed.disconnect(_reframe)
 	_finish_planning()
+
+
+func _reframe() -> void:
+	if _mode == Mode.ADDRESS:
+		_set_view(true)
 
 
 func set_course(p_course: CourseData) -> void:

@@ -11,6 +11,7 @@ const REST_AFTER := 5.0        ## seconds without a touch or an event before a s
 const HOT := 2                 ## Android's "moderate": the phone has started slowing itself down
 
 var auto := true
+var picture: Viewport          ## where the course is drawn, unless that is the phone's own screen
 var level := 1
 var thermal := 0
 var power_saver := false
@@ -36,7 +37,7 @@ func watch(delta: float, covered: bool, moving: bool) -> void:
 	if covered != _covered:
 		_covered = covered
 		# Menus are redrawn only when something in them changes, and the course behind them not at all.
-		get_viewport().disable_3d = covered
+		(picture if picture else get_viewport()).disable_3d = covered
 		OS.low_processor_usage_mode = covered
 		_skip = 2
 	_still = 0.0 if moving else _still + delta
@@ -44,6 +45,15 @@ func watch(delta: float, covered: bool, moving: bool) -> void:
 		_resting = not _resting
 		_apply_frame_limit()
 		_skip = 2
+
+
+## The course is drawn on the TV now, or on the phone again if `on` is null.
+func draw_on(on: Viewport) -> void:
+	picture = on
+	if on:
+		on.disable_3d = _covered
+	get_viewport().disable_3d = _covered or on != null
+	ignore_until_now()
 
 
 func _input(_event: InputEvent) -> void:

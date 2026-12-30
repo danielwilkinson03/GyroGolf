@@ -1,26 +1,23 @@
 extends TestCase
 
 
-func _gallery(size := Vector2i(1080, 2410), tv := false) -> UiGallery:
+func _gallery(size := Vector2i(1080, 2410), big := false, remote := false) -> UiGallery:
 	# The screen of the test before is gone after a frame. Two would fight over the window's scale.
 	await tree.process_frame
 	tree.root.size = size
 	tree.root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	tree.root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	var g := UiGallery.new()
-	g.tv = tv
+	g.big = big
+	g.remote = remote
 	add_child(g)
 	return g
 
 
-## lying: only the screens a TV shows across its whole width.
-func _layout(size: Vector2i, tv: bool, lying := false) -> void:
-	var g := await _gallery(size, tv)
-	g.ui.casting = lying
+func _layout(size: Vector2i, big: bool, remote := false) -> void:
+	var g := await _gallery(size, big, remote)
 	for name: String in g.scenes():
 		g.show_scene(name)
-		if lying and not g.ui.wide:
-			continue
 		# This one works out its numbers on a worker thread before it shows them.
 		var top := g.ui.top()
 		if top is ConditionsSheet:
@@ -28,6 +25,8 @@ func _layout(size: Vector2i, tv: bool, lying := false) -> void:
 		for i in 3:
 			await tree.process_frame
 		var bad := g.problems()
+		if remote:
+			bad += g.problems(g.tv.hud)
 		check(bad.is_empty(), "%s: %s" % [name, "; ".join(bad)])
 
 
@@ -39,60 +38,77 @@ func test_short_phone_layout() -> void:
 	await _layout(Vector2i(1080, 1920), false)
 
 
-func test_tv_layout() -> void:
-	await _layout(Vector2i(1920, 1080), true, true)
-
-
-func test_phone_lying_flat_while_casting() -> void:
-	await _layout(Vector2i(2410, 1080), true, true)
+func test_remote_and_tv_layout() -> void:
+	await _layout(Vector2i(1080, 2410), false, true)
 
 
 func test_big_text_on_a_phone() -> void:
 	await _layout(Vector2i(1080, 2410), true)
 
 
-func test_picture_fills_the_tv_when_there_is_nothing_to_press() -> void:
-	var g := await _gallery()
-	g.show_scene("tee")
+## What can be seen on the phone, as text.
+func _seen(g: UiGallery) -> String:
+	var words := PackedStringArray()
+	for c: Control in g.ui.top().find_children("*", "Control", true, false):
+		if (c is Label or c is Button) and c.is_visible_in_tree():
+			words.append(c.text)
+	return " | ".join(words)
+
+
+func test_the_phone_is_only_a_remote_while_a_tv_shows_the_game() -> void:
+	var g := await _gallery(Vector2i(1080, 2410), false, true)
+	var hud := g.tv.hud
+	g.show_scene("home")
+	check(hud.show_now == TvHud.Show.TITLE and hud.hides_course(), "the TV says where to start")
+	g.start_hole(2)
+	check(hud.show_now == TvHud.Show.INTRO, "the flyover is on the TV")
+	check(g.press("SkipShot"), "and can be skipped from the phone")
+	g.turn()
+	g.press("I'm ready")
+	check(hud.show_now == TvHud.Show.AIM, "the shot is on the TV")
+	var words := _seen(g)
+	check(words.contains("Swing") and words.contains("Driver") and words.contains("Slide left or right"), "aim, club and swing: " + words)
+	check(not words.contains("Hole 1") and not words.contains("downhill") and not words.contains("ground"), "nothing to read: " + words)
 	g.press("Swing")
 	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
-	check(not g.ui.wide, "always upright without a TV")
-	g.show_scene("home")
-	g.ui.handle_event(&"cast", { on = true })
-	check(not g.ui.wide, "menus stay upright")
-	g.start_hole(2)
-	check(g.ui.wide, "the flyover fills the TV")
-	g.turn()
-	check(not g.ui.wide, "choosing the shot is upright")
-	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
-	check(g.ui.wide, "from taking the stance")
-	g.ui.handle_event(&"shot", g.shot())
-	check(g.ui.wide, "through the ball's flight")
-	g.press("SkipShot")
-	g.turn()
-	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
+	check(hud.show_now == TvHud.Show.SWING and not _seen(g).contains("stance"), "the TV has the meter")
 	var ghost := g.shot()
 	ghost.shot.points = ghost.shot.points.slice(0, 2)
 	g.ui.handle_event(&"practice", ghost)
-	check(g.ui.wide, "a practice ball is watched too")
-	g.ui.page()._end_watching()
-	check(not g.ui.wide and g.ui.page().mode == PlayScreen.Mode.AIM, "then it's back to choosing")
-	g.ui.settings.tv_fill = false
+	check(hud.show_now == TvHud.Show.FLIGHT and g.ui.page().mode == PlayScreen.Mode.AIM, "a practice ball flies on the TV")
 	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
-	check(not g.ui.wide, "unless the player wants it upright")
-	g.ui.settings.tv_fill = true
-	g.ui.handle_event(&"swing_state", { player_id = "a", state = &"arming" })
-	g.ui.open(PauseSheet.new())
-	check(not g.ui.wide, "a menu stands up")
-	g.ui.close(g.ui.top())
-	check(g.ui.wide, "and lies down again after it")
-	g.ui.handle_event(&"cast", { on = false })
-	check(not g.ui.wide, "upright when casting ends")
-	g.start_hole()
-	g.ui.handle_event(&"cast", { on = true })
-	check(g.ui.wide, "also when casting starts halfway")
+	check(hud.show_now == TvHud.Show.SWING, "and doesn't hold up the next swing")
+	g.ui.handle_event(&"shot", g.shot())
+	check(hud.show_now == TvHud.Show.FLIGHT and not _seen(g).contains("Carry"), "the numbers are on the TV")
 	g.ui.handle_event(&"scorecard", g.card(3, 1, 1, &"stroke"))
-	check(not g.ui.wide, "the card has buttons")
+	check(hud.show_now == TvHud.Show.CARD, "so is the card")
+	check(_seen(g).contains("Next hole"), "with its button on the phone")
+
+
+func test_a_tv_can_come_and_go_during_a_round() -> void:
+	var g := await _gallery(Vector2i(1080, 2410), false, true)
+	var hud := g.tv.hud
+	hud.rest()
+	g.start_hole(2)
+	g.turn()
+	hud.wake()
+	check(hud.show_now == TvHud.Show.AIM, "the TV joins in halfway")
+	g.ui.set_remote(false)
+	check(_seen(g).contains("Hole 1") and _seen(g).contains("ground"), "without a TV the phone shows it all: " + _seen(g))
+	g.menu()
+	hud.wake()
+	check(hud.show_now == TvHud.Show.TITLE, "an old round is forgotten")
+
+
+func test_choosing_where_to_play() -> void:
+	var g := await _gallery()
+	g.show_scene("home")
+	g.press("TV")
+	check(g.ui.settings.play_on_tv and g.sent.any(func(c: Array) -> bool: return c[0] == &"cast"), "without a TV the picker opens")
+	g.sent.clear()
+	g.ui.set_remote(true)
+	g.press("This phone")
+	check(not g.ui.settings.play_on_tv and g.sent.any(func(c: Array) -> bool: return c[0] == &"settings" and not c[1].play_on_tv), "back to the phone, and remembered")
 
 
 ## Events can arrive late or in any order, above all from another phone. None may break a screen.

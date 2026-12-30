@@ -34,13 +34,17 @@ func _fill() -> void:
 		Kit.button("Your game", func() -> void: ui.show_page(YourGameScreen.new()), "Hud"),
 		Kit.button("Find a course", func() -> void: ui.show_page(CoursesScreen.new()), "Hud"),
 		Kit.button("How to play", func() -> void: ui.open(HelpSheet.new(0)), "Hud"),
-		Kit.button("On your TV" if ui.casting else "Cast to TV", func() -> void: send(&"cast"), "Hud"),
 		Kit.button("Settings", func() -> void: ui.open(SettingsSheet.new()), "Hud"),
 	]
 	if ui.updater.newer != "":
 		others.append(Kit.button("Update", func() -> void: ui.open(UpdateSheet.new(ui.updater.newer)), "Hud"))
 	# Everything to press is in the lower half, in reach of a thumb.
-	body.add_child(Kit.column([logo_plate, Kit.gap(), menu, Kit.actions(others)], 48))
+	var where := Kit.row([Kit.label("Play on", "Strong"), Kit.grow(ui.mode_choice())])
+	body.add_child(Kit.column([logo_plate, Kit.gap(), menu, where, Kit.actions(others)], 48))
+
+
+func refresh() -> void:
+	_fill()
 
 
 func back() -> void:
