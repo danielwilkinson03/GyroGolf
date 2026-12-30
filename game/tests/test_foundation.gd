@@ -54,7 +54,7 @@ func test_full_round() -> void:
 				var s := SwingResult.new()
 				s.putt = t.putting
 				s.power = t.target_power
-				s.omega = t.target_power * SwingProfile.new().putt_omega
+				s.omega = t.target_power * SwingProfile.PUTT_OMEGA
 				g.command.call_deferred(t.player_id, &"swing", { swing = s.to_dict() })
 			&"shot":
 				state.shots += 1

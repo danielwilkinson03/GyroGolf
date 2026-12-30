@@ -83,7 +83,7 @@ func _replay(ball: Vector3, club: StringName, aim_off: float, power: float, left
 	r.swing.power = power
 	if r.turn.putting:
 		var ideal: float = Caddie.predict(course, hole, ball, r.turn.lie, r.turn.setup, weather, r.player).target_power
-		r.swing.omega = ideal * power * SwingProfile.new().putt_omega
+		r.swing.omega = ideal * power * SwingProfile.PUTT_OMEGA
 	r.shot = BallPhysics.simulate(course, ball, BallPhysics.launch(r.swing, r.turn.setup, r.turn.lie, r.player), r.turn.setup.aim_deg, weather, r.turn.pin, 1)
 	r.value = ShotValue.of(r.turn, r.shot)
 	return r

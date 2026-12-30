@@ -26,7 +26,7 @@ func _draw() -> void:
 	draw_style_box(Kit.box(Color(1, 1, 1, 0.16)), bar)
 	var width := clampf(value / FULL, 0.0, 1.0) * bar.size.x
 	if width > 8.0:
-		var close := absf(value - target) <= 0.06
+		var close := absf(value - target) <= minf(0.06, target * 0.15)
 		draw_style_box(Kit.box(Kit.GOOD if close else Kit.CHALK), Rect2(bar.position, Vector2(width, bar.size.y)))
 	for mark: float in [0.25, 0.5, 0.75, 1.0]:
 		var x := bar.size.x * mark / FULL

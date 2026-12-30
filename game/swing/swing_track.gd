@@ -186,7 +186,7 @@ func _strike(t: float, pose: Quaternion, gyro: Vector3) -> void:
 	result = SwingResult.new()
 	result.putt = _putting
 	result.omega = _peak
-	result.power = _peak / (_profile.putt_omega if _putting else _profile.full_omega)
+	result.power = _peak / (SwingProfile.PUTT_OMEGA if _putting else _profile.full_omega)
 	result.face_deg = _heading(face)
 	result.path_deg = _heading(head)
 	var usual_lift := 0.0

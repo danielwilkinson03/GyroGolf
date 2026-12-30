@@ -120,7 +120,7 @@ func _run() -> void:
 	var swing := SwingResult.new()
 	swing.putt = t.putting
 	swing.power = 0.95
-	swing.omega = Caddie.predict(course, hole, t.ball, t.lie, t.setup, weather, player).target_power * SwingProfile.new().putt_omega
+	swing.omega = Caddie.predict(course, hole, t.ball, t.lie, t.setup, weather, player).target_power * SwingProfile.PUTT_OMEGA
 	if t.putting:
 		# The caddie's pace with the aim that drops: try a few.
 		for off: float in [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 6.0, -6.0]:

@@ -7,7 +7,6 @@ class_name Caddie
 ## slope on the green, so reading them is up to the player.
 
 const PUTT_PAST := 0.3               ## a good putt would stop this far behind the cup
-const MAX_PUTT_OMEGA := BallPhysics.MAX_PUTT_SPEED / BallPhysics.PUTT_SPEED_PER_OMEGA
 const PUTTER_RANGE := 20.0           ## from the fringe
 const AIM_FAN := 12                  ## degrees either side of the hole line to consider
 const AIM_STEP := 3
@@ -65,15 +64,15 @@ static func predict(course: CourseData, hole: HoleData, ball: Vector3, lie: int,
 	var off_line := angle_difference(deg_to_rad(setup.aim_deg), deg_to_rad(Heading.between(ball, pin)))
 	var air := _known_weather(weather, player)
 	if Clubs.is_putter(setup.club_id):
-		var omega: float
+		var speed: float
 		var line: PackedVector3Array
 		if player.difficulty == &"pro":
-			omega = _flat_putt_omega(course, ball, setup.aim_deg, air, distance)
+			speed = _flat_putt_speed(course, ball, setup.aim_deg, air, distance)
 			line = _straight_line(course, ball, setup.aim_deg, distance)
 		else:
-			omega = _power_to(course, ball, lie, setup, distance + PUTT_PAST, air, player)
-			line = _play(course, ball, lie, setup, omega, air, player).points
-		return { preview = line, carry_m = distance, target_power = omega / SwingProfile.new().putt_omega }
+			speed = _power_to(course, ball, lie, setup, distance + PUTT_PAST, air, player)
+			line = _play(course, ball, lie, setup, speed, air, player).points
+		return { preview = line, carry_m = distance, target_power = BallPhysics.putt_omega(speed) / SwingProfile.PUTT_OMEGA }
 
 	var full := _full(setup.club_id, player)
 	var shot := _play(course, ball, lie, setup, full, _calm(weather), player)
@@ -99,12 +98,12 @@ static func _calm(weather: WeatherState) -> WeatherState:
 	return calm
 
 
-## A perfectly straight swing without luck. `power` is rad/s for the putter.
+## A perfectly straight swing without luck. `power` is the ball speed (m/s) for the putter.
 static func _play(course: CourseData, ball: Vector3, lie: int, setup: ShotSetup, power: float, weather: WeatherState, player: PlayerInfo) -> ShotResult:
 	var swing := SwingResult.new()
 	swing.putt = Clubs.is_putter(setup.club_id)
 	swing.power = power
-	swing.omega = power
+	swing.omega = BallPhysics.putt_omega(power)
 	return BallPhysics.simulate(course, ball, BallPhysics.launch(swing, setup, lie, player), setup.aim_deg, weather, Vector3.INF, 0, true)
 
 
@@ -120,7 +119,7 @@ static func _reach(shot: ShotResult, aim_deg: float) -> float:
 	return (shot.end - shot.points[0]).dot(Heading.to_dir(aim_deg))
 
 
-## Swing strength (rad/s for the putter) that makes the ball stop `distance` along the aim, or the
+## Swing strength (ball speed in m/s for the putter) that makes the ball stop `distance` along the aim, or the
 ## strongest swing if it can't get there.
 static func _power_to(course: CourseData, ball: Vector3, lie: int, setup: ShotSetup, distance: float, weather: WeatherState, player: PlayerInfo) -> float:
 	var putt := Clubs.is_putter(setup.club_id)
@@ -129,9 +128,9 @@ static func _power_to(course: CourseData, ball: Vector3, lie: int, setup: ShotSe
 	var high := _full(setup.club_id, player)
 	if putt:
 		# Start near the answer: a long putt at full speed takes far longer to work out.
-		high = minf(_flat_putt_omega(course, ball, setup.aim_deg, weather, distance) * 1.5, MAX_PUTT_OMEGA)
+		high = minf(_flat_putt_speed(course, ball, setup.aim_deg, weather, distance) * 1.5, BallPhysics.MAX_PUTT_SPEED)
 	var high_reach := _reach(_play(course, ball, lie, setup, high, weather, player), setup.aim_deg)
-	while putt and high_reach < distance and high < MAX_PUTT_OMEGA:
+	while putt and high_reach < distance and high < BallPhysics.MAX_PUTT_SPEED:
 		low = high
 		low_reach = high_reach
 		high *= 1.5
@@ -155,7 +154,7 @@ static func _power_to(course: CourseData, ball: Vector3, lie: int, setup: ShotSe
 
 
 ## As if the ground were level, but over the real surfaces.
-static func _flat_putt_omega(course: CourseData, ball: Vector3, aim_deg: float, weather: WeatherState, distance: float) -> float:
+static func _flat_putt_speed(course: CourseData, ball: Vector3, aim_deg: float, weather: WeatherState, distance: float) -> float:
 	const PART := 0.1
 	var green_drag := BallPhysics.green_drag(BallPhysics.green_speed(course, weather))
 	var dir := Heading.to_dir(aim_deg)
@@ -164,7 +163,7 @@ static func _flat_putt_omega(course: CourseData, ball: Vector3, aim_deg: float, 
 	for i in range(ceili((distance + PUTT_PAST) / PART) - 1, -1, -1):
 		var p := ball + dir * (minf(i * PART, distance) + PART * 0.5)
 		speed = sqrt(speed * speed + 2.0 * PART * BallSim.roll_drag(course.surface_at(p.x, p.z), speed, BallPhysics.turf_firmness(weather), green_drag))
-	return minf(speed / BallPhysics.PUTT_SPEED_PER_OMEGA, MAX_PUTT_OMEGA)
+	return minf(speed, BallPhysics.MAX_PUTT_SPEED)
 
 
 ## How far along the aim the ball must go to finish level with the pin.

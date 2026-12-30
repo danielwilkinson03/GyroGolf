@@ -418,7 +418,7 @@ func test_guard_accepts_every_game_event() -> void:
 				var s := SwingResult.new()
 				s.putt = data.putting
 				s.power = data.target_power
-				s.omega = data.target_power * SwingProfile.new().putt_omega
+				s.omega = data.target_power * SwingProfile.PUTT_OMEGA
 				if not seen.has(&"practice"):
 					g.command.call_deferred(data.player_id, &"swing_state", { state = &"address" })
 					g.command.call_deferred(data.player_id, &"swing", { swing = s.to_dict(), practice = true })

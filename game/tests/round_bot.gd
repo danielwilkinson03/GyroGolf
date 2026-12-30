@@ -58,7 +58,7 @@ func _swing(skill: float) -> void:
 	var s := SwingResult.new()
 	s.putt = t.putting
 	s.power = t.target_power * (1.0 + _rng.randfn(0.0, 0.05) * skill)
-	s.omega = s.power * (SwingProfile.new().putt_omega if t.putting else SwingProfile.new().full_omega)
+	s.omega = s.power * (SwingProfile.PUTT_OMEGA if t.putting else SwingProfile.new().full_omega)
 	s.face_deg = _rng.randfn(0.0, 0.6 if t.putting else 2.0) * skill
 	s.path_deg = 0.0 if t.putting else _rng.randfn(0.0, 2.0) * skill
 	strokes += 1

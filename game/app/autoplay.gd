@@ -28,7 +28,7 @@ func _on_event(name: StringName, data: Dictionary) -> void:
 		var s := SwingResult.new()
 		s.putt = data.putting
 		s.power = data.target_power
-		s.omega = data.target_power * (_app.settings.profile.putt_omega if s.putt else _app.settings.profile.full_omega)
+		s.omega = data.target_power * (SwingProfile.PUTT_OMEGA if s.putt else _app.settings.profile.full_omega)
 		_app.ui.command.emit(&"swing", { swing = s.to_dict(), practice = false })
 	elif name == &"shot":
 		_mark("flight")

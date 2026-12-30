@@ -13,7 +13,7 @@ func _faults(ball: Vector3, club: StringName, aim: float, power: float, pin: Vec
 	var swing := SwingResult.new()
 	swing.putt = Clubs.is_putter(club)
 	swing.power = power
-	swing.omega = power * SwingProfile.new().putt_omega
+	swing.omega = power * SwingProfile.PUTT_OMEGA
 	var lie := course.surface_at(ball.x, ball.z)
 	var shot := BallPhysics.simulate(course, ball, BallPhysics.launch(swing, setup, lie, PlayerInfo.new()), aim, weather, pin, 1)
 	var target := ball + Heading.to_dir(aim) * Heading.dist(ball, pin)

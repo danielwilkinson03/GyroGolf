@@ -422,6 +422,6 @@ func _test_swing() -> void:
 	var s := SwingResult.new()
 	s.putt = turn.putting
 	s.power = turn.target_power
-	s.omega = turn.target_power * (profile.putt_omega if s.putt else profile.full_omega)
+	s.omega = turn.target_power * (SwingProfile.PUTT_OMEGA if s.putt else profile.full_omega)
 	s.tempo = 3.0
 	send(&"swing", { swing = s.to_dict(), practice = false })
