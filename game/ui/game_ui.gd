@@ -52,6 +52,7 @@ var _new_round := false
 var _sheets: Array[UiScreen] = []
 var _notices := VBoxContainer.new()
 var _warned := {}
+var _pressed_on := 0                   ## the screen that got the press now being handled, as an instance id
 
 
 func _ready() -> void:
@@ -71,6 +72,17 @@ func _ready() -> void:
 	_root.add_child(_notices)
 	get_viewport().size_changed.connect(_place)
 	_place()
+
+
+## Godot reports one press of a finger twice: as a mouse, then as a touch. If the first already closed
+## or opened a menu, the second would press whatever is there now, so it stops here.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		_pressed_on = top().get_instance_id() if event.pressed and top() else 0
+	elif event is InputEventScreenTouch and event.pressed:
+		if _pressed_on and _pressed_on != top().get_instance_id():
+			get_viewport().set_input_as_handled()
+		_pressed_on = 0
 
 
 func go_back() -> void:
