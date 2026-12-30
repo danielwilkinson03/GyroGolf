@@ -257,6 +257,20 @@ func _path() -> SwingPath:
 	return p
 
 
+func test_putts_on_the_old_scale_are_left_out() -> void:
+	var book := SwingBook.new()
+	var player := PlayerInfo.new()
+	player.name = "Alex"
+	book.add(player, _history(1)[0], _path())
+	book.add(player, _history(1, Callable(), true)[0], _path())
+	var saved := book.to_dict()
+	var now: Dictionary = SwingBook.from_dict(saved).people["alex"]
+	check(now.swings.size() == 2 and now.last and now.best.has(&"putt"), "today's putts are kept")
+	saved.version = 1
+	var old: Dictionary = SwingBook.from_dict(saved).people["alex"]
+	check(old.swings.size() == 1 and old.last == null and not old.best.has(&"putt") and old.best.has(&"iron"), "old putts go, full swings stay")
+
+
 func test_the_best_swing_is_kept() -> void:
 	var book := SwingBook.new()
 	var good := _history(1, func(s: SwingRecord) -> void: s.face_deg = 0.5; s.path_deg = 0.0; s.power = 1.0; s.strike = 1.0)[0]

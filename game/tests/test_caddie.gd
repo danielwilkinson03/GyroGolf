@@ -22,7 +22,7 @@ func _follow(c: CourseData, h: HoleData, ball: Vector3, lie: int, w: WeatherStat
 	var s := SwingResult.new()
 	s.putt = Clubs.is_putter(setup.club_id)
 	s.power = advice.target_power
-	s.omega = advice.target_power * SwingProfile.new().putt_omega
+	s.omega = advice.target_power * SwingProfile.PUTT_OMEGA
 	return BallPhysics.simulate(c, ball, BallPhysics.launch(s, setup, lie, p), setup.aim_deg, w, c.pin_position(h), serial)
 
 
@@ -148,7 +148,7 @@ func test_pro_pace_allows_for_the_fringe() -> void:
 	s.club_id = &"PT"
 	var advice := Caddie.predict(made[0], made[1], ball, Surface.FRINGE, s, _weather(), _player(&"pro"))
 	var swing := SwingResult.new()
-	swing.omega = advice.target_power * SwingProfile.new().putt_omega
+	swing.omega = advice.target_power * SwingProfile.PUTT_OMEGA
 	var shot := BallPhysics.simulate(made[0], ball, BallPhysics.launch(swing, s, Surface.FRINGE, _player(&"pro")), 0.0, _weather())
 	check_near(shot.total_m, 20.3, 0.6, "20 m putt, mostly fringe")
 

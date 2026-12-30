@@ -117,7 +117,7 @@ func test_putts_break_the_way_they_say() -> void:
 		var weather := WeatherState.new()
 		var swing := SwingResult.new()
 		swing.putt = true
-		swing.omega = Caddie.predict(c, rules.hole(), ball, Surface.GREEN, setup, weather, player).target_power * SwingProfile.new().putt_omega
+		swing.omega = Caddie.predict(c, rules.hole(), ball, Surface.GREEN, setup, weather, player).target_power * SwingProfile.PUTT_OMEGA
 		var shot := BallPhysics.simulate(c, ball, BallPhysics.launch(swing, setup, Surface.GREEN, player), setup.aim_deg, weather)
 		var side: float = rules.apply_shot("p0", shot).side_m
 		check(side < -0.2 if way == &"left" else side > 0.2, "breaks %s: %.2f m" % [way, side])
@@ -437,7 +437,7 @@ func test_automated_practice_from_every_spot() -> void:
 		await wait_until(ready, 10.0)
 		var t := game.turn
 		check(t.putting == (spot.kind == &"putt"), "%s: %s" % [spot, t.club_name])
-		var swing := { putt = t.putting, power = t.target_power, omega = t.target_power * (SwingProfile.new().putt_omega if t.putting else 22.0) }
+		var swing := { putt = t.putting, power = t.target_power, omega = t.target_power * (SwingProfile.PUTT_OMEGA if t.putting else 22.0) }
 		game.command("p0", &"swing", { swing = swing })
 		game.command("", &"shot_shown", {})
 		count += 1

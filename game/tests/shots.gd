@@ -93,7 +93,7 @@ func _play(title: String, hole: HoleData, ball: Vector3, club: StringName, aim: 
 	var swing := SwingResult.new()
 	swing.putt = t.putting
 	swing.power = power
-	swing.omega = t.target_power * SwingProfile.new().putt_omega
+	swing.omega = t.target_power * SwingProfile.PUTT_OMEGA
 	stage.handle_event(&"swing_state", { player_id = player.id, state = &"back" })
 	await _seconds(1.0)
 	await _picture(title + "-2-top")

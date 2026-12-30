@@ -115,6 +115,27 @@ func test_green_roll_matches_the_stimpmeter() -> void:
 		check_near(_putt(c, 1.83).total_m / 0.3048, stimp, stimp * 0.05, "stimp %s" % stimp)
 
 
+## Metres a stroke of `omega` rad/s rolls on a level, average green.
+func _stroke(omega: float) -> float:
+	var swing := SwingResult.new()
+	swing.putt = true
+	swing.omega = omega
+	return _putt(_ground(Surface.GREEN), BallPhysics.launch(swing, _setup(&"PT"), Surface.GREEN, _player()).speed).total_m
+
+
+func test_putting_power_can_be_judged() -> void:
+	check_near(_stroke(SwingProfile.PUTT_OMEGA), 12.4, 1.0, "a 100% putt")
+	check(_stroke(SwingTrack.PUTT.min_speed) > 0.6, "the lightest tap that counts still rolls: %.2f m" % _stroke(SwingTrack.PUTT.min_speed))
+	# Easy strokes really measured on a phone: 2.5 to 4.8 rad/s.
+	check(_stroke(2.5) < 5.5, "an easy stroke is a short putt: %.1f m" % _stroke(2.5))
+	check(_stroke(4.8) < 11.0, "a firm one stays on the green: %.1f m" % _stroke(4.8))
+	for omega: float in [1.0, 2.0, 4.0]:
+		var gain := _stroke(omega * 2.0) / _stroke(omega)
+		check(gain > 2.0 and gain < 3.0, "twice the stroke from %.0f rolls %.1f times as far" % [omega, gain])
+	for speed: float in [0.5, 2.0, 9.0]:
+		check_near(BallPhysics.putt_speed(BallPhysics.putt_omega(speed)), speed, 0.001, "stroke and speed match")
+
+
 func test_putts_break_and_change_pace_with_the_slope() -> void:
 	var flat := _putt(_ground(Surface.GREEN), 2.5)
 	var left_high := _putt(_ground(Surface.GREEN, -0.02), 2.5)

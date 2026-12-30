@@ -13,9 +13,9 @@ const FACE := 5.0
 const PATH := 8.0
 const CURVE := 7.0
 const PUTT_FACE := 2.0
-const PUTT_PACE := 0.1
+const PUTT_PACE := 0.15
 ## Shortest putts are taps with no real pace to judge.
-const PUTT_MIN_TARGET := 0.4
+const PUTT_MIN_TARGET := 0.2
 ## Backswing time over downswing time. About 2 is normal with a phone.
 const HURRIED := 1.4
 const SLOW := 3.2

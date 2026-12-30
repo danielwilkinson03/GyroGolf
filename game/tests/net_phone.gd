@@ -46,7 +46,7 @@ func _on_event(name: StringName, data: Dictionary) -> void:
 			var s := SwingResult.new()
 			s.putt = t.putting
 			s.power = t.target_power
-			s.omega = t.target_power * SwingProfile.new().putt_omega
+			s.omega = t.target_power * SwingProfile.PUTT_OMEGA
 			app.ui.command.emit.call_deferred(&"swing", { swing = s.to_dict(), practice = false })
 		&"shot":
 			_log("shot " + data.player_id)
