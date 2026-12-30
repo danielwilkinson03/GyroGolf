@@ -4,7 +4,8 @@ class_name RivalGolfer
 
 ## Weakest first. `body` is PlayerInfo.level (how far they hit it) and `tee` PlayerInfo.tee_index.
 ## The rest are usual errors: face and path in degrees at the ball, power as a share, strike as a
-## share off centre, `duff` the chance of catching the ball badly, and the same for putts.
+## share off centre, `duff` the chance of catching the ball badly, and the same for putts, where power is
+## the ball's speed.
 const LEVELS := {
 	&"beginner": { name = "Beginner", body = &"junior", tee = 2, face = 3.6, path = 3.0, power = 0.13, strike = 0.3, duff = 0.12, putt_face = 2.6, putt_power = 0.2 },
 	&"casual": { name = "Casual", body = &"amateur", tee = 1, face = 2.9, path = 2.4, power = 0.1, strike = 0.22, duff = 0.06, putt_face = 2.15, putt_power = 0.165 },
@@ -43,7 +44,8 @@ static func swing(level: StringName, putting: bool, target_power: float, rng: Ra
 	s.putt = putting
 	s.tempo = 3.0
 	if putting:
-		s.omega = target_power * SwingProfile.new().putt_omega * maxf(0.2, 1.0 + _error(rng, l.putt_power))
+		var speed := BallPhysics.putt_speed(target_power * SwingProfile.PUTT_OMEGA)
+		s.omega = BallPhysics.putt_omega(speed * maxf(0.2, 1.0 + _error(rng, l.putt_power)))
 		s.face_deg = _error(rng, l.putt_face)
 		return s
 	s.power = target_power * maxf(0.2, 1.0 + _error(rng, l.power))

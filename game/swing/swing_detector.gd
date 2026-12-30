@@ -31,7 +31,9 @@ const PAUSE_MS := 1000.0
 const GAP_MS := 100.0
 ## Usual length of a full backswing, for the meter (rad).
 const FULL_BACK := 2.4
-const FULL_BACK_PUTT := 0.8
+## For putts, the backswing that usually comes down at PUTT_OMEGA: the recorded putts reach about 5 rad/s
+## for each rad taken back. So the meter shows during the backswing what the stroke will be worth.
+const FULL_BACK_PUTT := 1.2
 
 var profile := SwingProfile.new()
 var putting := false
@@ -78,7 +80,7 @@ func progress() -> Dictionary:
 		if _phase == &"back":
 			value = track.top / (FULL_BACK_PUTT if putting else FULL_BACK)
 		elif _phase == &"down":
-			value = track.speed / (profile.putt_omega if putting else profile.full_omega)
+			value = track.speed / (SwingProfile.PUTT_OMEGA if putting else profile.full_omega)
 	return { phase = _phase, value = value }
 
 

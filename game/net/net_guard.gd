@@ -47,7 +47,7 @@ static func command(name: StringName, args: Dictionary) -> Variant:
 				var s: SwingResult = SwingResult.new().from_dict(args.swing)
 				# Wider than any real swing, but small enough that the ball flight stays cheap to compute.
 				s.power = clampf(s.power, 0.0, 2.0)
-				s.omega = clampf(s.omega, 0.0, 15.0 if s.putt else 60.0)
+				s.omega = clampf(s.omega, 0.0, 60.0)
 				s.face_deg = clampf(s.face_deg, -90.0, 90.0)
 				s.path_deg = clampf(s.path_deg, -90.0, 90.0)
 				s.tempo = clampf(s.tempo, 0.0, 50.0)

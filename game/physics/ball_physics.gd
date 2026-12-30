@@ -3,9 +3,11 @@ class_name BallPhysics
 ## give the same shot. The flight itself is worked out in BallSim.
 
 const MPH := 0.44704
-## Ball speed for each rad/s of putting stroke: the putter head swings about 1.1 m from the hands'
-## pivot, and the ball leaves about 1.2 times faster than the head.
-const PUTT_SPEED_PER_OMEGA := 1.35
+## Ball speed (m/s) of a 100% putt: rolls about 12 m on a level, average green.
+const FULL_PUTT_SPEED := 4.1
+## Ball speed grows slower than the stroke. With a real putter a stroke twice as fast rolls four times
+## as far, which can't be judged without feeling the club. This makes it two and a half times.
+const PUTT_CURVE := 2.0 / 3.0
 const MAX_PUTT_SPEED := 12.0
 
 ## Club speed of a full swing compared with a tour player.
@@ -46,7 +48,7 @@ static func launch(swing: SwingResult, setup: ShotSetup, lie: int, player: Playe
 	var side := -1.0 if player.left_handed else 1.0
 	var l := Launch.new()
 	if Clubs.is_putter(setup.club_id):
-		l.speed = clampf(_finite(swing.omega) * PUTT_SPEED_PER_OMEGA, 0.0, MAX_PUTT_SPEED)
+		l.speed = clampf(putt_speed(_finite(swing.omega)), 0.0, MAX_PUTT_SPEED)
 		l.club_speed = l.speed / 1.2
 		l.azimuth_deg = side * (face * 0.9 + path * 0.1)
 		return l
@@ -98,6 +100,16 @@ static func launch(swing: SwingResult, setup: ShotSetup, lie: int, player: Playe
 	l.azimuth_deg *= side
 	l.spin_axis_deg *= side
 	return l
+
+
+## Ball speed (m/s) for a putting stroke of `omega` rad/s.
+static func putt_speed(omega: float) -> float:
+	return FULL_PUTT_SPEED * pow(maxf(omega, 0.0) / SwingProfile.PUTT_OMEGA, PUTT_CURVE)
+
+
+## The stroke (rad/s) that gives this ball speed.
+static func putt_omega(speed: float) -> float:
+	return SwingProfile.PUTT_OMEGA * pow(speed / FULL_PUTT_SPEED, 1.0 / PUTT_CURVE)
 
 
 ## Simulates until the ball stops. `cup` is the hole position (Vector3.INF = no cup). `seed_value`

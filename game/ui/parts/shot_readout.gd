@@ -40,7 +40,7 @@ func show_swing(data: Dictionary, units: StringName, practice: bool) -> void:
 	Kit.clear(_swing)
 	Kit.clear(_result)
 	_result.visible = false
-	_stat(_swing, "Power", "%d%%" % roundi((s.omega / SwingProfile.new().putt_omega if _putt else s.power) * 100.0))
+	_stat(_swing, "Power", "%d%%" % roundi((s.omega / SwingProfile.PUTT_OMEGA if _putt else s.power) * 100.0))
 	_stat(_swing, "Face", _side(s.face_deg, "open", "closed"))
 	if not _putt:
 		_stat(_swing, "Path", _side(s.path_deg, "out", "in"))

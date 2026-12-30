@@ -277,6 +277,10 @@ func _swing(swing: SwingResult, practice: bool) -> void:
 	_shots += 1
 	var shot := BallPhysics.simulate(course, turn.ball, l, turn.setup.aim_deg, weather, turn.pin, hash([_shots, turn.ball, swing.omega]))
 	var data := { player_id = turn.player_id, club_id = turn.setup.club_id, aim_deg = turn.setup.aim_deg, swing = swing.to_dict(), shot = shot.to_dict() }
+	if swing.putt and player.rival == &"":
+		# For tuning the feel of putting from the logs players send.
+		Platform.log_line("putt", "%s%.1f m to go, needed %d%%, made %d%% (%.2f rad/s, back %d°, tempo %.1f), rolled %.1f m" % ["practice, " if practice else "", turn.distance_m,
+			roundi(turn.target_power * 100.0), roundi(swing.omega / SwingProfile.PUTT_OMEGA * 100.0), swing.omega, roundi(swing.back_angle_deg), swing.tempo, shot.total_m])
 	if practice:
 		event.emit(&"practice", data)
 		return

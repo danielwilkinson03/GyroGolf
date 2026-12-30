@@ -184,7 +184,6 @@ static func _check_settings(d: Dictionary) -> Dictionary:
 			s.set(rule[0], usual.get(rule[0]))
 	# A swing speed near zero would turn every twitch into a full shot.
 	s.profile.full_omega = clampf(s.profile.full_omega, 5.0, 60.0)
-	s.profile.putt_omega = clampf(s.profile.putt_omega, 0.3, 15.0)
 	for key: String in ["face_bias_deg", "path_bias_deg", "lift_bias_deg"]:
 		s.profile.set(key, clampf(s.profile.get(key), -90.0, 90.0))
 	if not _is_usual_round(s.last_round):

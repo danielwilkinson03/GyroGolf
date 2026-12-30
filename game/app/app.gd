@@ -99,7 +99,9 @@ func _ready() -> void:
 		_swing_state(&"address"))
 	detector.backswing_started.connect(func() -> void: _swing_state(&"back"))
 	detector.top_reached.connect(func() -> void: _swing_state(&"down"))
-	detector.missed.connect(func(reason: String) -> void: _swing_state(&"missed", reason))
+	detector.missed.connect(func(reason: String) -> void:
+		Platform.log_line("putt" if detector.putting else "swing", "not counted: " + reason)
+		_swing_state(&"missed", reason))
 	coach.watch(detector, settings)  # first, so that wants_motion() is true when _on_swung rests the sensors
 	detector.swung.connect(_on_swung)
 	_apply_settings()
