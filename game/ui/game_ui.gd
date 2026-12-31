@@ -20,6 +20,8 @@ var casting := false
 ## the screens here, and only what there is to press during a round.
 var remote := false
 var course: CourseData
+## In a contest everyone plays from the first player's tee, also once that player has left.
+var contest_tee := 0
 
 # Playing with other phones. Without a session everyone is on this phone.
 var in_lobby := false
@@ -161,6 +163,7 @@ func handle_event(name: StringName, data: Dictionary) -> void:
 			# On a guest's phone the last round can still be up, perhaps of another kind.
 			_new_round = true
 			_read_players(data.players)
+			contest_tee = players.values()[0].tee_index if players else 0
 		&"hole":
 			if data.has("weather"):
 				weather = WeatherState.new().from_dict(data.weather)

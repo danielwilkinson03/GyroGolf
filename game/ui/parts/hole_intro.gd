@@ -56,7 +56,6 @@ static func _length(ui: GameUi, hole: HoleData) -> String:
 	return " / ".join(lengths) if lengths.size() else Kit.distance(hole.length_m, ui.settings.units)
 
 
-## In a contest everyone plays from the first player's tee.
 static func length_for(ui: GameUi, hole: HoleData, id: String) -> float:
-	var p: PlayerInfo = ui.players.values()[0] if ui.config.mode in Practice.CONTESTS else ui.players[id]
-	return hole.length_from(hole.tees[hole.tee_for(p.tee_index)])
+	var choice: int = ui.contest_tee if ui.config.mode in Practice.CONTESTS else ui.players[id].tee_index
+	return hole.length_from(hole.tees[hole.tee_for(choice)])

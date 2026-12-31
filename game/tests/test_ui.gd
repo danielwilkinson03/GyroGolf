@@ -878,3 +878,5 @@ func test_the_length_shown_is_from_the_tee_that_is_played() -> void:
 	check(HoleIntro._length(g.ui, h) == "400 yd / 300 yd", "both on the way to the hole: " + HoleIntro._length(g.ui, h))
 	g.ui.config.mode = &"closest"
 	check(HoleIntro._length(g.ui, h) == "400 yd", "a contest is played from the first player's tee: " + HoleIntro._length(g.ui, h))
+	g.ui.players.erase(g.ui.players.keys()[0])
+	check(HoleIntro._length(g.ui, h) == "400 yd", "also once that player has left: " + HoleIntro._length(g.ui, h))

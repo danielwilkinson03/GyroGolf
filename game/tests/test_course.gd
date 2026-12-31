@@ -529,6 +529,23 @@ func test_a_scorecard_sets_every_tee_to_its_length() -> void:
 		check_near(h.length_m, h.length_from(h.tees[0]), 0.01, "the hole starts at the back tee")
 
 
+func test_tees_without_room_stay_in_order_and_out_of_the_sand() -> void:
+	var c := DemoCourse.build()
+	var h := c.holes[0]
+	var length := h.length_m
+	h.tees = PackedVector2Array([h.tees[0]])
+	# Sand everywhere the longest tee could go.
+	var back := h.line[0] - (h.line[1] - h.line[0]).normalized() * 40.0
+	var rings: Array[PackedVector2Array] = [Shapes.blob(back, (h.line[1] - h.line[0]).normalized().orthogonal(), 120.0, 14.0, 0)]
+	c.areas.append({ surface = Surface.BUNKER, rings = rings })
+	Scorecard.repaint(c, rings)
+	Scorecard.apply(c, [[h.par, 0, roundi((length + 40.0) / 0.9144), roundi((length + 15.0) / 0.9144)]])
+	check(h.length_from(h.tees[0]) >= h.length_from(h.tees[1]), "the back tee is the longest")
+	check_near(h.length_m, h.length_from(h.tees[0]), 0.01, "and the hole starts there")
+	for t in h.tees:
+		check(c.surface_at(t.x, t.y) != Surface.BUNKER, "no tee in the sand")
+
+
 func test_a_found_scorecard_must_belong_to_the_course() -> void:
 	check(CardFinder._API.get_slice("/", 2) in Fetcher.HOSTS, "the scorecards may be downloaded")
 	var c := DemoCourse.build()
@@ -539,8 +556,15 @@ func test_a_found_scorecard_must_belong_to_the_course() -> void:
 	var right := CardFinder.read(answer.call(1.03))
 	check(right.size() == c.holes.size() and right[0].size() == 5 and right[0][2] > right[0][3] and right[0][3] > right[0][4], "longest, middle, shortest")
 	var wrong := CardFinder.read(answer.call(1.2))
-	check(CardFinder.best(c, [wrong, right] as Array[Array]) == right, "the closest card is used")
-	check(CardFinder.best(c, [wrong] as Array[Array]).is_empty(), "another course's card isn't")
+	var courses: Array[CourseData] = [c]
+	var card := func(name: String, holes: Array) -> Dictionary: return { name = name, holes = holes }
+	check(CardFinder.match_cards(courses, [card.call(c.name, wrong), card.call(c.name, right)] as Array[Dictionary]).get(0) == right, "the closest card is used")
+	check(CardFinder.match_cards(courses, [card.call(c.name, wrong)] as Array[Dictionary]).is_empty(), "another course's card isn't")
+	var near := CardFinder.read(answer.call(1.06))
+	check(CardFinder.match_cards(courses, [card.call(c.name, near)] as Array[Dictionary]).size() == 1, "a fair fit with the same name is")
+	check(CardFinder.match_cards(courses, [card.call("Elsewhere Golf Course", near)] as Array[Dictionary]).is_empty(), "with another name it isn't")
+	courses.append(DemoCourse.build())
+	check(CardFinder.match_cards(courses, [card.call(c.name, right)] as Array[Dictionary]).size() == 1, "two loops don't share a card")
 	for bad: Variant in [null, [], { holes_data = "x" }, { holes_data = [1] }, { holes_data = [{ number = 1.0, par = 4.0, yardages = [] }] }, { holes_data = [{ number = 2.0, par = 4.0, yardages = { a = 300.0 } }] }]:
 		check(CardFinder.read(bad).is_empty(), "damaged answers are ignored")
 

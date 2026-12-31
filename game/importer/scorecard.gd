@@ -31,6 +31,10 @@ static func apply(c: CourseData, card: Array) -> Array:
 				at = _closest(h, length)
 				missed.append([h.number, yards, roundi(h.length_from(at) / YARD)])
 			tees.append(at)
+		# A tee without room at its length can end up in front of the next one.
+		var in_order := Array(tees)
+		in_order.sort_custom(func(a: Vector2, b: Vector2) -> bool: return h.length_from(a) > h.length_from(b))
+		tees = PackedVector2Array(in_order)
 		if tees.size():
 			_start_at(h, tees[0])
 		if wanted.size() == 1: # a card of only one tee says nothing about the others
@@ -125,6 +129,11 @@ static func _trouble(c: CourseData, h: HoleData, p: Vector2, ahead: Vector2) -> 
 	if not room.has_point(p):
 		return 1000.0
 	var cost := _taken(c, h, p)
+	# Sand is painted over a tee, so none may reach where the ball is teed up.
+	for along: float in [-0.6, 0.0, 0.6]:
+		for aside: float in [-0.6, 0.0, 0.6]:
+			var q := p + ahead * along * _HALF_LENGTH + ahead.orthogonal() * aside * _HALF_WIDTH
+			cost += 100.0 if c.surface_at(q.x, q.y) == Surface.BUNKER else 0.0
 	for along: float in [-1.3, 0.0, 1.3]:
 		for aside: float in [-1.3, 0.0, 1.3]:
 			var q := p + ahead * along * _HALF_LENGTH + ahead.orthogonal() * aside * _HALF_WIDTH
