@@ -1,0 +1,116 @@
+config_version=5
+
+[application]
+
+config/name="GyroGolf"
+run/main_scene="res://app/app.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+config/icon="res://assets/icon.svg"
+run/max_fps=60
+config/quit_on_go_back=false
+
+[autoload]
+
+Platform="*res://platform/platform.gd"
+
+[debug]
+
+gdscript/warnings/untyped_declaration=1
+
+[display]
+
+window/size/viewport_width=1080
+window/size/viewport_height=1920
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+window/energy_saving/keep_screen_on=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/gyrogolf/plugin.cfg")
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=1
+
+[shader_globals]
+
+course_height={
+"type": "sampler2D",
+"value": ""
+}
+course_normal={
+"type": "sampler2D",
+"value": ""
+}
+course_zone_a={
+"type": "sampler2D",
+"value": ""
+}
+course_zone_b={
+"type": "sampler2D",
+"value": ""
+}
+course_shade={
+"type": "sampler2D",
+"value": ""
+}
+course_mow={
+"type": "sampler2D",
+"value": ""
+}
+course_noise={
+"type": "sampler2D",
+"value": "res://assets/nature/noise.png"
+}
+course_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+course_grid={
+"type": "vec4",
+"value": Vector4(2, 2, 1, 0)
+}
+course_sizes={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+course_wind={
+"type": "vec4",
+"value": Vector4(1, 0, 0.3, 0)
+}
+course_look={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+course_season={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+course_evergreen={
+"type": "float",
+"value": 0.0
+}
+course_sown={
+"type": "float",
+"value": 0.0
+}
+course_grass_tint={
+"type": "vec3",
+"value": Vector3(0.98, 1.2, 1.08)
+}
+course_cup={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+course_sand={
+"type": "vec3",
+"value": Vector3(0.71, 0.6, 0.42)
+}

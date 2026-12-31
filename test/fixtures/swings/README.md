@@ -1,6 +1,6 @@
 # Real swing recordings
 
-Raw gyroscope data from real phones, replayed through `SwingDetector` by `test/swing.test.js`.
+Raw gyroscope data from real phones, replayed through `SwingDetector` by `game/tests/test_swing_recordings.gd`.
 
 **File name:** `<kind>-<count>-<device>[-anything].json`
 
@@ -14,8 +14,8 @@ Example: `full-3-pixel9pro.json` = three full swings recorded on a Pixel 9 Pro.
 (x = right edge, y = top edge, z = out of the screen) and t is in milliseconds. This is the same
 data the app passes to `window.__ggNative.onGyro`. Stand still for about a second before each swing.
 
-**Recording one:** on the phone, go to Lobby → Controller settings → Record swings → Start
-recording, swing, Stop recording, pick the kind and count, then Save & share. Files are also saved
-on the phone, where you can pull them with:
+Recordings made by the rebuilt app have three more numbers per row: `ax, ay, az`, acceleration in
+m/s² including gravity.
 
-    adb pull /sdcard/Android/data/app.gyrogolf.phone/files/recordings/
+**Recording one:** in the app, record swings, stop, and share the file from the share sheet. Then
+rename it to match the pattern above.

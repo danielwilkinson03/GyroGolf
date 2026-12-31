@@ -1,0 +1,63 @@
+class_name HomeScreen
+extends UiScreen
+## First thing you see: straight into a round, with everything else one tap away.
+
+
+func build() -> void:
+	add_child(Backdrop.new())
+	opaque = true
+	move_child(get_child(-1), 0)
+	_fill()
+
+
+func _fill() -> void:
+	Kit.clear(body)
+	var logo := Kit.label("GyroGolf", "Title")
+	logo.add_theme_color_override("font_color", Kit.INK)
+	var logo_plate := Pennant.with(logo)
+	logo_plate.size_flags_horizontal = SIZE_SHRINK_BEGIN
+
+	var menu := Kit.column([], 0)
+	if ui.can_resume:
+		menu.add_child(_item("Resume round", func() -> void: send(&"resume_round")))
+	elif not ui.settings.profile.calibrated:
+		menu.add_child(_item("Set up your swing (1 minute)", func() -> void: ui.open(CalibrationSheet.new())))
+	menu.add_child(_item("New round" if ui.can_resume else "Play", func() -> void: ui.show_page(SetupScreen.new())))
+	menu.add_child(_item("Play with other phones", func() -> void: ui.show_page(LobbyScreen.new())))
+	menu.add_child(_item("Practice and contests", func() -> void: ui.show_page(PracticeMenu.new())))
+	menu.add_child(_item("Tournaments and season", func() -> void: ui.show_page(SeasonScreen.new())))
+
+	# The first line is the thing to do next.
+	menu.get_child(0).theme_type_variation = "Primary"
+	menu.get_child(0).add_theme_font_size_override("font_size", 76)
+	var others := [
+		Kit.button("Your game", func() -> void: ui.show_page(YourGameScreen.new()), "Hud"),
+		Kit.button("Find a course", func() -> void: ui.show_page(CoursesScreen.new()), "Hud"),
+		Kit.button("How to play", func() -> void: ui.open(HelpSheet.new(0)), "Hud"),
+		Kit.button("Settings", func() -> void: ui.open(SettingsSheet.new()), "Hud"),
+	]
+	if ui.updater.newer != "":
+		others.append(Kit.button("Update", func() -> void: ui.open(UpdateSheet.new(ui.updater.newer)), "Hud"))
+	# Everything to press is in the lower half, in reach of a thumb.
+	var where := Kit.row([Kit.label("Play on", "Strong"), Kit.grow(ui.mode_choice())])
+	body.add_child(Kit.column([logo_plate, Kit.gap(), menu, where, Kit.actions(others)], 48))
+
+
+func refresh() -> void:
+	_fill()
+
+
+func back() -> void:
+	get_tree().quit()
+
+
+func handle_event(name: StringName, _data: Dictionary) -> void:
+	if name in [&"cast", &"update"] or (name == &"calibration" and _data.finished):
+		_fill()
+
+
+func _item(text: String, action: Callable) -> Button:
+	var b := Kit.button(text, action, "Menu")
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	return b
