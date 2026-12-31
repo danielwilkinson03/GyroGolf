@@ -493,18 +493,74 @@ func test_course_fixes_follow_the_card_and_the_photo() -> void:
 	var ring := func(at: Vector2, reach: float) -> Array:
 		return range(8).map(func(k: int) -> Array:
 			return lat_lon.call(at + Vector2.from_angle(k * TAU / 8.0) * reach))
-	var card := c.holes.map(func(o: HoleData) -> Array: return [o.par, o.length_m / 0.9144])
-	card[0] = [5, (h.length_m + 30.0) / 0.9144]
 	var length := h.length_m
-	CourseFixes.apply(c, { card = card, add = [{ surface = float(Surface.TEE), ring = ring.call(tee, 6.0) }, { surface = float(Surface.BUNKER), ring = ring.call(sand, 6.0) }] })
+	CourseFixes.apply(c, { add = [{ surface = float(Surface.TEE), ring = ring.call(tee, 6.0) }, { surface = float(Surface.BUNKER), ring = ring.call(sand, 6.0) }] })
+	Scorecard.apply(c, [[5, 0, roundi((length + 30.0) / 0.9144)]])
 	h = c.holes[0]
 	check(h.par == 5, "par comes from the card")
-	check_near(h.length_m, length + 30.0, 3.0, "the back tee moved to the new pad")
+	check_near(h.length_m, length + 30.0, 0.6, "the back tee moved to the new pad")
 	check(c.surface_at(tee.x, tee.y) == Surface.TEE and c.surface_at(sand.x, sand.y) == Surface.BUNKER, "both are painted")
 	var gone: Array = lat_lon.call(sand)
-	CourseFixes.apply(c, { card = card, remove = [[float(Surface.BUNKER), gone[0], gone[1]]] })
+	CourseFixes.apply(c, { remove = [[float(Surface.BUNKER), gone[0], gone[1]]] })
 	check(c.surface_at(sand.x, sand.y) != Surface.BUNKER, "a removed bunker is gone")
 	var order := range(c.holes.size(), 0, -1).map(func(n: int) -> float: return float(n))
 	var last := c.holes[-1].pin
 	CourseFixes.apply(c, { order = order })
 	check(c.holes[0].number == 1 and c.holes[0].pin == last, "holes are put in the tournament's order")
+
+
+func test_a_scorecard_sets_every_tee_to_its_length() -> void:
+	var c := DemoCourse.build()
+	var had := c.holes[1].length_m
+	var card := c.holes.map(func(o: HoleData) -> Array:
+		var yards := roundi(o.length_m / 0.9144)
+		return [o.par, 4 - o.number, yards + 20, yards - 10, roundi(yards * 0.8)])
+	card[1] = []
+	check(Scorecard.apply(c, card).is_empty(), "every tee found room")
+	check(c.holes[1].length_m == had, "a hole without an entry is left alone")
+	for i in [0, 2]:
+		var h := c.holes[i]
+		check(h.tees.size() == 3 and h.stroke_index == 4 - h.number, "three tees and the handicap")
+		for k in 3:
+			var t := h.tees[h.tee_for(k)]
+			check_near(h.length_from(t) / 0.9144, card[i][2 + k], 0.6, "hole %d tee %d" % [h.number, k])
+			check(c.surface_at(t.x, t.y) == Surface.TEE, "on a tee")
+			check(rad_to_deg(c.normal_at(t.x, t.y).angle_to(Vector3.UP)) < 1.2, "level")
+		check_near(h.length_m, h.length_from(h.tees[0]), 0.01, "the hole starts at the back tee")
+
+
+func test_a_found_scorecard_must_belong_to_the_course() -> void:
+	check(CardFinder._API.get_slice("/", 2) in Fetcher.HOSTS, "the scorecards may be downloaded")
+	var c := DemoCourse.build()
+	var answer := func(stretch: float) -> Dictionary:
+		return { holes_data = c.holes.map(func(h: HoleData) -> Dictionary:
+			var yards := h.length_m / 0.9144 * stretch
+			return { number = float(h.number), par = float(h.par), handicap_index = 2.0, yardages = { white = roundf(yards * 0.9), black = roundf(yards), red = roundf(yards * 0.7), half = 0.0 } }) }
+	var right := CardFinder.read(answer.call(1.03))
+	check(right.size() == c.holes.size() and right[0].size() == 5 and right[0][2] > right[0][3] and right[0][3] > right[0][4], "longest, middle, shortest")
+	var wrong := CardFinder.read(answer.call(1.2))
+	check(CardFinder.best(c, [wrong, right] as Array[Array]) == right, "the closest card is used")
+	check(CardFinder.best(c, [wrong] as Array[Array]).is_empty(), "another course's card isn't")
+	for bad: Variant in [null, [], { holes_data = "x" }, { holes_data = [1] }, { holes_data = [{ number = 1.0, par = 4.0, yardages = [] }] }, { holes_data = [{ number = 2.0, par = 4.0, yardages = { a = 300.0 } }] }]:
+		check(CardFinder.read(bad).is_empty(), "damaged answers are ignored")
+
+
+## A front or middle tee of these holes has no dry ground at the right distance, so it uses the closest there is.
+const NO_ROOM: Array[String] = ["r1783123 4", "r4091841 16", "w448674021 15"]
+
+
+func test_every_built_in_course_matches_its_scorecard() -> void:
+	var cards := ProjectSettings.globalize_path("res://").path_join("../art/courses/cards")
+	for file in DirAccess.get_files_at(CourseLibrary.BUILTIN):
+		if file.get_extension() != "course":
+			continue
+		var c := CourseLibrary.read_file(CourseLibrary.BUILTIN.path_join(file))
+		var card: Array = JSON.parse_string(FileAccess.get_file_as_string(cards.path_join(file.get_basename() + ".json"))).holes
+		check(card.size() == c.holes.size(), "%s has a card for every hole" % c.name)
+		for h in c.holes:
+			var row: Array = card[h.number - 1]
+			check(h.par == int(row[0]), "%s hole %d: par" % [c.name, h.number])
+			var lengths := Array(h.tees).map(func(t: Vector2) -> float: return h.length_from(t) / 0.9144)
+			for yards: float in row.slice(2):
+				var close: bool = lengths.any(func(y: float) -> bool: return absf(y - yards) <= 2.0)
+				check(yards == 0.0 or close or "%s %d" % [file.get_basename(), h.number] in NO_ROOM, "%s hole %d: a tee at %d yards, has %s" % [c.name, h.number, yards, lengths])

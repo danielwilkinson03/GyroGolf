@@ -2,7 +2,7 @@ class_name SettingsSheet
 extends UiScreen
 
 ## The licences of the data ask for these lines.
-const CREDITS := "Weather data by Open-Meteo.com (CC BY 4.0). Course data © OpenStreetMap contributors (ODbL). Tree heights by Meta and World Resources Institute (CC BY 4.0). Ground heights from AWS Terrain Tiles. Barlow typeface (SIL Open Font License)."
+const CREDITS := "Weather data by Open-Meteo.com (CC BY 4.0). Course data © OpenStreetMap contributors (ODbL). Scorecards © OpenStreetMap contributors (ODbL 1.0) via OpenGolfAPI. Tree heights by Meta and World Resources Institute (CC BY 4.0). Ground heights from AWS Terrain Tiles. Barlow typeface (SIL Open Font License)."
 
 
 func build() -> void:

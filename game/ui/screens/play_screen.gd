@@ -332,7 +332,7 @@ func set_meter(progress: Dictionary) -> void:
 func _update_hud() -> void:
 	var p: PlayerInfo = ui.players.get(turn.player_id)
 	var practising := ui.config.mode in Practice.GROUNDS
-	_hole_line.text = PracticeMenu.MODES[ui.config.mode] if practising else "Hole %d  ·  Par %d" % [turn.hole, turn.par]
+	_hole_line.text = PracticeMenu.MODES[ui.config.mode] if practising else hole_text(ui, turn, hole)
 	_player_line.text = turn.player_name if practising else "%s, stroke %d" % [turn.player_name, turn.stroke]
 	_player_stripe.color = p.color if p else Color.WHITE
 	_conditions.show_weather(ui, turn.setup.aim_deg)
@@ -425,3 +425,10 @@ func _test_swing() -> void:
 	s.omega = turn.target_power * (SwingProfile.PUTT_OMEGA if s.putt else profile.full_omega)
 	s.tempo = 3.0
 	send(&"swing", { swing = s.to_dict(), practice = false })
+
+
+## The hole's length on the scorecard, from the tee of the player whose turn it is.
+static func hole_text(ui: GameUi, t: TurnInfo, h: HoleData) -> String:
+	var p: PlayerInfo = ui.players.get(t.player_id)
+	var length := "  ·  " + Kit.distance(h.length_from(h.tees[h.tee_for(p.tee_index)]), ui.settings.units) if h and p else ""
+	return "Hole %d  ·  Par %d%s" % [t.hole, t.par, length]

@@ -86,7 +86,7 @@ From the host only: `intro_done`, `shot_shown`, `next`, `remove_player` {id}, `p
 - **Multiplayer is several phones on one Wi-Fi or hotspot, or passing one phone around.** The host's phone runs `Game` and is the one that casts. Up to 4 players.
 - **Results are repeatable.** The same swing, course, weather and seed give the same shot.
 - **Never freeze.** Work over about 5 ms goes to `WorkerThreadPool`. Target: 60 frames a second, 30 when hot.
-- **Outside services** (HTTPS only): `nominatim.openstreetmap.org` for course search, `overpass.private.coffee` (first, it welcomes apps) or `overpass-api.de` for course maps, `s3.amazonaws.com/elevation-tiles-prod` for heights, `dataforgood-fb-data.s3.amazonaws.com` for tree heights, `api.open-meteo.com` for weather, `api.github.com` to see if a newer version of the game is out. Google Play services supplies the QR scanner and may send Google its own usage statistics.
+- **Outside services** (HTTPS only): `nominatim.openstreetmap.org` for course search, `overpass.private.coffee` (first, it welcomes apps) or `overpass-api.de` for course maps, `s3.amazonaws.com/elevation-tiles-prod` for heights, `dataforgood-fb-data.s3.amazonaws.com` for tree heights, `api.opengolfapi.org` for the scorecards of imported courses, `api.open-meteo.com` for weather, `api.github.com` to see if a newer version of the game is out. Google Play services supplies the QR scanner and may send Google its own usage statistics.
 
 ## The golfer model
 `stage/` plays these and never poses bones. Origin: the ground under the ball, target along -Z, right-handed (the golfer stands on the -X side; `stage/` mirrors left-handers).

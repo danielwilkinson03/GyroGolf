@@ -39,8 +39,18 @@ func watch_only() -> void:
 func show_hole(ui: GameUi, hole: HoleData, index: int, count: int) -> void:
 	_number.text = str(hole.number)
 	_title.text = hole.name if hole.name != "" else "Hole %d" % hole.number
-	_facts.text = "Par %d  ·  %s%s" % [hole.par, Kit.distance(hole.length_m, ui.settings.units), "  ·  Handicap %d" % hole.stroke_index if hole.stroke_index else ""]
+	_facts.text = "Par %d  ·  %s%s" % [hole.par, _length(ui, hole), "  ·  Handicap %d" % hole.stroke_index if hole.stroke_index else ""]
 	_where.text = "%s, %d of %d" % [ui.course_name, index + 1, count]
 	var tee := hole.line[0]
 	var ahead := hole.line[1]
 	_conditions.show_weather(ui, Heading.between(Vector3(tee.x, 0, tee.y), Vector3(ahead.x, 0, ahead.y)))
+
+
+## From the tees being played: more than one length if the players here chose different ones.
+static func _length(ui: GameUi, hole: HoleData) -> String:
+	var lengths := PackedStringArray()
+	for id: String in ui.players:
+		var length := Kit.distance(hole.length_from(hole.tees[hole.tee_for(ui.players[id].tee_index)]), ui.settings.units)
+		if ui.is_local(id) and not length in lengths:
+			lengths.append(length)
+	return " / ".join(lengths) if lengths.size() else Kit.distance(hole.length_m, ui.settings.units)

@@ -90,6 +90,7 @@ func _start(rec: RoundRecorder, index := 0, id := "1000-00aa") -> void:
 	h.number = index + 1
 	h.tees = PackedVector2Array([Vector2.ZERO])
 	h.pin = Vector2(0, -300)
+	h.line = PackedVector2Array([Vector2.ZERO, h.pin])
 	h.length_m = 300.0
 	rec.handle_event(&"hole", { hole = h.to_dict(), index = index })
 
@@ -222,6 +223,7 @@ func test_a_paused_round_outlives_other_rounds() -> void:
 		h.number = index + 1
 		h.tees = PackedVector2Array([Vector2.ZERO])
 		h.pin = Vector2(0, -300)
+		h.line = PackedVector2Array([Vector2.ZERO, h.pin])
 		h.length_m = 300.0
 		records.handle_event(&"round", { id = id, course_id = "demo", course_name = "Demo", config = {}, weather = {}, players = [{ id = "p1", difficulty = &"normal", level = &"amateur", tee_index = 0 }] })
 		records.handle_event(&"hole", { hole = h.to_dict(), index = index })
@@ -573,6 +575,7 @@ func _play_round(records: Records, id: String, config := {}, during := Callable(
 	h.number = 1
 	h.tees = PackedVector2Array([Vector2.ZERO])
 	h.pin = Vector2(0, -300)
+	h.line = PackedVector2Array([Vector2.ZERO, h.pin])
 	h.length_m = 300.0
 	records.handle_event(&"round", { id = id, course_id = "demo", course_name = "Demo", config = config, weather = {}, players = [{ id = "p1", difficulty = &"normal", level = &"amateur", tee_index = 0 }] })
 	records.handle_event(&"hole", { hole = h.to_dict(), index = 0 })

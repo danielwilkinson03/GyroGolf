@@ -2,7 +2,7 @@ class_name Fetcher
 extends Node
 ## Downloads over HTTPS from a fixed list of services, several at a time.
 
-const HOSTS: Array[String] = ["overpass.private.coffee", "overpass-api.de", "nominatim.openstreetmap.org", "s3.amazonaws.com", "dataforgood-fb-data.s3.amazonaws.com", "api.github.com"]
+const HOSTS: Array[String] = ["overpass.private.coffee", "overpass-api.de", "nominatim.openstreetmap.org", "s3.amazonaws.com", "dataforgood-fb-data.s3.amazonaws.com", "api.github.com", "api.opengolfapi.org"]
 ## These services ask every app to say what it is.
 const USER_AGENT := "GyroGolf/1.0 (Android golf game)"
 const _PARALLEL := 8

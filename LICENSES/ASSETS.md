@@ -64,6 +64,9 @@ carries its own credit line, which the app must show.
   Department of Agriculture NAIP aerial photos, public domain
   (https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer). Pars and yardages are facts
   from published scorecards; no scorecard or course guide drawing was copied.
+- **Tee lengths, handicaps and pars** (`art/courses/cards/`): facts from published scorecards; each file names its source. Those from
+  OpenGolfAPI (https://opengolfapi.org), and the scorecards of imported courses, are © OpenStreetMap contributors via OpenGolfAPI,
+  Open Database License 1.0.
 - **Heights of St Andrews Old Course and The Renaissance Club**: Scottish public sector LiDAR
   (https://registry.opendata.aws/scottish-lidar/), © Crown copyright, Open Government Licence v3.
 - **Heights of TPC Toronto**: High Resolution Digital Elevation Model, Natural Resources Canada

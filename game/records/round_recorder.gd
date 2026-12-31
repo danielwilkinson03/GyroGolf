@@ -211,6 +211,4 @@ func _begin_hole(data: Dictionary) -> void:
 	_par = h.par
 	if not _holes.has(_hole):
 		_holes[_hole] = { shots = {}, results = {}, replayed = false }
-	# length_m is from the back tee.
-	var tee := h.tees[h.tee_for(_round.tee_index)]
-	_lengths[_hole] = maxf(0.0, h.length_m - (h.tees[0].distance_to(h.pin) - tee.distance_to(h.pin)))
+	_lengths[_hole] = h.length_from(h.tees[h.tee_for(_round.tee_index)])

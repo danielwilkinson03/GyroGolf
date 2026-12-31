@@ -860,3 +860,19 @@ func test_reset_asks_first() -> void:
 	g.press("Reset stats")
 	g.press("Reset")
 	check(g.ui.records.rounds.is_empty() and g.ui.records.earned.is_empty() and g.ui.top() is HistoryScreen, "gone")
+
+
+func test_the_length_shown_is_from_the_tee_that_is_played() -> void:
+	var g := await _gallery(Vector2i(1080, 2410), false, true)
+	g.start_hole(2)
+	var h: HoleData = HoleData.new().from_dict(g.course.holes[0].to_dict())
+	h.line = PackedVector2Array([Vector2.ZERO, Vector2(0, -400 * 0.9144)])
+	h.pin = h.line[1]
+	h.tees = PackedVector2Array([Vector2.ZERO, Vector2(0, -40 * 0.9144), Vector2(0, -100 * 0.9144)])
+	var players: Array = g.ui.players.values()
+	players[0].tee_index = 0
+	players[1].tee_index = 2
+	for i in 2:
+		var t: TurnInfo = g.turn(i)
+		check(PlayScreen.hole_text(g.ui, t, h).ends_with(["400 yd", "300 yd"][i]), "player %d: %s" % [i, PlayScreen.hole_text(g.ui, t, h)])
+	check(HoleIntro._length(g.ui, h) == "400 yd / 300 yd", "both on the way to the hole: " + HoleIntro._length(g.ui, h))

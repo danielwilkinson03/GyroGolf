@@ -29,6 +29,7 @@ var _loading_text := Kit.label("", "Heading")
 var _bar := ProgressBar.new()
 var _intro := HoleIntro.new()
 var _aim := Control.new()
+var _hole: HoleData
 var _hole_line := Kit.label("", "Strong")
 var _player_line := Kit.label("", "Small")
 var _stripe := ColorRect.new()
@@ -141,6 +142,7 @@ func _follow(name: StringName, data: Dictionary) -> void:
 
 func _start_hole(hole: HoleData, index: int, count: int) -> void:
 	_turn = null
+	_hole = hole
 	if _panel:
 		_panel.queue_free()
 		_panel = null
@@ -158,7 +160,7 @@ func _on_turn(t: TurnInfo) -> void:
 	var p: PlayerInfo = ui.players.get(t.player_id)
 	var units := ui.settings.units
 	var practising := ui.config.mode in Practice.GROUNDS
-	_hole_line.text = PracticeMenu.MODES[ui.config.mode] if practising else "Hole %d  ·  Par %d" % [t.hole, t.par]
+	_hole_line.text = PracticeMenu.MODES[ui.config.mode] if practising else PlayScreen.hole_text(ui, t, _hole)
 	_player_line.text = t.player_name if practising else "%s, stroke %d" % [t.player_name, t.stroke]
 	# A long name must leave room for the weather beside it.
 	_player_line.custom_minimum_size.x = minf(Kit.TEXT.get_string_size(_player_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x + 1.0, 420.0)
