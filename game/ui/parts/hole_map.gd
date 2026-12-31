@@ -7,6 +7,7 @@ signal picked(world: Vector2)          ## tapped, as (x, z)
 const COLORS: Array[Color] = [Color("31483a"), Color("3f6b41"), Color("2b4c33"), Color("6fae57"), Color("8cc870"), Color("83c06a"), Color("a9e08c"), Color("ead9a4"), Color("3f7fa8"), Color("a9a89d"), Color("37593a")]
 const PADDING := 26.0
 const FLAG_ROOM := 34.0                ## more at the top, for the flag
+const TREE_SIDES := 14
 const GREEN_VIEW_M := 45.0             ## closer to the pin than this, show the green
 
 var _hole: HoleData
@@ -128,9 +129,26 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
+## All in one mesh: a circle each would cost the phone well over a thousand draw calls on every frame.
 func _draw_trees() -> void:
+	var points := PackedVector2Array()
+	var corners := PackedInt32Array()
+	var rim: Array[Vector2] = []
+	for i in TREE_SIDES:
+		rim.append(Vector2.from_angle(TAU * i / TREE_SIDES))
+	var seen := Rect2(Vector2.ZERO, size)
 	for t in _near_trees:
-		_trees.draw_circle(to_map(Vector2(t.x, t.y)), maxf(t.z * _scale, 1.5), Color("213d2a"))
+		var at := to_map(Vector2(t.x, t.y))
+		var radius := maxf(t.z * _scale, 1.5)
+		if not seen.grow(radius).has_point(at):
+			continue
+		var first := points.size()
+		for way in rim:
+			points.append(at + way * radius)
+		for i in range(1, TREE_SIDES - 1):
+			corners.append_array([first, first + i, first + i + 1])
+	if not points.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(_trees.get_canvas_item(), corners, points, PackedColorArray([Color("213d2a")]))
 
 
 func _draw_marks() -> void:

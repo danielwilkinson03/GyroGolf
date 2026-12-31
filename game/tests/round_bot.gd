@@ -12,7 +12,8 @@ var _rng := RandomNumberGenerator.new()
 
 
 ## The final scorecard, or {} if the round got stuck. `course` must be playable; `skill` 0 never misses.
-func play(test: TestCase, course: CourseData, players: Array[PlayerInfo], config: RoundConfig, weather: WeatherState, skill := 1.0) -> Dictionary:
+## `listener` hears every event.
+func play(test: TestCase, course: CourseData, players: Array[PlayerInfo], config: RoundConfig, weather: WeatherState, skill := 1.0, listener := Callable()) -> Dictionary:
 	_rng.seed = 7
 	game = Game.new()
 	test.add_child(game)
@@ -20,6 +21,8 @@ func play(test: TestCase, course: CourseData, players: Array[PlayerInfo], config
 	game.event.connect(func(name: StringName, data: Dictionary) -> void:
 		if name == &"round_over":
 			final.append(data))
+	if listener.is_valid():
+		game.event.connect(listener)
 	# Only the pause after each shot is sped up: everything else in Game waits for work, not time.
 	Engine.time_scale = 100.0
 	game.start(course, players, config, weather)
@@ -55,7 +58,7 @@ func _swing(skill: float) -> void:
 	var s := SwingResult.new()
 	s.putt = t.putting
 	s.power = t.target_power * (1.0 + _rng.randfn(0.0, 0.05) * skill)
-	s.omega = s.power * (SwingProfile.new().putt_omega if t.putting else SwingProfile.new().full_omega)
+	s.omega = s.power * (SwingProfile.PUTT_OMEGA if t.putting else SwingProfile.new().full_omega)
 	s.face_deg = _rng.randfn(0.0, 0.6 if t.putting else 2.0) * skill
 	s.path_deg = 0.0 if t.putting else _rng.randfn(0.0, 2.0) * skill
 	strokes += 1

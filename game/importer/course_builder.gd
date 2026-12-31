@@ -421,7 +421,7 @@ static func _credits(heights: HeightMap, canopy: CanopyMap) -> String:
 		eudem = "EU-DEM, produced using Copernicus data and information funded by the European Union",
 		uk_lidar = "© Environment Agency copyright and/or database right 2015", austria = "© offene Daten Österreichs – DGM Österreich",
 		data_gov_au = "© Commonwealth of Australia (Geoscience Australia) 2017", nzlinz = "© Crown copyright (c) Land Information New Zealand 2011",
-		kartverket = "© Kartverket", mx_lidar = "INEGI, Continental relief, 2016", cdem = "Open Government Licence – Canada", arcticdem = "ArcticDEM, DigitalGlobe, Inc., NSF awards 1043681, 1559691 and 1542736",
+		kartverket = "© Kartverket", mx_lidar = "INEGI, Continental relief, 2016", cdem = "Open Government Licence – Canada", nrcan_cdem = "Open Government Licence – Canada", arcticdem = "ArcticDEM, DigitalGlobe, Inc., NSF awards 1043681, 1559691 and 1542736",
 	}
 	var ground := PackedStringArray()
 	for s: String in heights.sources:

@@ -150,7 +150,7 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 		return { error = "That course is too large to import.", courses = [] }
 
 	progress.emit(0.4, "Measuring the ground")
-	var heights := await HeightMap.download(_fetcher, map.frame, land, map.by_sea, func(f: float) -> void: progress.emit(0.4 + 0.15 * f, "Measuring the ground"))
+	var heights := await _measure(map, land)
 	if not heights:
 		return { error = "Couldn't download the ground heights. Try again.", courses = [] }
 	progress.emit(0.55, "Finding the trees")
@@ -163,7 +163,7 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 	var courses: Array[CourseData] = []
 	var course_name := str(hit.get("name", "Golf course")).left(80)
 	for i: int in read.loops.size():
-		progress.emit(0.7 + 0.28 * i / read.loops.size(), "Shaping greens, bunkers and water")
+		progress.emit(0.7 + 0.26 * i / read.loops.size(), "Shaping greens, bunkers and water")
 		var loop: Dictionary = read.loops[i]
 		var full := course_name
 		if read.loops.size() > 1 and not (loop.name != "" and course_name.containsn(loop.name)):
@@ -173,7 +173,16 @@ func _import(ref: String, box: Array, hit: Dictionary) -> Dictionary:
 			courses.append(CourseBuilder.build(id, full, str(hit.get("place", "")).left(80), map, loop, heights, canopy)))
 		if _fetcher.cancelled:
 			return {}
+	progress.emit(0.97, "Checking the scorecard")
+	await CardFinder.fit(courses, _fetcher, _work)
+	if _fetcher.cancelled:
+		return {}
 	return { error = "", courses = courses }
+
+
+## Awaitable. Null if the heights couldn't be downloaded.
+func _measure(map: OsmMap, land: Rect2) -> HeightMap:
+	return await HeightMap.download(_fetcher, map.frame, land, map.by_sea, func(f: float) -> void: progress.emit(0.4 + 0.15 * f, "Measuring the ground"))
 
 
 ## Awaitable. The free map servers are often too busy for a few seconds, so take turns and wait as

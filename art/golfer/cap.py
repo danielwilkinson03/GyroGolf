@@ -1,4 +1,5 @@
-"""The golfer's cap: a six-panel crown and a curved brim, shaped to fit the head."""
+"""The golfer's headwear, shaped to fit the head: a cap with a six-panel crown and a curved brim, and a
+bucket hat with a brim all the way round. Both use the same picture and sit on the same line."""
 import numpy as np
 
 AROUND = 48
@@ -7,9 +8,8 @@ BRIM_ACROSS = 20
 BRIM_OUT = 5
 
 
-def build(skull: np.ndarray, eye_y: float) -> dict:
+def build(skull: np.ndarray, eye_y: float, bucket: bool = False) -> dict:
     """skull: points of the bare head. Returns verts, faces, face uvs and the hair limit."""
-    top = skull[:, 1].max()
     upper = skull[skull[:, 1] > eye_y + 0.03]
     centre = np.array([(upper[:, 0].min() + upper[:, 0].max()) / 2, eye_y + 0.036, 0.0])
     tilt = np.radians(9)                     # the back sits lower than the front
@@ -35,6 +35,8 @@ def build(skull: np.ndarray, eye_y: float) -> dict:
             d = np.array([np.cos(height) * np.cos(a), np.cos(height) * np.sin(a), np.sin(height)])
             front = max(0.0, np.cos(a)) ** 2
             lift = 0.007 + 0.006 * np.sin(np.pi * min(row * 1.1, 1)) + 0.009 * front * np.sin(np.pi * min(row * 1.5, 1)) + 0.004 * row
+            if bucket:                        # straighter sides and a flatter top
+                lift += 0.022 * np.sin(np.pi * row) ** 2 - 0.004 * row
             verts.append(centre + (reach(d) + lift) * (d[0] * ahead + d[1] * side + d[2] * up))
             r = 0.245 * (1 - row * 0.985)
             uvs.append((0.25 + r * np.cos(a), 0.25 + r * np.sin(a)))
@@ -72,14 +74,39 @@ def build(skull: np.ndarray, eye_y: float) -> dict:
         face_uvs.append([(j / AROUND, 0.96), ((j + 1) / AROUND, 0.96), ((j + 1) / AROUND, 0.97), (j / AROUND, 0.97)])
         faces.append([start + 2 * j, start + 2 * k, start + 2 * k + 1, start + 2 * j + 1])
         face_uvs.append([(j / AROUND, 0.97), ((j + 1) / AROUND, 0.97), ((j + 1) / AROUND, 0.995), (j / AROUND, 0.995)])
-    # Brim: grows out of the front of the crown, arched so its sides hang lower.
+    if bucket:
+        _round_brim(verts, uvs, quad, lambda d: reach(d) + 0.0065, centre, ahead, side, up)
+    else:
+        _front_brim(verts, uvs, quad, lambda d: reach(d) + 0.0055, centre, ahead, side, up)
+
+    def tuck(points: np.ndarray) -> np.ndarray:
+        """Pulls hair that would poke through the cap to just under it."""
+        rel = np.stack([(points - centre) @ a for a in (ahead, side, up)], axis=1)
+        out = points.copy()
+        for n in np.nonzero(rel[:, 2] > -0.024)[0]:
+            far = np.linalg.norm(rel[n])
+            d = rel[n] / far
+            lift = np.clip((rel[n][2] + 0.024) / 0.012, 0, 1)
+            limit = reach(np.array([d[0], d[1], max(d[2], 0.0)])) + 0.012 * (1 - lift) + 0.002
+            if far > limit:
+                out[n] = centre + (points[n] - centre) * limit / far
+        return out
+
+    def under(points: np.ndarray) -> np.ndarray:
+        """Which points are so far up inside the crown that nobody sees them."""
+        return (points - centre) @ up > 0.03
+    return {"verts": np.array(verts), "faces": faces, "face_uvs": face_uvs, "tuck": tuck, "under": under}
+
+
+def _front_brim(verts: list, uvs: list, quad, reach, centre, ahead, side, up) -> None:
+    """Grows out of the front of the crown, arched so its sides hang lower."""
     for layer, thick in enumerate((0.0, -0.003)):
         start = len(verts)
         for j in range(BRIM_ACROSS + 1):
             t = j / BRIM_ACROSS * 2 - 1
             a = t * np.radians(66)
             d = np.array([np.cos(a), np.sin(a), 0])
-            root = reach(d) + 0.0055
+            root = reach(d)
             for i in range(BRIM_OUT + 1):
                 s = i / BRIM_OUT
                 out = 0.080 * s * (1 - abs(t) ** 3)
@@ -98,19 +125,30 @@ def build(skull: np.ndarray, eye_y: float) -> dict:
         b = a + BRIM_OUT + 1
         quad(a, b, b + per, a + per)
 
-    def tuck(points: np.ndarray) -> np.ndarray:
-        """Pulls hair that would poke through the cap to just under it."""
-        rel = np.stack([(points - centre) @ a for a in (ahead, side, up)], axis=1)
-        out = points.copy()
-        for n in np.nonzero(rel[:, 2] > -0.012)[0]:
-            far = np.linalg.norm(rel[n])
-            d = rel[n] / far
-            lift = np.clip((rel[n][2] + 0.012) / 0.012, 0, 1)
-            limit = reach(np.array([d[0], d[1], max(d[2], 0.0)])) + 0.012 * (1 - lift) + 0.003
-            if far > limit:
-                out[n] = centre + (points[n] - centre) * limit / far
-        return out
-    return {"verts": np.array(verts), "faces": faces, "face_uvs": face_uvs, "tuck": tuck, "top": top}
+
+def _round_brim(verts: list, uvs: list, quad, reach, centre, ahead, side, up) -> None:
+    """All the way round, sloping down, with a soft wave."""
+    starts = []
+    for layer, thick in enumerate((0.0, -0.003)):
+        starts.append(len(verts))
+        for j in range(AROUND):
+            a = j / AROUND * 2 * np.pi
+            d = np.array([np.cos(a), np.sin(a), 0])
+            root = reach(d)
+            for i in range(BRIM_OUT + 1):
+                s = i / BRIM_OUT
+                out = 0.052 * s
+                z = 0.004 + thick - 0.62 * out - 2.0 * out * out + 0.003 * s * np.cos(2 * a)
+                verts.append(centre + (root + out) * d[0] * ahead + (root + out) * d[1] * side + z * up)
+                uvs.append((0.55 + 0.4 * (1 - abs(j / AROUND * 2 - 1)), (0.13 if layer == 0 else 0.32) + 0.16 * s))
+        for j in range(AROUND):
+            for i in range(BRIM_OUT):
+                a, b = starts[-1] + j * (BRIM_OUT + 1) + i, starts[-1] + (j + 1) % AROUND * (BRIM_OUT + 1) + i
+                quad(*((a, a + 1, b + 1, b) if layer else (a, b, b + 1, a + 1)))
+    for j in range(AROUND):
+        a, b = (starts[0] + k * (BRIM_OUT + 1) + BRIM_OUT for k in (j, (j + 1) % AROUND))
+        far = starts[1] - starts[0]
+        quad(a, b, b + far, a + far)
 
 
 def height_map(size: int) -> tuple[np.ndarray, np.ndarray]:

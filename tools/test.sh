@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # All automated tests, or only files whose name contains $1. Each file runs on its own, several at
-# once. Fails on any script error.
+# once, each with a folder of its own for saved games, so none can delete another's. Fails on any script error.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 LOGS=$(mktemp -d)
@@ -9,7 +9,7 @@ if grep -E "SCRIPT ERROR|Parse Error" -A3 "$LOGS/import"; then exit 1; fi
 
 run_file() {
   local name=$1 log=$LOGS/$1.log ok=1 start=$SECONDS
-  "$GODOT" --headless --path "$ROOT/game" -s res://tests/run.gd -- "$name" >"$log" 2>&1 || ok=
+  XDG_DATA_HOME="$LOGS/$name.data" "$GODOT" --headless --path "$ROOT/game" -s res://tests/run.gd -- "$name" >"$log" 2>&1 || ok=
   if grep -qE "SCRIPT ERROR|Parse Error" "$log"; then ok=; fi
   if [ -n "$ok" ]; then
     echo "ok   $name: $(tail -n 50 "$log" | grep -E '^[0-9]+ tests,'), $((SECONDS - start)) s"

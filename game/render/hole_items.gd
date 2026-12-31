@@ -36,6 +36,8 @@ func show_hole(hole: HoleData, weather: WeatherState) -> void:
 	_item("cup", pin, Vector2.UP)
 	var out := (hole.line[1] - hole.line[0]).normalized()
 	for i in hole.tees.size():
+		if i > 0 and hole.tees[i].distance_to(hole.tees[i - 1]) < 1.0:
+			continue # two sets on the scorecard share these markers
 		_markers(hole.tees[i] + out * 0.6, out, TEE_COLORS[mini(i, TEE_COLORS.size() - 1)])
 	_tee_furniture(hole.tees[0], out)
 	_posts(hole)

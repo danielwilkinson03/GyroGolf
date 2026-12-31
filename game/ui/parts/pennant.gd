@@ -25,4 +25,7 @@ func _init() -> void:
 
 func _draw() -> void:
 	var cut := size.y * NOTCH
+	# Not laid out yet.
+	if size.x <= cut:
+		return
 	draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x - cut, size.y * 0.5), size, Vector2(0, size.y)]), color)

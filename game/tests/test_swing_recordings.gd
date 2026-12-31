@@ -48,6 +48,25 @@ func test_waggles_are_not_putts_either() -> void:
 	check(_replay(_load(path), true).is_empty(), "waggles while putting")
 
 
+## Players take the putter back until the meter reaches the flag, so it must not promise less than they get.
+func test_the_putting_meter_foretells_the_stroke() -> void:
+	var d := SwingDetector.new()
+	d.putting = true
+	var seen := { back = 0.0, putts = 0 }
+	d.swung.connect(func(s: SwingResult) -> void:
+		seen.putts += 1
+		check_near(seen.back, s.power, 0.15, "putt %d: meter at the top" % seen.putts))
+	var samples := _load(ProjectSettings.globalize_path("res://").path_join(FOLDER).path_join("putt-5-pixel9pro.json"))
+	for i in range(0, samples.size(), SwingDetector.STRIDE):
+		if not d.armed:
+			d.arm()
+		d.feed(samples.slice(i, i + SwingDetector.STRIDE))
+		var now := d.progress()
+		if now.phase == &"back":
+			seen.back = now.value
+	check(seen.putts == 5, "all five putts")
+
+
 ## Calibrating with the real full swings must make them straight, 100% shots.
 func test_calibration_with_real_swings() -> void:
 	var folder := ProjectSettings.globalize_path("res://").path_join(FOLDER)

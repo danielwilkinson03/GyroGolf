@@ -18,7 +18,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25 # 15 when new pictures, models or sounds have to be prepared first
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -95,7 +95,7 @@ jobs:
   emulator:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40 # filming a video takes this machine about 6
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -122,6 +122,7 @@ jobs:
         with:
           name: emulator
           path: emulator
+          overwrite: true # a repeated run replaces the pictures of the failed one
 
   publish:
     needs: [test, build, emulator]

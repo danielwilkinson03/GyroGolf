@@ -13,7 +13,7 @@ func _faults(ball: Vector3, club: StringName, aim: float, power: float, pin: Vec
 	var swing := SwingResult.new()
 	swing.putt = Clubs.is_putter(club)
 	swing.power = power
-	swing.omega = power * SwingProfile.new().putt_omega
+	swing.omega = power * SwingProfile.PUTT_OMEGA
 	var lie := course.surface_at(ball.x, ball.z)
 	var shot := BallPhysics.simulate(course, ball, BallPhysics.launch(swing, setup, lie, PlayerInfo.new()), aim, weather, pin, 1)
 	var target := ball + Heading.to_dir(aim) * Heading.dist(ball, pin)
@@ -109,6 +109,34 @@ func test_address_view() -> void:
 	check(bad.is_empty(), "bad views: %s" % [bad])
 
 
+func test_upright_phone_shows_the_golfer_the_ball_and_the_way() -> void:
+	var bad := []
+	var hidden_flags := 0
+	var turn := TurnInfo.new()
+	for hole in course.holes:
+		turn.pin = course.pin_position(hole)
+		for i in 60:
+			turn.ball = course.ground(turn.pin.x + cos(i * 2.4) * (3.0 + i * 3.0), turn.pin.z + sin(i * 2.4) * (3.0 + i * 3.0))
+			turn.distance_m = Heading.dist(turn.ball, turn.pin)
+			turn.setup.aim_deg = Heading.between(turn.ball, turn.pin)
+			turn.putting = i < 5
+			for left: bool in [false, true]:
+				var v := ShotDirector.turn_view(course, turn, left, 0.45)
+				var right := Heading.to_dir(turn.setup.aim_deg).cross(Vector3.UP)
+				var camera := Transform3D(Basis.looking_at(v.dir), v.pos).affine_inverse()
+				var wide := tan(deg_to_rad(StageCamera.tall_fov(v.fov, 0.45)) * 0.5) * 0.45
+				for at: Vector3 in [turn.ball, turn.ball + right * (0.7 if left else -0.7), turn.pin]:
+					var seen := camera * at
+					if absf(seen.x / (-seen.z * wide)) < 0.9:
+						continue
+					if at == turn.pin:
+						hidden_flags += 1
+					else:
+						bad.append([hole.number, i, left, snappedf(seen.x / (-seen.z * wide), 0.01)])
+	check(bad.is_empty(), "%d out of sight: %s" % [bad.size(), bad.slice(0, 12)])
+	check(hidden_flags < 12, "%d of 360 flags out of sight" % hidden_flags)
+
+
 func test_flyover() -> void:
 	for hole in course.holes:
 		var track := ShotDirector.flyover(course, hole)
@@ -176,7 +204,7 @@ func test_events() -> void:
 	stage.handle_event(&"shot", data)
 	stage.stop()
 	await tree.create_timer(0.3).timeout
-	check(said.shot == 1 and stage._ball == null, "a stopped shot is dropped silently")
+	check(said.shot == 1 and stage._show._ball == null, "a stopped shot is dropped silently")
 
 
 func test_reactions_are_filmed_from_the_front() -> void:
@@ -229,3 +257,34 @@ func test_every_club_reaches_the_ground() -> void:
 				for corner in part.mesh.get_faces():
 					lowest = minf(lowest, (here * corner).y)
 			check(absf(lowest) < 0.02, "%s from %d m (%s): sole at %.3f m" % [id, away, golfer._kind, lowest])
+
+
+## Each player keeps their own golfer, and left-overs from the last round are gone.
+func test_every_player_has_their_own_golfer() -> void:
+	var golfer := StageGolfer.new()
+	add_child(golfer)
+	var players: Array[PlayerInfo] = []
+	for i in 3:
+		players.append(PlayerInfo.new())
+		players[i].id = "p%d" % i
+	players[1].look.chosen = true
+	players[1].look.body = &"b"
+	players[1].look.legs = &"shorts"
+	golfer.cast(players)
+	golfer.cast(players)
+	await tree.process_frame
+	check(golfer.find_children("*", "Skeleton3D", true, false).size() == 3, "one golfer each")
+	var turn := TurnInfo.new()
+	turn.ball = course.tee_position(course.holes[0], 0)
+	for i: int in [0, 1, 2, 1]:
+		golfer.address(course, players[i], i, turn, true)
+		await tree.process_frame
+		var shown := golfer.get_children().filter(func(c: Node) -> bool: return c is Golfer and c.visible)
+		check(shown.size() == 1 and shown[0].scene_file_path == Golfer.MODELS[players[i].look.body], "player %d stands there alone" % i)
+		check(golfer._hand.get_child_count() == 1 and golfer._held.is_inside_tree(), "holding a club")
+	check(golfer._model.find_child("shorts_0", true, false).visible, "in the shorts they picked")
+	golfer.swing_state(&"back")
+	golfer.cast(players)
+	await tree.process_frame
+	await tree.process_frame
+	check(not golfer._swinging, "a new round in the middle of a swing starts afresh")

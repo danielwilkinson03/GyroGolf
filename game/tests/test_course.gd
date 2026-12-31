@@ -8,12 +8,14 @@ const BOX := [39.99, -90.01, 40.01, -89.99]
 
 
 ## Slow, so holes are shared out over the processor cores. Without high priority Godot uses only one of four.
-func _play_all(c: CourseData) -> Array:
+## `one_tee`: each hole from one of its tees, another one on the next hole.
+func _play_all(c: CourseData, one_tee := false) -> Array:
 	var stuck := []
 	stuck.resize(c.holes.size())
 	var work := func(i: int) -> void:
 		var one: Array = []
-		for tee in c.holes[i].tees.size():
+		var tees := c.holes[i].tees.size()
+		for tee in ([i % tees] if one_tee else range(tees)):
 			var r := CoursePlayer.play_hole(c, c.holes[i], tee)
 			if r.error != "":
 				one.append("hole %d tee %d: %s" % [c.holes[i].number, tee, r.error])
@@ -306,6 +308,25 @@ func test_saving_and_removing() -> void:
 	check(await l.load_course("w123") == null, "removed")
 
 
+## Courses that players imported with earlier versions, and got from friends in a backup.
+func test_older_files_still_open() -> void:
+	var c := DemoCourse.build()
+	for i in c.heights.size():
+		c.heights[i] = roundf(c.heights[i] * 512.0) / 512.0 - 40.0
+	var raw := var_to_bytes(c.to_dict())
+	DirAccess.make_dir_recursive_absolute("user://test_old")
+	var f := FileAccess.open("user://test_old/old.course", FileAccess.WRITE)
+	f.store_var({ version = 1, id = c.id, name = c.name, place = c.place, holes = c.holes.size(), par = 12, bytes = raw.size() })
+	f.store_buffer(raw.compress(FileAccess.COMPRESSION_ZSTD))
+	f.close()
+	var old := CourseLibrary.read_file("user://test_old/old.course")
+	check(old != null and old.heights == c.heights, "version 1 opens")
+	check(CourseLibrary.write_file(c, "user://test_old/new.course"), "saved")
+	var new := CourseLibrary.read_file("user://test_old/new.course")
+	check(new != null and new.heights == c.heights, "nothing is lost in the smaller form")
+	check(FileAccess.get_file_as_bytes("user://test_old/new.course").size() < FileAccess.get_file_as_bytes("user://test_old/old.course").size(), "and it is smaller")
+
+
 func test_bad_ids_and_files() -> void:
 	var l := _library()
 	var c := DemoCourse.build()
@@ -375,7 +396,8 @@ func test_every_hole_of_the_bundled_courses_can_be_played() -> void:
 		if not c:
 			continue
 		check(about.id == "demo" or c.attribution.contains("OpenStreetMap"), "%s credits its sources" % about.name)
-		var stuck := _play_all(c)
+		# The season's 30 courses from every tee would take most of ten minutes.
+		var stuck := _play_all(c, CourseScores.TOUR.has(about.id))
 		check(stuck.is_empty(), "%s: %s" % [about.name, stuck])
 		_check_slopes(c)
 
@@ -457,3 +479,119 @@ func test_cancelling_an_import_that_waits() -> void:
 	await wait_until(func() -> bool: return not out.is_empty(), 1.0)
 	check(out.size() == 1 and out[0].error == "Import cancelled.", "the second import is cancelled too: %s" % [out])
 	l._importer._fetcher.free()
+
+
+func test_course_fixes_follow_the_card_and_the_photo() -> void:
+	var c := DemoCourse.build()
+	var frame := GeoFrame.new(c.lat, c.lon)
+	var h := c.holes[0]
+	var back := (h.line[0] - h.line[1]).normalized()
+	var tee := h.line[0] + back * 30.0
+	var sand := h.pin + (h.line[1] - h.pin).normalized().rotated(PI / 2.0) * 32.0
+	var step := frame.to_local(c.lat + 0.001, c.lon + 0.001) * 1000.0
+	var lat_lon := func(p: Vector2) -> Array: return [c.lat + p.y / step.y, c.lon + p.x / step.x]
+	var ring := func(at: Vector2, reach: float) -> Array:
+		return range(8).map(func(k: int) -> Array:
+			return lat_lon.call(at + Vector2.from_angle(k * TAU / 8.0) * reach))
+	var length := h.length_m
+	CourseFixes.apply(c, { add = [{ surface = float(Surface.TEE), ring = ring.call(tee, 6.0) }, { surface = float(Surface.BUNKER), ring = ring.call(sand, 6.0) }] })
+	Scorecard.apply(c, [[5, 0, roundi((length + 30.0) / 0.9144)]])
+	h = c.holes[0]
+	check(h.par == 5, "par comes from the card")
+	check_near(h.length_m, length + 30.0, 0.6, "the back tee moved to the new pad")
+	check(c.surface_at(tee.x, tee.y) == Surface.TEE and c.surface_at(sand.x, sand.y) == Surface.BUNKER, "both are painted")
+	var gone: Array = lat_lon.call(sand)
+	CourseFixes.apply(c, { remove = [[float(Surface.BUNKER), gone[0], gone[1]]] })
+	check(c.surface_at(sand.x, sand.y) != Surface.BUNKER, "a removed bunker is gone")
+	var order := range(c.holes.size(), 0, -1).map(func(n: int) -> float: return float(n))
+	var last := c.holes[-1].pin
+	CourseFixes.apply(c, { order = order })
+	check(c.holes[0].number == 1 and c.holes[0].pin == last, "holes are put in the tournament's order")
+
+
+func test_a_scorecard_sets_every_tee_to_its_length() -> void:
+	var c := DemoCourse.build()
+	var had := c.holes[1].length_m
+	var card := c.holes.map(func(o: HoleData) -> Array:
+		var yards := roundi(o.length_m / 0.9144)
+		return [o.par, 4 - o.number, yards + 20, yards - 10, roundi(yards * 0.8)])
+	card[1] = []
+	check(Scorecard.apply(c, card).is_empty(), "every tee found room")
+	check(c.holes[1].length_m == had, "a hole without an entry is left alone")
+	for i in [0, 2]:
+		var h := c.holes[i]
+		check(h.tees.size() == 3 and h.stroke_index == 4 - h.number, "three tees and the handicap")
+		for k in 3:
+			var t := h.tees[h.tee_for(k)]
+			check_near(h.length_from(t) / 0.9144, card[i][2 + k], 0.6, "hole %d tee %d" % [h.number, k])
+			check(c.surface_at(t.x, t.y) == Surface.TEE, "on a tee")
+			check(rad_to_deg(c.normal_at(t.x, t.y).angle_to(Vector3.UP)) < 1.2, "level")
+		check_near(h.length_m, h.length_from(h.tees[0]), 0.01, "the hole starts at the back tee")
+
+
+func test_tees_without_room_stay_in_order_and_out_of_the_sand() -> void:
+	var c := DemoCourse.build()
+	var h := c.holes[0]
+	var length := h.length_m
+	h.tees = PackedVector2Array([h.tees[0]])
+	# Sand everywhere the longest tee could go.
+	var back := h.line[0] - (h.line[1] - h.line[0]).normalized() * 40.0
+	var rings: Array[PackedVector2Array] = [Shapes.blob(back, (h.line[1] - h.line[0]).normalized().orthogonal(), 120.0, 14.0, 0)]
+	c.areas.append({ surface = Surface.BUNKER, rings = rings })
+	Scorecard.repaint(c, rings)
+	Scorecard.apply(c, [[h.par, 0, roundi((length + 40.0) / 0.9144), roundi((length + 15.0) / 0.9144)]])
+	check(h.length_from(h.tees[0]) >= h.length_from(h.tees[1]), "the back tee is the longest")
+	check_near(h.length_m, h.length_from(h.tees[0]), 0.01, "and the hole starts there")
+	for t in h.tees:
+		check(c.surface_at(t.x, t.y) != Surface.BUNKER, "no tee in the sand")
+
+
+func test_a_found_scorecard_must_belong_to_the_course() -> void:
+	check(CardFinder._API.get_slice("/", 2) in Fetcher.HOSTS, "the scorecards may be downloaded")
+	var c := DemoCourse.build()
+	var answer := func(stretch: float) -> Dictionary:
+		return { holes_data = c.holes.map(func(h: HoleData) -> Dictionary:
+			var yards := h.length_m / 0.9144 * stretch
+			return { number = float(h.number), par = float(h.par), handicap_index = 2.0, yardages = { white = roundf(yards * 0.9), black = roundf(yards), red = roundf(yards * 0.7), half = 0.0 } }) }
+	var right := CardFinder.read(answer.call(1.03))
+	check(right.size() == c.holes.size() and right[0].size() == 5 and right[0][2] > right[0][3] and right[0][3] > right[0][4], "longest, middle, shortest")
+	var wrong := CardFinder.read(answer.call(1.2))
+	var courses: Array[CourseData] = [c]
+	var card := func(name: String, holes: Array) -> Dictionary: return { name = name, holes = holes }
+	check(CardFinder.match_cards(courses, [card.call(c.name, wrong), card.call(c.name, right)] as Array[Dictionary]).get(0) == right, "the closest card is used")
+	check(CardFinder.match_cards(courses, [card.call(c.name, wrong)] as Array[Dictionary]).is_empty(), "another course's card isn't")
+	var near := CardFinder.read(answer.call(1.06))
+	check(CardFinder.match_cards(courses, [card.call(c.name, near)] as Array[Dictionary]).size() == 1, "a fair fit with the same name is")
+	check(CardFinder.match_cards(courses, [card.call("Elsewhere Golf Course", near)] as Array[Dictionary]).is_empty(), "with another name it isn't")
+	courses.append(DemoCourse.build())
+	check(CardFinder.match_cards(courses, [card.call(c.name, right)] as Array[Dictionary]).size() == 1, "two loops don't share a card")
+	for bad: Variant in [null, [], { holes_data = "x" }, { holes_data = [1] }, { holes_data = [{ number = 1.0, par = 4.0, yardages = [] }] }, { holes_data = [{ number = 2.0, par = 4.0, yardages = { a = 300.0 } }] }]:
+		check(CardFinder.read(bad).is_empty(), "damaged answers are ignored")
+
+
+func test_the_same_tees_listed_twice_count_once() -> void:
+	var holes := []
+	for i in 9:
+		holes.append({ number = i + 1.0, par = 4.0, handicap_index = i + 1.0, yardages = { web = 400.0, blue = 400.0, white = 350.0, red = 300.0 } })
+	check(CardFinder.read({ holes_data = holes })[0] == [4, 1, 400, 350, 300], "back, middle and front: %s" % [CardFinder.read({ holes_data = holes })[0]])
+
+
+## A front or middle tee of these holes has no dry ground at the right distance, so it uses the closest there is.
+const NO_ROOM: Array[String] = ["r1783123 4", "r4091841 16", "w448674021 15"]
+
+
+func test_every_built_in_course_matches_its_scorecard() -> void:
+	var cards := ProjectSettings.globalize_path("res://").path_join("../art/courses/cards")
+	for file in DirAccess.get_files_at(CourseLibrary.BUILTIN):
+		if file.get_extension() != "course":
+			continue
+		var c := CourseLibrary.read_file(CourseLibrary.BUILTIN.path_join(file))
+		var card: Array = JSON.parse_string(FileAccess.get_file_as_string(cards.path_join(file.get_basename() + ".json"))).holes
+		check(card.size() == c.holes.size(), "%s has a card for every hole" % c.name)
+		for h in c.holes:
+			var row: Array = card[h.number - 1]
+			check(h.par == int(row[0]), "%s hole %d: par" % [c.name, h.number])
+			var lengths := Array(h.tees).map(func(t: Vector2) -> float: return h.length_from(t) / 0.9144)
+			for yards: float in row.slice(2):
+				var close: bool = lengths.any(func(y: float) -> bool: return absf(y - yards) <= 2.0)
+				check(yards == 0.0 or close or "%s %d" % [file.get_basename(), h.number] in NO_ROOM, "%s hole %d: a tee at %d yards, has %s" % [c.name, h.number, yards, lengths])

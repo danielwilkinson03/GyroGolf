@@ -16,11 +16,15 @@ blades, mown turf and noise are made by the scripts alone.
 
 ## Golfer
 
-The golfer (`game/assets/golfer/`) starts from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
+The golfers (`game/assets/golfer/`) start from **MakeHuman** data (body shape, skins, hair, eyes, shoes, shirt and
 trousers), licensed **CC0 1.0 Universal**: http://www.makehumancommunity.org. `art/golfer/sources.py` downloads fixed
 versions of the two packages that carry it, `anny` 0.6.2 on PyPI (only its CC0 `data/mpfb2` folder) and `ara3d-data`
-1.4.0 on npm (only its MakeHuman files, none of its motion capture). The cap, belt, glove and every animation were made
+1.4.0 on npm (only its MakeHuman files, none of its motion capture). The quiff, wavy, bob
+and bun hairstyles in those packages come from MakeHuman's community, also CC0 (by culturalibre, toigo and
+rehmanpolanski). The hats, socks, belt, glove and every animation were made
 for this game by the scripts in `art/golfer/`.
+
+The spectators (`game/assets/crowd/`) are made from the same MakeHuman data by `art/crowd/people.py`.
 
 ## Course items
 
@@ -30,7 +34,7 @@ The models in `game/assets/items/` are original, made by the scripts in `art/ite
 | Used on | Poly Haven asset |
 |---|---|
 | Bridge | https://polyhaven.com/a/rough_wood |
-| Bench, litter bin, tee peg, clubhouse door | https://polyhaven.com/a/oak_veneer_01 |
+| Bench, litter bin, tee peg, clubhouse door, ball tray on the driving range | https://polyhaven.com/a/oak_veneer_01 |
 | Clubhouse stone | https://polyhaven.com/a/rustic_stone_wall_02 |
 | Clubhouse roof | https://polyhaven.com/a/roof_slates_02 |
 | Clubhouse terrace | https://polyhaven.com/a/grey_stone_path |
@@ -56,6 +60,17 @@ carries its own credit line, which the app must show.
   photos served by the U.S. Geological Survey, public domain (https://imagery.nationalmap.gov/).
   Some fairways and tall grass at Wabaunsee Pines come from the same photos. Hole lengths and pars
   checked against scorecards.
+- **Corrections to the season's and other famous courses** (`art/courses/fixes/`): tees, bunkers, a fairway and a pond drawn from U.S.
+  Department of Agriculture NAIP aerial photos, public domain
+  (https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer). Pars and yardages are facts
+  from published scorecards; no scorecard or course guide drawing was copied.
+- **Tee lengths, handicaps and pars** (`art/courses/cards/`): facts from published scorecards; each file names its source. Those from
+  OpenGolfAPI (https://opengolfapi.org), and the scorecards of imported courses, are © OpenStreetMap contributors via OpenGolfAPI,
+  Open Database License 1.0.
+- **Heights of St Andrews Old Course and The Renaissance Club**: Scottish public sector LiDAR
+  (https://registry.opendata.aws/scottish-lidar/), © Crown copyright, Open Government Licence v3.
+- **Heights of TPC Toronto**: High Resolution Digital Elevation Model, Natural Resources Canada
+  (https://registry.opendata.aws/canelevation-dem/), Open Government Licence - Canada.
 - **Heights**: Terrain Tiles on AWS (https://registry.opendata.aws/terrain-tiles/), made from public
   surveys such as USGS 3DEP and the UK Environment Agency's lidar. Credits by source:
   https://github.com/tilezen/joerd/blob/master/docs/attribution.md
@@ -76,6 +91,9 @@ No credit is required; the authors are listed with thanks. A clip's page is `htt
 | `clap_big` | applause cheer medium crowd ext close outdoor festival performance | kyles | 629852 |
 | `clap_big` | R02-06-Medium Crowd Applause | craigsmith | 480682 |
 | `clap_small` | R19-34-Golf Crowd Applauds | craigsmith | 479967 |
+| `crowd_groan` | Crowd Oooh | (deleted account) | 324890 |
+| `crowd_roar` | Medium crowd cheering 02 | misjoc | 400586 |
+| `crowd_roar` | Crowd Cheer | FoolBoyMedia | 397434 |
 | `cup` | Golf ball in hole | Scottrex05 | 593482 |
 | `flag` | metal pole | denalwa | 57918 |
 | `land_sand` | ShovelingSand2 | mitchanary | 505168 |
@@ -101,6 +119,7 @@ No credit is required; the authors are listed with thanks. A clip's page is `htt
 | `lie_turf`, `lie_rough` | HEAVY BATTERY THUD IN GRASS | djouppi10 | 150490 |
 | `loop_birds` | Morning song birds | HighPeakEmma | 562249 |
 | `loop_breeze` | Wind bright trees med white noise slow variability Saint John 190928 | TRP | 574550 |
+| `loop_crowd` | Crowd outdoors northern87 | northern87 | 88530 |
 | `loop_crickets` | Crickets At Night - Clean sound | Defelozedd94 | 522298 |
 | `loop_downpour` | Heavy Rain from Front Porch | timothyd4y | 527500 |
 | `loop_gale` | Silencyo CC Wind Mistral Rustling Gusts High Grass | silencyo | 81793 |
@@ -129,6 +148,31 @@ No credit is required; the authors are listed with thanks. A clip's page is `htt
 | `ui_tap` | Menu Button (Wood) | Bratish | 503273 |
 | `ui_tick` | menu click 2 | Tissman | 531851 |
 | `whoosh` | R15-01-Golf Swings | craigsmith | 479962 |
+
+## Voices
+
+The caddie and the commentator (`game/audio/voice/`) are not recordings of people. The words are ours, spoken by
+**Kokoro-82M** v1.0, a voice model licensed **Apache 2.0** (https://huggingface.co/hexgrad/Kokoro-82M, run from
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), with its stock voices `am_michael` and `af_heart`. The model
+itself is not in the app. `game/audio/source/make_voices.py` makes every line.
+
+## Music
+
+Everything in `game/audio/music/` comes from the **Free Music Archive**, released by its artists under **CC0 1.0
+Universal** (public domain): https://creativecommons.org/publicdomain/zero/1.0/ . The pieces were fetched from the copy at
+https://huggingface.co/datasets/Lucasgitguy-co/FMA-CC0-Text-to-Music, which records each one's licence. No credit is
+required; the artists are listed with thanks.
+
+| File | Piece | Artist | Free Music Archive id |
+|---|---|---|---|
+| `music_1` | Waves | Monplaisir | 152647 |
+| `music_2` | Packed lunch | TRG Banks | 133438 |
+| `music_3` | Free To Use 6 | Monplaisir | 152615 |
+| `music_4` | J. S. Bach, Goldberg Variations: Variatio 13 | Kimiko Ishizaka | 65669 |
+| `music_5` | Sincere Love | Monplaisir | 152296 |
+| `music_6` | Journey with Russ | TRG Banks | 133442 |
+| `music_7` | Free To Use 9 | Monplaisir | 152618 |
+| `music_8` | Time Gap | Monplaisir | 152297 |
 
 ## Data
 

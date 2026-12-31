@@ -10,6 +10,9 @@ const PUTT_FOV := 42.0
 const BALL_BELOW_MIDDLE := 0.26
 
 
+const GOLFER_STANDS := 0.7             ## metres from the ball
+
+
 ## The view before a shot: {pos, dir, fov}. Behind the ball, on the open side of the golfer.
 static func address(course: CourseData, ball: Vector3, aim_deg: float, target: Vector3, putting: bool, left_handed: bool) -> Dictionary:
 	var ahead := Heading.to_dir(aim_deg)
@@ -56,6 +59,31 @@ static func address(course: CourseData, ball: Vector3, aim_deg: float, target: V
 	return best
 
 
+## The address view for a turn, on a screen `aspect` times as wide as tall.
+static func turn_view(course: CourseData, turn: TurnInfo, left_handed: bool, aspect := 16.0 / 9.0) -> Dictionary:
+	var target := turn.pin
+	if not turn.putting:
+		target = turn.ball + Heading.to_dir(turn.setup.aim_deg) * turn.distance_m
+		target.y = turn.pin.y
+	var view := address(course, turn.ball, turn.setup.aim_deg, target, turn.putting, left_handed)
+	var stands := Heading.to_dir(turn.setup.aim_deg).cross(Vector3.UP) * (GOLFER_STANDS if left_handed else -GOLFER_STANDS)
+	view.dir = _toward(view, turn.ball, turn.ball + stands, aspect)
+	return view
+
+
+## Turns a view sideways just far enough that a narrow screen doesn't cut the golfer off. The target
+## stays in the picture on the other side, unless trees pushed the camera so far out that the ball needs the room.
+static func _toward(view: Dictionary, ball: Vector3, golfer: Vector3, aspect: float) -> Vector3:
+	var dir: Vector3 = view.dir
+	var ahead := Vector2(dir.x, dir.z)
+	var off := ahead.angle_to(Vector2(golfer.x - view.pos.x, golfer.z - view.pos.z))
+	var ball_off := ahead.angle_to(Vector2(ball.x - view.pos.x, ball.z - view.pos.z))
+	var half := atan(tan(deg_to_rad(StageCamera.tall_fov(view.fov, aspect)) * 0.5) * aspect)
+	var turn := clampf(absf(off) - half * 0.6, 0.0, half * 0.55) * signf(off)
+	turn = clampf(turn, ball_off - half * 0.6, ball_off + half * 0.6)
+	return dir.rotated(Vector3.UP, -turn)
+
+
 ## The takes for a shot, in order. `view` is the address view, `pin` may be Vector3.INF.
 static func plan(course: CourseData, shot: ShotResult, view: Dictionary, aim_deg: float, pin: Vector3) -> Array[CameraTrack]:
 	var last := shot.duration() + HOLD
@@ -64,7 +92,7 @@ static func plan(course: CourseData, shot: ShotResult, view: Dictionary, aim_deg
 	var flight := shot.landing_t
 	var out: Array[CameraTrack] = []
 	if shot.carry_m < 12.0:
-		out.append(_from_address(shot, view, last))
+		out.append(from_address(shot, view, last))
 		if _seen(course, out[0], shot) > 0.95:
 			return out
 		out.clear()
@@ -78,13 +106,13 @@ static func plan(course: CourseData, shot: ShotResult, view: Dictionary, aim_deg
 			first = maxf(t - 0.1, 0.4)
 			break
 		t += 0.1
-	out.append(_from_address(shot, view, first))
+	out.append(from_address(shot, view, first))
 	var landing := maxf(flight - 1.3, first)
 	if landing - first < 0.9:
 		landing = first
 	else:
 		out.append(_chase(course, shot, first, landing))
-	out.append(_landing(course, shot, landing, last, pin))
+	out.append(landing_view(course, shot, landing, last, pin))
 	return out
 
 
@@ -96,9 +124,9 @@ static func track_at(tracks: Array[CameraTrack], t: float) -> CameraTrack:
 
 
 ## Fixed camera behind the golfer that follows the ball up.
-static func _from_address(shot: ShotResult, view: Dictionary, until: float) -> CameraTrack:
+static func from_address(shot: ShotResult, view: Dictionary, until: float) -> CameraTrack:
 	var track := CameraTrack.new()
-	var balls := _balls(shot, 0.0, until)
+	var balls := ball_path(shot, 0.0, until)
 	for i in balls.size():
 		var look := (balls[i] - (view.pos as Vector3)).normalized()
 		# Keep the ground in the picture for as long as the ball allows.
@@ -118,7 +146,7 @@ static func _chase(course: CourseData, shot: ShotResult, from: float, until: flo
 	for back: float in [13.0, 7.0, 3.5]:
 		var track := CameraTrack.new()
 		track.start = from
-		var balls := _balls(shot, from, until)
+		var balls := ball_path(shot, from, until)
 		var landing := shot.landing
 		var line := landing - shot.points[0]
 		line.y = 0.0
@@ -126,7 +154,7 @@ static func _chase(course: CourseData, shot: ShotResult, from: float, until: flo
 		for ball in balls:
 			track.pos.append(ball - line * back + Vector3.UP * back * 0.24)
 			track.fov.append(52.0)
-		_float_over(course, track)
+		float_over(course, track)
 		for i in balls.size():
 			var to_ball := (balls[i] - track.pos[i]).normalized()
 			var to_landing := (landing - track.pos[i]).normalized()
@@ -142,14 +170,14 @@ static func _chase(course: CourseData, shot: ShotResult, from: float, until: flo
 
 
 ## A camera near where the ball comes to rest, usually past it and looking back, zooming as it arrives.
-static func _landing(course: CourseData, shot: ShotResult, from: float, until: float, pin: Vector3) -> CameraTrack:
+static func landing_view(course: CourseData, shot: ShotResult, from: float, until: float, pin: Vector3) -> CameraTrack:
 	var line := shot.landing - shot.points[0]
 	line.y = 0.0
 	line = line.normalized() if line.length() > 0.1 else Vector3.FORWARD
 	var roll := Heading.dist(shot.landing, shot.end)
 	var middle := shot.end.lerp(shot.landing, 0.3)
 	var near_pin := pin.is_finite() and Heading.dist(shot.end, pin) < 25.0
-	var balls := _balls(shot, from, until)
+	var balls := ball_path(shot, from, until)
 	var best_pos := shot.end + Vector3.UP * 12.0
 	var best_score := -INF
 	# With a flag nearby, put it in the background of the ball's resting place.
@@ -210,7 +238,7 @@ static func _plan_putt(course: CourseData, shot: ShotResult, view: Dictionary, a
 	var until := shot.duration() * 0.5 if cup_cam else last
 	# Walk after the ball, never closer than the address view was.
 	var follow := CameraTrack.new()
-	var balls := _balls(shot, 0.0, until)
+	var balls := ball_path(shot, 0.0, until)
 	var offset: Vector3 = view.pos - shot.points[0]
 	for ball in balls:
 		var gone := maxf((ball - shot.points[0]).dot(ahead), 0.0)
@@ -226,17 +254,17 @@ static func _plan_putt(course: CourseData, shot: ShotResult, view: Dictionary, a
 	follow.finish(balls, 0.4)
 	out.append(follow)
 	if cup_cam:
-		out.append(_cup(course, shot, until, last, pin))
+		out.append(cup_view(course, shot, until, last, pin))
 	return out
 
 
 ## Low behind the hole, watching the ball come in.
-static func _cup(course: CourseData, shot: ShotResult, from: float, until: float, pin: Vector3) -> CameraTrack:
+static func cup_view(course: CourseData, shot: ShotResult, from: float, until: float, pin: Vector3) -> CameraTrack:
 	var line := pin - shot.position_at(from)
 	line.y = 0.0
 	line = line.normalized()
 	var past := maxf((shot.end - pin).dot(line), 0.0)
-	var balls := _balls(shot, from, until)
+	var balls := ball_path(shot, from, until)
 	var best := pin + Vector3.UP * 3.0
 	for height: float in [0.6, 1.0, 1.6, 2.4]:
 		var found := false
@@ -304,7 +332,7 @@ static func flyover(course: CourseData, hole: HoleData) -> CameraTrack:
 		track.pos.append(course.ground(p.x, p.y) + Vector3.UP * height)
 		track.fov.append(lerpf(55.0, 42.0, smoothstep(0.6, 1.0, f)))
 	track.pos = CameraTrack.smooth(track.pos, 0.9)
-	_float_over(course, track)
+	float_over(course, track)
 	for i in n + 1:
 		var f := smoothstep(0.0, 1.0, float(i) / n)
 		var d := lerpf(-25.0, maxf(length - 32.0, 5.0), f)
@@ -316,7 +344,7 @@ static func flyover(course: CourseData, hole: HoleData) -> CameraTrack:
 
 
 ## Raises a moving camera over the ground and trees in its way, early and gently.
-static func _float_over(course: CourseData, track: CameraTrack) -> void:
+static func float_over(course: CourseData, track: CameraTrack) -> void:
 	var n := track.pos.size()
 	var raise := PackedFloat32Array()
 	for p in track.pos:
@@ -333,7 +361,7 @@ static func _float_over(course: CourseData, track: CameraTrack) -> void:
 		track.pos[i].y += maxf(wide[i], raise[i])
 
 
-static func _balls(shot: ShotResult, from: float, until: float) -> PackedVector3Array:
+static func ball_path(shot: ShotResult, from: float, until: float) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for i in maxi(ceili((until - from) / CameraTrack.STEP), 1) + 1:
 		out.append(shot.position_at(from + i * CameraTrack.STEP))

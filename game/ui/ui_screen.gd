@@ -5,6 +5,8 @@ extends Control
 var ui: GameUi
 ## A sheet that leaves what is under it showing sets this to false.
 var covers := true
+## Nothing of the course can be seen through it, so the course need not be drawn.
+var opaque := false
 var body := MarginContainer.new()
 
 
@@ -38,16 +40,17 @@ func send(command: StringName, args: Dictionary = {}) -> void:
 	ui.command.emit(command, args)
 
 
-## Title bar with a back button, then `content` filling the rest.
-func page(title: String, content: Control, extras: Array = []) -> void:
-	var bar := Kit.row([Kit.button("", back, "Quiet", "close" if ui.is_sheet(self) else "back"), Kit.grow(Kit.label(title, "Title"))] + extras)
-	body.add_child(Kit.column([bar, Kit.fill(content)]))
+## Title bar with a back button, then `content` filling the rest, then `actions` in reach of a thumb.
+func page(title: String, content: Control, actions: Array = []) -> void:
+	var bar := Kit.row([Kit.button("", back, "Quiet", "close" if ui.is_sheet(self) else "back"), Kit.title(title)])
+	body.add_child(Kit.column([bar, Kit.fill(content)] + ([Kit.actions(actions)] if actions else [])))
 
 
 ## Plain dark backing, for pages without the course behind them.
 func backing(color := Kit.INK) -> void:
 	var r := ColorRect.new()
 	r.color = color
+	opaque = color.a >= 1.0
 	r.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(r)
 	move_child(r, 0)

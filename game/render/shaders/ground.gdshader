@@ -31,7 +31,7 @@ void vertex() {
 	float morph = clamp((dist / range - 0.72) / 0.24, 0.0, 1.0);
 	p -= mod(grid, 2.0) * (size / 32.0) * morph;
 	world = vec3(p.x, ground_height(p), p.y);
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
+	VERTEX = world - MODEL_MATRIX[3].xyz;         // patches are moved, never turned
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
@@ -46,7 +46,7 @@ vec4 mirrored(vec3 from, vec3 dir, float jitter) {
 		float over = (top - q.y) / (0.3 + 0.02 * t);
 		if (over > 0.0) {
 			float leaf = smoothstep(0.0, 1.5, top - bank) * step(bank, q.y);
-			vec3 c = mix(vec3(0.060, 0.092, 0.026), vec3(0.030, 0.048, 0.016), leaf);
+			vec3 c = mix(vec3(0.060, 0.092, 0.026), mix(vec3(0.030, 0.048, 0.016), vec3(0.055, 0.045, 0.032), course_season.y), leaf);
 			return vec4(c, min(over, 1.0));
 		}
 		t *= 1.15;
@@ -146,12 +146,23 @@ void fragment() {
 			lay(g, w, (woods - 0.5) * 3.0, 0.8, 0.6);
 		}
 
+		if (course_season.x + course_season.y > 0.05) {
+			// Fallen leaves lie thick under the trees and thin out beside them.
+			float under = 1.0 - textureLod(course_shade, shade_uv(p), 0.0).a;
+			float speck = texture(course_noise, p * 1.7).a * 0.6 + texture(course_noise, p * 0.31 + 0.2).b * 0.4;
+			float lie = max(course_season.x * 0.7, course_season.y) * under * (1.0 - course_look.z);
+			float leaf = smoothstep(1.0 - lie * 0.62, 1.12 - lie * 0.62, speck + 0.22);
+			vec3 fresh = mix(vec3(0.21, 0.115, 0.025), vec3(0.15, 0.055, 0.02), clump);
+			g.color = mix(g.color, mix(fresh, vec3(0.10, 0.068, 0.038), course_season.y * 0.7) * (0.6 + 0.8 * g.height), leaf * 0.85);
+		}
+
 		g.color *= mix(0.62, 1.0, smoothstep(3.0, 26.0, dist));      // shaded by the standing blades drawn near the camera
 	}
 
 	// Mown turf.
 	vec2 mow = texture(course_mow, uv).rg * 2.0 - 1.0;
 	float stripes = length(mow) > 0.3 ? 1.0 : 0.3;      // very short means faint, as on a links
+	stripes *= 1.0 - 0.6 * course_season.w * (1.0 - course_sown);             // brown grass barely shows them
 	float stripe_width = length(mow) > 0.75 || length(mow) < 0.3 ? 5.5 : 1.3;
 	mow = length(mow) > 0.03 ? normalize(mow) : vec2(0.0, 1.0);
 	vec2 cross_mow = vec2(-mow.y, mow.x);
@@ -198,7 +209,7 @@ void fragment() {
 		float e1 = clamp(fwidth(dot(p, mow)) * 1.2, 0.03, 0.5);
 		float stripe = smoothstep(0.5 - e1, 0.5 + e1, a1) * 2.0 - 1.0;
 		stripe = mix(-0.25, stripe, smoothstep(0.9, 1.1, za.g)) * stripes;
-		t.color = turf_tone(drift_here, t.color, 0.32) * vec3(1.10, 1.24, 1.04);
+		t.color = turf_tone(drift_here, t.color, 0.32) * mix(vec3(1.10, 1.24, 1.04), vec3(1.05, 1.02, 0.92), course_season.w);
 		t.color *= 1.0 + 0.14 * stripe * (0.5 + dot(flat_view, normalize(mow + cross_mow)));
 		t.normal *= vec3(0.5, 0.5, 1.0);
 		lay(g, t, za.g, max(0.03, px), 0.06);

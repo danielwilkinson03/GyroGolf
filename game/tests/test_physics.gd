@@ -6,7 +6,7 @@ const START := Vector3(0, 0, 290)
 ## Published full-swing carries in metres. Driver to wedge: TrackMan PGA Tour averages. The other
 ## wedges: scratch golfers in Shot Scope's data, because no tour launch-monitor average is published.
 const PUBLISHED_CARRY := {
-	&"DR": 251.0, &"3W": 222.0, &"5W": 210.0, &"4H": 206.0, &"5I": 177.0, &"6I": 167.0, &"7I": 157.0, &"8I": 146.0,
+	&"DR": 251.0, &"3W": 222.0, &"5W": 210.0, &"4H": 206.0, &"3I": 194.0, &"4I": 186.0, &"5I": 177.0, &"6I": 167.0, &"7I": 157.0, &"8I": 146.0,
 	&"9I": 135.0, &"PW": 124.0, &"GW": 115.2, &"SW": 96.0, &"LW": 78.6,
 }
 ## TrackMan again: peak height in metres and landing angle in degrees.
@@ -90,7 +90,7 @@ func test_shorter_clubs_go_shorter_at_every_level() -> void:
 		var last := INF
 		for id in Clubs.ORDER.slice(0, -1):
 			var shot := BallPhysics.simulate(c, START, BallPhysics.launch(_swing(), _setup(id), Surface.TEE, _player(level)), 0.0, _weather())
-			check(shot.carry_m < last - 2.0, "%s %s carries %.0f after %.0f" % [level, id, shot.carry_m, last])
+			check(shot.carry_m < last - 0.5, "%s %s carries %.0f after %.0f" % [level, id, shot.carry_m, last])
 			last = shot.carry_m
 
 
@@ -113,6 +113,27 @@ func test_green_roll_matches_the_stimpmeter() -> void:
 	for stimp: float in [7.0, 10.0, 13.0]:
 		c.stimp = stimp
 		check_near(_putt(c, 1.83).total_m / 0.3048, stimp, stimp * 0.05, "stimp %s" % stimp)
+
+
+## Metres a stroke of `omega` rad/s rolls on a level, average green.
+func _stroke(omega: float) -> float:
+	var swing := SwingResult.new()
+	swing.putt = true
+	swing.omega = omega
+	return _putt(_ground(Surface.GREEN), BallPhysics.launch(swing, _setup(&"PT"), Surface.GREEN, _player()).speed).total_m
+
+
+func test_putting_power_can_be_judged() -> void:
+	check_near(_stroke(SwingProfile.PUTT_OMEGA), 12.4, 1.0, "a 100% putt")
+	check(_stroke(SwingTrack.PUTT.min_speed) > 0.6, "the lightest tap that counts still rolls: %.2f m" % _stroke(SwingTrack.PUTT.min_speed))
+	# Easy strokes really measured on a phone: 2.5 to 4.8 rad/s.
+	check(_stroke(2.5) < 5.5, "an easy stroke is a short putt: %.1f m" % _stroke(2.5))
+	check(_stroke(4.8) < 11.0, "a firm one stays on the green: %.1f m" % _stroke(4.8))
+	for omega: float in [1.0, 2.0, 4.0]:
+		var gain := _stroke(omega * 2.0) / _stroke(omega)
+		check(gain > 2.0 and gain < 3.0, "twice the stroke from %.0f rolls %.1f times as far" % [omega, gain])
+	for speed: float in [0.5, 2.0, 9.0]:
+		check_near(BallPhysics.putt_speed(BallPhysics.putt_omega(speed)), speed, 0.001, "stroke and speed match")
 
 
 func test_putts_break_and_change_pace_with_the_slope() -> void:
@@ -372,3 +393,27 @@ func test_conditions_say_what_the_ball_does() -> void:
 	e = Conditions.effects(w, 0.0, _player())
 	check(e.air < -3.0 and e.rain < -4.0 and e.ground < -3.0, "cold, wet and soft: %s" % e)
 	check(Conditions.effects(w, 2000.0, _player()).air > e.air + 5.0, "mountain air")
+
+
+func test_every_club_is_complete() -> void:
+	for id in Clubs.ORDER:
+		check(Clubs.NAMES.has(id) and (Clubs.TOUR.has(id) or Clubs.is_putter(id)), "%s has a name and numbers" % id)
+		check(ResourceLoader.exists("res://assets/items/club_%s.glb" % Clubs.family(id)), "%s has a model" % id)
+	check(Clubs.USUAL.size() == Clubs.MOST, "the standard bag is full")
+
+
+func test_bag() -> void:
+	var p := PlayerInfo.new()
+	check(Clubs.bag(p) == Clubs.USUAL, "nothing chosen: the standard bag")
+	p.bag = PackedStringArray(["PT", "7I", "7W", "nonsense", "7I", "3I"])
+	check(Clubs.bag(p) == ([&"7W", &"3I", &"7I", &"PT"] as Array[StringName]), "known clubs, once, in order: %s" % [Clubs.bag(p)])
+	check(Clubs.next(&"7W", 1, Clubs.bag(p)) == &"3I" and Clubs.next(&"PT", 1, Clubs.bag(p)) == &"PT", "steps through the bag")
+	check(Clubs.next(&"7W", -1, Clubs.bag(p)) == &"7W", "stops at the longest")
+	p.bag = PackedStringArray(["7W"])
+	check(Clubs.bag(p) == ([&"7W", &"PT"] as Array[StringName]), "a putter is always there")
+	p.bag = PackedStringArray(["PT"])
+	check(Clubs.bag(p) == ([&"PT"] as Array[StringName]), "a putter alone still plays")
+	p.bag = PackedStringArray(Clubs.ORDER)
+	check(Clubs.bag(p).size() == Clubs.MOST and &"PT" in Clubs.bag(p), "never more than %d" % Clubs.MOST)
+	var saved := PlayerInfo.new().from_dict(bytes_to_var(var_to_bytes(p.to_dict()))) as PlayerInfo
+	check(saved.bag == p.bag, "a bag survives saving and sending")

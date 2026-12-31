@@ -8,7 +8,7 @@ const NAME_LENGTH := 16
 const MAX_TEXT := 2000
 
 ## What a guest may ask for. Everything else is the host's own business.
-const COMMANDS: Array[StringName] = [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up"]
+const COMMANDS: Array[StringName] = [&"aim", &"club", &"shape", &"swing_state", &"swing", &"drop", &"pick_up", &"mulligan"]
 const SWING_STATES: Array[StringName] = [&"idle", &"arming", &"address", &"back", &"down", &"missed"]
 
 ## Every event Game sends, with the fields that must be there. Add new Game events here: guests ignore
@@ -47,14 +47,14 @@ static func command(name: StringName, args: Dictionary) -> Variant:
 				var s: SwingResult = SwingResult.new().from_dict(args.swing)
 				# Wider than any real swing, but small enough that the ball flight stays cheap to compute.
 				s.power = clampf(s.power, 0.0, 2.0)
-				s.omega = clampf(s.omega, 0.0, 15.0 if s.putt else 60.0)
+				s.omega = clampf(s.omega, 0.0, 60.0)
 				s.face_deg = clampf(s.face_deg, -90.0, 90.0)
 				s.path_deg = clampf(s.path_deg, -90.0, 90.0)
 				s.tempo = clampf(s.tempo, 0.0, 50.0)
 				s.strike = clampf(s.strike, 0.0, 1.0)
 				s.back_angle_deg = clampf(s.back_angle_deg, -720.0, 720.0)
 				return { swing = s.to_dict(), practice = args.get("practice") is bool and args.practice }
-		&"drop", &"pick_up":
+		&"drop", &"pick_up", &"mulligan":
 			return {}
 	return null
 
@@ -85,7 +85,8 @@ static func event(name: StringName, data: Dictionary) -> Dictionary:
 				out.weather = WeatherState.new().from_dict(data.weather).to_dict()
 		&"turn":
 			var t: TurnInfo = TurnInfo.new().from_dict(data)
-			ok = t.setup.club_id in Clubs.ORDER and t.suggested_club in Clubs.ORDER and t.balls.values().all(func(b: Variant) -> bool: return b is Vector3)
+			ok = t.setup.club_id in Clubs.ORDER and t.suggested_club in Clubs.ORDER and t.balls.values().all(func(b: Variant) -> bool: return b is Vector3) \
+				and t.marks.values().all(_numbers)
 			out.merge(t.to_dict(), true)
 		&"shot", &"practice":
 			var s: ShotResult = ShotResult.new().from_dict(data.shot)
@@ -93,10 +94,16 @@ static func event(name: StringName, data: Dictionary) -> Dictionary:
 				and s.hit_times.size() == s.hit_kinds.size() and _surface(s.end_surface)
 			out.shot = s.to_dict()
 			out.swing = SwingResult.new().from_dict(data.swing).to_dict()
+		&"outcome":
+			ok = ["mark_m", "best_m", "side_m"].all(func(key: String) -> bool: return _number(data.get(key, 0.0))) \
+				and data.get("tries", 0) is int and data.get("holed", 0) is int and data.get("new_best", false) is bool and data.get("picked_up", false) is bool
 		&"scorecard", &"round_over":
-			ok = data.holes.all(func(h: Variant) -> bool: return h is Dictionary and h.get("number") is int and h.get("par") is int) \
+			ok = not data.holes.is_empty() and not data.rows.is_empty() and data.get("summary") is String and data.holes.all(func(h: Variant) -> bool: return h is Dictionary and h.get("number") is int and h.get("par") is int) \
 				and data.rows.all(func(r: Variant) -> bool: return r is Dictionary and r.get("id") is String and r.get("name") is String \
-					and r.get("scores") is Dictionary and r.get("total") is int and r.get("to_par") is int)
+					and r.get("scores") is Dictionary and r.get("total") is int and r.get("to_par") is int \
+					and r.get("color") is Color and _numbers(r.get("marks", [])) and _number(r.get("best_m", 0.0)) and r.get("picked_up", []) is Array \
+					and r.get("members", []) is Array and r.get("members", []).all(func(m: Variant) -> bool: return m is Dictionary \
+						and m.get("name") is String and m.get("scores") is Dictionary and m.get("picked_up") is Array))
 	return out if ok else {}
 
 
@@ -115,6 +122,13 @@ static func player(d: Dictionary, id: String) -> PlayerInfo:
 	if not p.difficulty in [&"easy", &"normal", &"pro"]:
 		p.difficulty = &"normal"
 	p.tee_index = clampi(p.tee_index, 0, 2)
+	# Computer golfers only play where the round runs.
+	p.rival = &""
+	p.bag = Clubs.tidy_bag(p.bag)
+	p.club_power = ClubDistances.tidy(p.club_power)
+	for key: String in p.look.to_dict():
+		if p.look.get(key) is Color:
+			p.look.set(key, Color(p.look.get(key).clamp(), 1.0))
 	return p
 
 
@@ -163,6 +177,10 @@ static func _surface(v: Variant) -> bool:
 
 static func _number(v: Variant) -> bool:
 	return v is int or (v is float and is_finite(v))
+
+
+static func _numbers(v: Variant) -> bool:
+	return v is Array and v.all(_number)
 
 
 static func _text(v: Variant) -> bool:

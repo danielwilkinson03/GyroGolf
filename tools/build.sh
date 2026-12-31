@@ -14,7 +14,7 @@ JAVA=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac || com
 export JAVA_HOME=$JAVA
 
 mkdir -p "$ROOT/build" "$HOME/.config/godot"
-cat >"$HOME/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres" <<S
+cat >"$HOME/.config/godot/editor_settings-$(cut -d. -f1,2 <<<"$GODOT_VERSION").tres" <<S
 [gd_resource type="EditorSettings" format=3]
 
 [resource]
@@ -40,6 +40,11 @@ PRESET=$ROOT/game/export_presets.cfg
 cp "$PRESET" "$ROOT/build/presets.bak"
 trap 'cp "$ROOT/build/presets.bak" "$PRESET"' EXIT
 sed -i "s/^version\/code=.*/version\/code=$VERSION_CODE/; s/^version\/name=.*/version\/name=\"0.$VERSION_CODE\"/" "$PRESET"
+# Only builds of the default branch look for updates: a pull request's build has work the newest
+# published version lacks. The game reads this as OS.has_feature("updates").
+case ${GITHUB_EVENT_NAME:-local} in
+  push | workflow_dispatch) sed -i '0,/^runnable=true$/s//runnable=true\ncustom_features="updates"/' "$PRESET" ;;
+esac
 if [ "$ARCH" = x86_64 ]; then
   MODE=--export-debug
   sed -i 's/^architectures\/arm64-v8a=.*/architectures\/arm64-v8a=false/; s/^architectures\/x86_64=.*/architectures\/x86_64=true/' "$PRESET"

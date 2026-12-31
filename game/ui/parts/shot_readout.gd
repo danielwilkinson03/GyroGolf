@@ -3,7 +3,7 @@ extends Control
 ## What the swing and the ball did. The swing numbers come at impact; how far it went only once it
 ## has stopped, so the numbers never give away the shot.
 
-const TOP := 156.0                     ## below the hole plate
+const TOP := 300.0                     ## below the hole plate and the conditions
 
 var _title := Kit.label("", "Heading")
 var _advice := Kit.label("", "Body", true)
@@ -25,7 +25,8 @@ func _init() -> void:
 	plate.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(plate)
 	plate.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
-	plate.offset_top = TOP
+	# Lying flat, nothing else is on the screen with it.
+	resized.connect(func() -> void: plate.offset_top = 0.0 if Kit.is_wide(self) else TOP)
 	visible = false
 
 
@@ -39,7 +40,7 @@ func show_swing(data: Dictionary, units: StringName, practice: bool) -> void:
 	Kit.clear(_swing)
 	Kit.clear(_result)
 	_result.visible = false
-	_stat(_swing, "Power", "%d%%" % roundi((s.omega / SwingProfile.new().putt_omega if _putt else s.power) * 100.0))
+	_stat(_swing, "Power", "%d%%" % roundi((s.omega / SwingProfile.PUTT_OMEGA if _putt else s.power) * 100.0))
 	_stat(_swing, "Face", _side(s.face_deg, "open", "closed"))
 	if not _putt:
 		_stat(_swing, "Path", _side(s.path_deg, "out", "in"))

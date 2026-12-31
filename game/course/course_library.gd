@@ -6,7 +6,8 @@ extends Node
 signal import_progress(fraction: float, message: String)
 
 const BUILTIN := "res://course/builtin"
-const _FILE_VERSION := 1
+const _FILE_VERSION := 2         ## 1 had plain heights
+const _FINE := 512.0             ## heights are saved in 512ths of a metre: they look the same and pack far smaller
 const _MAX_COURSE_BYTES := 80000000
 
 ## Where imported courses are kept. Tests point it elsewhere.
@@ -26,7 +27,7 @@ func _ready() -> void:
 	_importer.progress.connect(func(f: float, message: String) -> void: import_progress.emit(f, message))
 
 
-## [{id, name, place, holes: int, par: int, builtin: bool}], the player's own courses first.
+## [{id, name, place, holes: int, numbers: PackedInt32Array, par: int, builtin: bool}], the player's own courses first.
 func list() -> Array[Dictionary]:
 	if _list.is_empty():
 		for own: bool in [true, false]:
@@ -39,8 +40,13 @@ func list() -> Array[Dictionary]:
 					part.append(about)
 			part.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.name.naturalnocasecmp_to(b.name) < 0)
 			_list.append_array(part)
-		_list.append({ id = "demo", name = "GyroGolf Links", place = "Practice course", holes = 3, par = 12, builtin = true })
+		_list.append({ id = "demo", name = "GyroGolf Links", place = "Practice course", holes = 3, numbers = PackedInt32Array([1, 2, 3]), par = 12, builtin = true })
 	return _list.duplicate(true)
+
+
+## Has the player imported this one, even if it also comes with the game? load_course() opens theirs.
+func has_own(id: String) -> bool:
+	return is_valid_id(id) and FileAccess.file_exists(_path(id))
 
 
 ## Awaitable. Null if it is missing or damaged.
@@ -108,6 +114,10 @@ func store(course: CourseData) -> bool:
 	return write_file(course, _path(course.id))
 
 
+func is_importing() -> bool:
+	return _importing
+
+
 func remove(id: String) -> void:
 	if is_valid_id(id) and FileAccess.file_exists(_path(id)):
 		DirAccess.remove_absolute(_path(id))
@@ -123,11 +133,8 @@ static func is_valid_id(id: String) -> bool:
 static func write_file(course: CourseData, path: String) -> bool:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var data := course.to_dict()
-	# Whole 512ths of a metre look the same and pack far smaller.
-	var heights := course.heights.duplicate()
-	for i in heights.size():
-		heights[i] = roundf(heights[i] * 512.0) / 512.0
-	data.heights = heights
+	data.erase("heights")
+	data.steps = _pack(course.heights, course.cols)
 	var raw := var_to_bytes(data)
 	var par := 0
 	for h in course.holes:
@@ -137,7 +144,8 @@ static func write_file(course: CourseData, path: String) -> bool:
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if not f:
 		return false
-	f.store_var({ version = _FILE_VERSION, id = course.id, name = course.name, place = course.place, holes = course.holes.size(), par = par, bytes = raw.size() })
+	f.store_var({ version = _FILE_VERSION, id = course.id, name = course.name, place = course.place, holes = course.holes.size(), par = par,
+		numbers = PackedInt32Array(course.holes.map(func(h: HoleData) -> int: return h.number)), bytes = raw.size() })
 	f.store_buffer(raw.compress(FileAccess.COMPRESSION_ZSTD))
 	var ok := f.get_error() == OK
 	f.close()
@@ -153,11 +161,39 @@ static func read_file(path: String) -> CourseData:
 	if not f:
 		return null
 	var about: Variant = f.get_var()
-	if not about is Dictionary or about.get("version") != _FILE_VERSION or not about.get("bytes") is int or about.bytes <= 0 or about.bytes > _MAX_COURSE_BYTES:
+	if not about is Dictionary or about.get("version") not in [1, _FILE_VERSION] or not about.get("bytes") is int or about.bytes <= 0 or about.bytes > _MAX_COURSE_BYTES:
 		return null
 	var raw := f.get_buffer(f.get_length() - f.get_position()).decompress(about.bytes, FileAccess.COMPRESSION_ZSTD)
 	var data: Variant = bytes_to_var(raw) if raw.size() == about.bytes else null
+	if data is Dictionary and data.get("steps") is PackedInt32Array and data.get("cols") is int and data.cols > 0 and data.steps.size() % data.cols == 0:
+		data.heights = _unpack(data.steps, data.cols)
 	return CourseData.from_dict(data) if data is Dictionary else null
+
+
+## Ground rarely changes slope at once, so what is left after taking off the slope of the row before is
+## mostly zeros, and half the size once compressed.
+static func _pack(heights: PackedFloat32Array, cols: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(heights.size())
+	for row in range(0, heights.size(), cols):
+		var last := 0
+		for i in range(row, row + cols):
+			var above := roundi(heights[i - cols] * _FINE) if row > 0 else 0
+			var change := roundi(heights[i] * _FINE) - above
+			out[i] = change - last
+			last = change
+	return out
+
+
+static func _unpack(steps: PackedInt32Array, cols: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(steps.size())
+	for row in range(0, steps.size(), cols):
+		var change := 0
+		for i in range(row, row + cols):
+			change += steps[i]
+			out[i] = (out[i - cols] if row > 0 else 0.0) + change / _FINE
+	return out
 
 
 func _path(id: String) -> String:
@@ -167,11 +203,14 @@ func _path(id: String) -> String:
 static func _read_about(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	var about: Variant = f.get_var() if f else null
-	if not about is Dictionary or about.get("version") != _FILE_VERSION:
+	if not about is Dictionary or about.get("version") not in [1, _FILE_VERSION]:
 		return {}
 	var out := {}
 	for key: String in ["id", "name", "place", "holes", "par"]:
 		if typeof(about.get(key)) != (TYPE_INT if key in ["holes", "par"] else TYPE_STRING):
 			return {}
 		out[key] = about[key]
+	# The map may lack some holes. Files from before 0.84 don't say which.
+	var numbers: Variant = about.get("numbers")
+	out.numbers = numbers if numbers is PackedInt32Array and numbers.size() == out.holes else PackedInt32Array(range(1, clampi(out.holes, 0, 72) + 1))
 	return out

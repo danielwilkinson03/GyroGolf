@@ -19,7 +19,7 @@ signal player_returned(player_id: String)                           ## on the ho
 signal disconnected(reason: String)                                 ## on a guest, for good
 signal notice(text: String)                                         ## something players should know, such as who dropped out
 
-const VERSION := 1             ## raise when phones with different app versions could no longer play together
+const VERSION := 3             ## raise when phones with different app versions could no longer play together
 const MAX_PLAYERS := 4
 const ID_LENGTH := 16
 const KEY_LENGTH := 32

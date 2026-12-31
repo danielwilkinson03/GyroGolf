@@ -13,9 +13,10 @@ func _players(count: int) -> Array[PlayerInfo]:
 	return out
 
 
-func _play(format: StringName, count: int, wind: float, course := DemoCourse.build()) -> void:
+func _play(format: StringName, count: int, wind: float, course := DemoCourse.build(), options := {}) -> void:
 	var config := RoundConfig.new()
 	config.format = format
+	config.from_dict(options)
 	var weather := WeatherState.new()
 	weather.wind_ms = wind
 	weather.wind_from_deg = 200.0
@@ -42,10 +43,19 @@ func test_stableford_with_three() -> void:
 	await _play(&"stableford", 3, 4.0)
 
 
+func test_scramble_with_two_teams() -> void:
+	await _play(&"scramble", 4, 4.0, DemoCourse.build(), { teams = PackedInt32Array([0, 1, 0, 1]), gimme_m = 1.0, pin_seed = 11 })
+
+
+func test_best_ball_with_three() -> void:
+	await _play(&"best_ball", 3, 4.0, DemoCourse.build(), { teams = PackedInt32Array([0, 0, 1]), gimme_m = 1.0, pin_seed = 12 })
+
+
 func test_every_bundled_course() -> void:
 	var library := CourseLibrary.new()
 	add_child(library)
 	for entry: Dictionary in library.list():
 		var course := await library.load_course(entry.id)
 		print("     %s, %d holes" % [entry.name, course.holes.size()])
-		await _play(&"stroke", 1, 4.0, course)
+		# All 18 on each of the season's courses would take most of the time GitHub gives all tests.
+		await _play(&"stroke", 1, 4.0, course, { holes = PackedInt32Array([1, 5, 9, 13, 17, 18]) } if CourseScores.TOUR.has(entry.id) else {})

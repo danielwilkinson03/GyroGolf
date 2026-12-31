@@ -239,6 +239,11 @@ func test_leaving_while_the_course_loads() -> void:
 	check(host._seats.size() == 1, "only the host is left")
 
 
+func _final_card() -> Dictionary:
+	return { format = &"stroke", holes = [{ number = 1, par = 4, winner = "" }], leader = "", summary = "", finished = true,
+		rows = [{ id = "a", name = "Host", color = Color.WHITE, scores = { 1: 4 }, picked_up = [], total = 4, to_par = 0, points = 0, position = 1 }] }
+
+
 func test_second_round_reconnects() -> void:
 	var host := _phone()
 	var guest := _phone()
@@ -250,13 +255,13 @@ func test_second_round_reconnects() -> void:
 	var e := _round_events([host, guest])
 	host.send_course(DemoCourse.build())
 	host.send_event(&"round", e.round)
-	host.send_event(&"round_over", { holes = [], rows = [] })
+	host.send_event(&"round_over", _final_card())
 	check(await wait_until(func() -> bool: return events.size() == 2, 5.0), "first round over")
 	guest._link.close()
 	host.send_course(DemoCourse.build())
 	host.send_event(&"round", e.round)
 	check(await wait_until(func() -> bool: return events.size() == 3, 5.0), "back for the next round")
-	host.send_event(&"round_over", { holes = [], rows = [] })
+	host.send_event(&"round_over", _final_card())
 	await wait_until(func() -> bool: return events.size() == 4, 5.0)
 	host.leave()
 	check(await wait_until(func() -> bool: return not guest.connected, 2.0) and out.is_empty(), "the final scorecard stays up")
@@ -413,7 +418,7 @@ func test_guard_accepts_every_game_event() -> void:
 				var s := SwingResult.new()
 				s.putt = data.putting
 				s.power = data.target_power
-				s.omega = data.target_power * SwingProfile.new().putt_omega
+				s.omega = data.target_power * SwingProfile.PUTT_OMEGA
 				if not seen.has(&"practice"):
 					g.command.call_deferred(data.player_id, &"swing_state", { state = &"address" })
 					g.command.call_deferred(data.player_id, &"swing", { swing = s.to_dict(), practice = true })

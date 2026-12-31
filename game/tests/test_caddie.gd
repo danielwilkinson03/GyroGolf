@@ -22,7 +22,7 @@ func _follow(c: CourseData, h: HoleData, ball: Vector3, lie: int, w: WeatherStat
 	var s := SwingResult.new()
 	s.putt = Clubs.is_putter(setup.club_id)
 	s.power = advice.target_power
-	s.omega = advice.target_power * SwingProfile.new().putt_omega
+	s.omega = advice.target_power * SwingProfile.PUTT_OMEGA
 	return BallPhysics.simulate(c, ball, BallPhysics.launch(s, setup, lie, p), setup.aim_deg, w, c.pin_position(h), serial)
 
 
@@ -148,7 +148,7 @@ func test_pro_pace_allows_for_the_fringe() -> void:
 	s.club_id = &"PT"
 	var advice := Caddie.predict(made[0], made[1], ball, Surface.FRINGE, s, _weather(), _player(&"pro"))
 	var swing := SwingResult.new()
-	swing.omega = advice.target_power * SwingProfile.new().putt_omega
+	swing.omega = advice.target_power * SwingProfile.PUTT_OMEGA
 	var shot := BallPhysics.simulate(made[0], ball, BallPhysics.launch(swing, s, Surface.FRINGE, _player(&"pro")), 0.0, _weather())
 	check_near(shot.total_m, 20.3, 0.6, "20 m putt, mostly fringe")
 
@@ -185,3 +185,39 @@ func test_aims_away_from_trees() -> void:
 	c.prepare()
 	var blocked := Caddie.suggest(c, h, ball, Surface.FAIRWAY, _weather(), _player(&"normal"))
 	check(blocked.aim_deg != clear.aim_deg or blocked.club_id != clear.club_id, "a wall of trees changes the plan")
+
+
+## Whatever is in the bag, the advice uses only that and still gets round.
+func test_advice_stays_in_the_bag() -> void:
+	var c := DemoCourse.build()
+	for ids: Array in [["7W", "3I", "7I", "GW"], ["DR"], ["5I"], ["LW"], ["DR", "9W", "5H", "9I"]]:
+		var p := _player(&"easy")
+		p.bag = PackedStringArray(ids)
+		for h in c.holes:
+			var ball := c.tee_position(h, 0)
+			var lie: int = Surface.TEE
+			for stroke in 6:
+				var setup := Caddie.suggest(c, h, ball, lie, _weather(), p)
+				check(setup.club_id in Clubs.bag(p), "%s suggested from %s" % [setup.club_id, ids])
+				var shot := _follow(c, h, ball, lie, _weather(), p, stroke)
+				if shot.outcome == ShotResult.HOLED:
+					break
+				if shot.outcome == ShotResult.REST:
+					ball = shot.end
+					lie = shot.end_surface
+			var left := Heading.dist(ball, c.pin_position(h))
+			# A lob wedge alone can't carry the water on hole 2.
+			check(ids == ["LW"] or left < Heading.dist(c.tee_position(h, 0), c.pin_position(h)) * 0.8, "%s gets nearer on hole %d: %.0f m left" % [ids, h.number, left])
+
+
+func test_new_clubs_are_suggested() -> void:
+	var c := DemoCourse.build()
+	var p := _player(&"normal")
+	p.bag = PackedStringArray(["DR", "7W", "7I", "PW"])
+	var seen := {}
+	for h in c.holes:
+		for i in 12:
+			var on := h.line[0].lerp(h.line[-1], i / 12.0)
+			seen[Caddie.suggest(c, h, c.ground(on.x, on.y), Surface.FAIRWAY, _weather(), p).club_id] = true
+	check(seen.has(&"7W"), "a 7 wood gets used: %s" % [seen.keys()])
+	check(not seen.has(&"DR"), "no driver off the ground")

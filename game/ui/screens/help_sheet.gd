@@ -8,7 +8,7 @@ const PAGES := [
 	["Aim", ["Drag left or right across the course to turn.", "The caddie picks a club. Use the arrows beside it to change.", "Tap the small map to see the whole hole and aim at a spot."]],
 	["Swing", ["Tap Swing, set the phone toward the ball and keep still until it buzzes.", "Then swing through. How fast you swing decides how far it goes, and the angle of the phone decides which way.", "Practice swing shows you the shot without counting it."]],
 	["Putt", ["Tap Swing and make a short, smooth stroke.", "The yellow flag on the meter is the stroke that reaches the hole."]],
-	["Play on your TV", ["Your TV needs Google Cast (most Google TV and Android TV sets, and Chromecast), on the same Wi-Fi as your phone.", "Tap Cast to TV and pick your TV. If Android asks, share the entire screen.", "Nothing opens? Swipe down from the top of your phone twice, tap Cast, and pick your TV.", "The TV picture runs a moment behind. Your swing is measured on the phone, so that never affects your shot."]],
+	["Play on your TV", ["Your TV needs Google Cast (most Google TV and Android TV sets, and Chromecast), on the same Wi-Fi as your phone.", "Tap TV under Play on, and pick your TV. If Android asks, share the entire screen.", "Nothing opens? Swipe down from the top of your phone twice, tap Cast, and pick your TV.", "The game moves to the TV and your phone becomes the remote: slide to aim, then swing.", "Some TVs can only copy your phone's screen. The game still works there, upright.", "The TV picture runs a moment behind. Your swing is measured on the phone, so that never affects your shot."]],
 ]
 
 var _at := 0
@@ -44,5 +44,5 @@ func _show() -> void:
 	for line: String in PAGES[_at][1]:
 		words.add_child(Kit.label(line, "Body", true))
 	if _at == CASTING:
-		words.add_child(Kit.row([Kit.button("Cast to TV", func() -> void: send(&"cast"), "", "cast")]))
-	_content.add_child(Kit.row([Kit.fill(HelpArt.new(_at, ui.settings.player.left_handed)), Kit.grow(Kit.scroll(words), 1.3)], 64))
+		words.add_child(Kit.row([Kit.button("Pick your TV", func() -> void: send(&"cast"), "", "cast")]))
+	_content.add_child(Kit.column([Kit.fill(HelpArt.new(_at, ui.settings.player.left_handed)), Kit.scroll(words)], 48))

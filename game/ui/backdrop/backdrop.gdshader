@@ -2,6 +2,8 @@ shader_type canvas_item;
 // A golf hole from the air in low evening sun, for behind the menus. Drawn once, not every frame.
 
 uniform float aspect = 2.2;
+uniform float left = 1.36;                // the part of the scene an upright phone shows
+uniform float across = 0.45;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -92,7 +94,7 @@ float canopy(vec2 p, out float tint) {
 }
 
 void fragment() {
-	vec2 p = vec2(UV.x * aspect, UV.y);
+	vec2 p = vec2(left + UV.x * across, UV.y);
 	vec2 sun = normalize(vec2(-0.8, -0.45));
 	float grain = fbm(p * 90.0);
 	float broad = fbm(p * 4.0);

@@ -5,18 +5,24 @@ extends Node
 ## SwingDetector.STRIDE numbers per sample, in time order, never dropped while the game draws.
 signal motion(samples: PackedFloat64Array)
 signal cast_changed(casting: bool)
+## A TV on which the game may draw a picture of its own came or went. Android offers that for most ways
+## of casting and for a cable; other TVs only copy the phone's screen.
+signal tv_changed(there: bool)
 ## {thermal: 0..6, battery: 0..100, charging: bool, power_saver: bool}
 signal device_changed(info: Dictionary)
 ## A link opened the app, or a QR code was scanned, with this join text. Anyone can make one.
 signal join_link(text: String)
 ## The QR scanner could not open.
 signal scan_failed
+## The video is saved, or why it isn't; "" is good news.
+signal video_done(error: String)
 
 const LOG_FOLDER := "user://logs"
 const SWING_FOLDER := "user://swings"
 const SHARED_LOG := "user://gyrogolf-log.txt"
 
 var casting := false
+var has_tv := false
 var has_motion := false
 var haptics_on := true
 var recording := false
@@ -62,13 +68,24 @@ func use_phone(phone: Object) -> void:
 			return
 		casting = on
 		log_line("cast", "on" if on else "off")
+		if on:
+			log_line("cast", "screens: " + phone.screens())
 		cast_changed.emit(on))
+	phone.connect(&"tv_changed", func(there: bool) -> void:
+		if there == has_tv:
+			return
+		has_tv = there
+		log_line("tv", "there" if there else "gone")
+		tv_changed.emit(there))
 	phone.connect(&"device_changed", func(thermal: int, battery: int, charging: bool, power_saver: bool) -> void:
 		log_line("device", "heat %d, battery %d%%, charging %s, power saver %s" % [thermal, battery, charging, power_saver])
 		device_changed.emit({ thermal = thermal, battery = battery, charging = charging, power_saver = power_saver }))
 	phone.connect(&"join_link", func(text: String) -> void:
 		log_line("join", "link received")
 		join_link.emit(text))
+	phone.connect(&"video_done", func(error: String) -> void:
+		log_line("video", "saved" if error == "" else "failed: " + error)
+		video_done.emit("" if error == "" else "The video could not be saved."))
 	phone.connect(&"scan_failed", func(reason: String) -> void:
 		log_line("join", "scanner failed: " + reason)
 		scan_failed.emit())
@@ -98,6 +115,30 @@ func stop_motion() -> void:
 func haptic(kind: StringName) -> void:
 	if _phone and haptics_on:
 		_phone.haptic(String(kind))
+
+
+## The game's own picture on the TV instead of a copy of the phone. Then add_tv_frame for each picture,
+## packed by game/tv/tv_pack.gdshader.
+func start_tv(size: Vector2i) -> void:
+	log_line("tv", "own picture, %dx%d" % [size.x, size.y])
+	if _phone:
+		_phone.startTv(size.x, size.y)
+
+
+func stop_tv() -> void:
+	log_line("tv", "own picture ended")
+	if _phone:
+		_phone.stopTv()
+
+
+func add_tv_frame(frame: PackedByteArray) -> void:
+	if _phone:
+		_phone.addTvFrame(frame)
+
+
+## Pictures handed over but not yet on the TV.
+func tv_backlog() -> int:
+	return _phone.tvBacklog() if _phone else 0
 
 
 ## Opens Android's "Cast screen" picker. False if there is none.
@@ -135,6 +176,59 @@ func share_file(path: String) -> void:
 		return
 	var shared: bool = _phone != null and _phone.shareFile(ProjectSettings.globalize_path(path))
 	log_line("share", "%s, share sheet opened: %s" % [path.get_file(), shared])
+
+
+## Starts an MP4. Then add_video_frame for every picture, finish_video, and wait for `video_done`.
+## `sound` is the whole track. A finished video is also put in the phone's gallery.
+func start_video(path: String, size: Vector2i, fps: int, sound: PackedVector2Array, sound_rate: int) -> bool:
+	var ok: bool = _phone != null and _phone.startVideo(ProjectSettings.globalize_path(path), size.x, size.y, fps, sound.to_byte_array(), sound_rate)
+	log_line("video", "%dx%d, started: %s" % [size.x, size.y, ok])
+	return ok
+
+
+## `pixels`: four bytes each, RGBA, top row first.
+func add_video_frame(pixels: PackedByteArray) -> void:
+	_phone.addVideoFrame(pixels)
+
+
+## Frames handed over but not yet encoded.
+func video_backlog() -> int:
+	return _phone.videoBacklog()
+
+
+func finish_video() -> void:
+	_phone.finishVideo()
+
+
+func cancel_video() -> void:
+	_phone.cancelVideo()
+
+
+## Lets the player choose where a file goes on the phone. done(path) gets a path for FileAccess, or ""
+## if they went back.
+func choose_save(file_name: String, done: Callable) -> void:
+	_choose(file_name, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, done)
+
+
+func choose_open(done: Callable) -> void:
+	_choose("", DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, done)
+
+
+## Android's own file picker. It hands over the one file that was picked, so the app needs no
+## permission for the phone's storage.
+func _choose(file_name: String, mode: DisplayServer.FileDialogMode, done: Callable) -> void:
+	var answer := func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
+		log_line("file", "chosen: %s" % ok)
+		done.call(paths[0] if ok and paths.size() else "")
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE) \
+			or DisplayServer.file_dialog_show("", "", file_name, false, mode, PackedStringArray(), answer) != OK:
+		log_line("file", "no file picker")
+		done.call("")
+
+
+## Grows with every published build.
+func app_build() -> int:
+	return _phone.appBuild() if _phone else 0
 
 
 ## Keeps raw samples between start and stop; stop returns the saved file's path, or "" if there were none.
