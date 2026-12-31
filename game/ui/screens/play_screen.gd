@@ -429,6 +429,5 @@ func _test_swing() -> void:
 
 ## The hole's length on the scorecard, from the tee of the player whose turn it is.
 static func hole_text(ui: GameUi, t: TurnInfo, h: HoleData) -> String:
-	var p: PlayerInfo = ui.players.get(t.player_id)
-	var length := "  ·  " + Kit.distance(h.length_from(h.tees[h.tee_for(p.tee_index)]), ui.settings.units) if h and p else ""
+	var length := "  ·  " + Kit.distance(HoleIntro.length_for(ui, h, t.player_id), ui.settings.units) if h and t.player_id in ui.players else ""
 	return "Hole %d  ·  Par %d%s" % [t.hole, t.par, length]

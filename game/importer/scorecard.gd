@@ -66,19 +66,20 @@ static func _closest(h: HoleData, length: float) -> Vector2:
 
 ## The best spot that plays this long. Vector2.INF if there is none on dry ground.
 static func _find(c: CourseData, h: HoleData, length: float, built: Array[Dictionary]) -> Vector2:
-	for aside in _ASIDE:
-		var at := _find_within(c, h, length, aside, built)
-		if at.is_finite():
-			return at
+	for worst: float in [20.0, 100.0]: # a good spot farther off beats a poor one close by
+		for aside in _ASIDE:
+			var at := _find_within(c, h, length, aside, worst, built)
+			if at.is_finite():
+				return at
 	return Vector2.INF
 
 
-static func _find_within(c: CourseData, h: HoleData, length: float, aside: float, built: Array[Dictionary]) -> Vector2:
+static func _find_within(c: CourseData, h: HoleData, length: float, aside: float, worst: float, built: Array[Dictionary]) -> Vector2:
 	var total := h.length_m
 	var base := Shapes.point_along(h.line, total - length) if length < total else h.line[0] + (h.line[0] - h.line[1]).normalized() * (length - total)
 	var ahead := (h.line[h.next_from(base)] - base).normalized()
 	var best := Vector2.INF
-	var best_cost := 100.0
+	var best_cost := worst
 	var on_tee := false
 	for step in range(-10, 11):
 		var p := base + ahead.orthogonal() * step * aside / 10.0
@@ -137,6 +138,9 @@ static func _trouble(c: CourseData, h: HoleData, p: Vector2, ahead: Vector2) -> 
 	var high := -INF
 	for k in 8:
 		var q := p + Vector2.from_angle(k * TAU / 8.0) * 6.0
+		for reach in range(5, 11): # beside water there is no room to level the ground, and a stream is narrow
+			var bank := p + Vector2.from_angle(k * TAU / 8.0) * reach
+			cost += 3.0 if c.surface_at(bank.x, bank.y) == Surface.WATER else 0.0
 		var y := c.height_at(q.x, q.y)
 		low = minf(low, y)
 		high = maxf(high, y)
@@ -161,6 +165,7 @@ static func _level(c: CourseData, built: Array[Dictionary]) -> void:
 		if a.surface in [Surface.GREEN, Surface.TEE] and not a in built:
 			shapes.append(a.rings)
 	var owner := GroundShaper.owners(c, shapes)
+	var before := c.heights.duplicate()
 	for k in built.size():
 		GroundShaper.tee(c, shapes[k], owner, k, true)
 	# A narrow tee, or one that meets another, can still slope where the ball is teed up.
@@ -169,14 +174,26 @@ static func _level(c: CourseData, built: Array[Dictionary]) -> void:
 			for t in h.tees:
 				if rad_to_deg(c.normal_at(t.x, t.y).angle_to(Vector3.UP)) > 1.0:
 					GroundShaper.tee(c, [Shapes.blob(t, Vector2.RIGHT, 4.0, 4.0, 0)], {}, 0, true)
+	# Greens keep their shape and water stays level, up to the grid points just outside it.
+	for i in before.size():
+		if c.heights[i] == before[i]:
+			continue
+		@warning_ignore("integer_division")
+		var p := c.origin + Vector2(i % c.cols, i / c.cols) * c.cell
+		for d: Vector2 in [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			var q := p + d * c.cell * 0.8
+			var there := c.surface_at(q.x, q.y)
+			if there == Surface.WATER or (there == Surface.GREEN and d == Vector2.ZERO):
+				c.heights[i] = before[i]
 
 
-## The ground round every tee is in bounds.
+## The ground round every tee, and the first stretch in front of it, is in bounds.
 static func open_ground(c: CourseData) -> void:
 	var first := c.origin + Vector2.ONE * c.s_cell * 0.5
 	for h in c.holes:
 		for t in h.tees:
-			for s in Shapes.spans([Shapes.blob(t, Vector2.RIGHT, 15.0, 15.0, 0)], first, c.s_cell, c.s_cols, c.s_rows):
+			var ahead := (h.line[h.next_from(t)] - t).normalized()
+			for s in Shapes.spans([Shapes.blob(t + ahead * 35.0, ahead, 50.0, 18.0, 0)], first, c.s_cell, c.s_cols, c.s_rows):
 				for col in range(s.y, s.z):
 					var i := s.x * c.s_cols + col
 					if c.surfaces[i] == Surface.OUT:
@@ -207,7 +224,9 @@ static func clear_trees(c: CourseData, added: Array[Dictionary]) -> void:
 	var bare := added.map(func(a: Dictionary) -> PackedVector2Array: return Shapes.grow(a.rings[0], 2.0))
 	var lines: Array[PackedVector2Array] = []
 	for h in c.holes:
-		lines.append(PackedVector2Array([h.tees[0], h.tees[0] + (Shapes.point_along(h.line, 130.0) - h.tees[0]).normalized() * 75.0]))
+		for t in h.tees:
+			var aim := Shapes.point_along(h.line, h.length_m - h.length_from(t) + 130.0)
+			lines.append(PackedVector2Array([t, t + (aim - t).normalized() * 75.0]))
 	var left := PackedFloat32Array()
 	for i in c.tree_count():
 		var t := c.trees.slice(i * CourseData.TREE_STRIDE, (i + 1) * CourseData.TREE_STRIDE)

@@ -545,6 +545,13 @@ func test_a_found_scorecard_must_belong_to_the_course() -> void:
 		check(CardFinder.read(bad).is_empty(), "damaged answers are ignored")
 
 
+func test_the_same_tees_listed_twice_count_once() -> void:
+	var holes := []
+	for i in 9:
+		holes.append({ number = i + 1.0, par = 4.0, handicap_index = i + 1.0, yardages = { web = 400.0, blue = 400.0, white = 350.0, red = 300.0 } })
+	check(CardFinder.read({ holes_data = holes })[0] == [4, 1, 400, 350, 300], "back, middle and front: %s" % [CardFinder.read({ holes_data = holes })[0]])
+
+
 ## A front or middle tee of these holes has no dry ground at the right distance, so it uses the closest there is.
 const NO_ROOM: Array[String] = ["r1783123 4", "r4091841 16", "w448674021 15"]
 

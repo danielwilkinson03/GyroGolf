@@ -4,7 +4,7 @@ class_name CardFinder
 
 const CREDIT := " Scorecard: OpenGolfAPI (ODbL)."
 const _API := "https://api.opengolfapi.org/api/v1/courses/"
-const _MOST_ASKED := 5
+const _MOST_ASKED := 8
 const _FAR_OFF := 0.25            ## a hole this far from the map's length is a different hole
 
 
@@ -14,8 +14,11 @@ static func fit(courses: Array[CourseData], fetcher: Fetcher, work: BackgroundWo
 	if not near is Dictionary or not near.get("courses") is Array:
 		return
 	var cards: Array[Array] = []
-	for hit: Variant in near.courses.slice(0, _MOST_ASKED):
-		var id := str(hit.get("id", "")) if hit is Dictionary else ""
+	# Resorts also list putting and par 3 courses, which would use up the few that are read.
+	var hits: Array = near.courses.filter(func(hit: Variant) -> bool:
+		return hit is Dictionary and courses.any(func(c: CourseData) -> bool: return c.holes.size() == _number(hit.get("holes"))))
+	for hit: Dictionary in hits.slice(0, _MOST_ASKED):
+		var id := str(hit.get("id", ""))
 		if RegEx.create_from_string("^[0-9a-f-]{36}$").search(id):
 			var card := read(await _ask(fetcher, id))
 			if card.size():
@@ -50,7 +53,10 @@ static func read(answer: Variant) -> Array:
 			var yards := _number(h.yardages[tee])
 			if yards >= 40 and yards <= 750:
 				totals.get_or_add(tee, []).append(yards)
-	var sets: Array = totals.values().filter(func(t: Array) -> bool: return t.size() == holes.size())
+	var sets := []
+	for t: Array in totals.values():
+		if t.size() == holes.size() and not t in sets: # the same tees are often there twice, by colour and as "web"
+			sets.append(t)
 	if sets.is_empty():
 		return []
 	var total := func(t: Array) -> int: return t.reduce(func(sum: int, y: int) -> int: return sum + y, 0)

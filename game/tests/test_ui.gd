@@ -876,3 +876,5 @@ func test_the_length_shown_is_from_the_tee_that_is_played() -> void:
 		var t: TurnInfo = g.turn(i)
 		check(PlayScreen.hole_text(g.ui, t, h).ends_with(["400 yd", "300 yd"][i]), "player %d: %s" % [i, PlayScreen.hole_text(g.ui, t, h)])
 	check(HoleIntro._length(g.ui, h) == "400 yd / 300 yd", "both on the way to the hole: " + HoleIntro._length(g.ui, h))
+	g.ui.config.mode = &"closest"
+	check(HoleIntro._length(g.ui, h) == "400 yd", "a contest is played from the first player's tee: " + HoleIntro._length(g.ui, h))

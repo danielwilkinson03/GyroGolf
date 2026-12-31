@@ -50,7 +50,13 @@ func show_hole(ui: GameUi, hole: HoleData, index: int, count: int) -> void:
 static func _length(ui: GameUi, hole: HoleData) -> String:
 	var lengths := PackedStringArray()
 	for id: String in ui.players:
-		var length := Kit.distance(hole.length_from(hole.tees[hole.tee_for(ui.players[id].tee_index)]), ui.settings.units)
+		var length := Kit.distance(length_for(ui, hole, id), ui.settings.units)
 		if ui.is_local(id) and not length in lengths:
 			lengths.append(length)
 	return " / ".join(lengths) if lengths.size() else Kit.distance(hole.length_m, ui.settings.units)
+
+
+## In a contest everyone plays from the first player's tee.
+static func length_for(ui: GameUi, hole: HoleData, id: String) -> float:
+	var p: PlayerInfo = ui.players.values()[0] if ui.config.mode in Practice.CONTESTS else ui.players[id]
+	return hole.length_from(hole.tees[hole.tee_for(p.tee_index)])
