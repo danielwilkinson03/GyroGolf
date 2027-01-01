@@ -177,13 +177,11 @@ check logs
 covered_by 6-share-logs "chooser|resolver"
 close_share
 
-# This build must find a newer version. Until the default branch publishes one, build 83 stands in for it.
-RELEASES=https://github.com/${GITHUB_REPOSITORY:?}/releases/download
-TAG=pr-2; curl -fsIL "$RELEASES/latest/gyrogolf-latest.apk" >/dev/null && TAG=latest
+# Counting as build 1 here, the game must find the published download.
 answers() { adb logcat -d -s godot | grep -oE "\[update\] (newer version|no answer).*"; }
 for _ in 1 2 3; do
   before=$(answers | wc -l) # a build of the default branch has already looked by itself
-  check "update-$TAG"
+  check update
   for _ in $(seq 40); do [ "$(answers | wc -l)" -gt "$before" ] && break; sleep 1; done
   [ "$(answers | wc -l)" -gt "$before" ] || fail "the search for a newer version never ended"
   FOUND=$(answers | tail -1)
@@ -193,6 +191,9 @@ echo "$FOUND"
 if [[ $FOUND == *"no answer"* ]]; then
   # GitHub being out of reach, or tired of this shared machine, says nothing about the app.
   echo "NOT CHECKED: finding a newer version"
+elif [[ $FOUND != *"newer version: 0."* ]] && ! curl -fsL "https://api.github.com/repos/${GITHUB_REPOSITORY:?}/releases/tags/latest" | grep '\.apk"' >/dev/null; then
+  # A release that lost its app must not stop the build that would repair it.
+  echo "NOT CHECKED: finding a newer version, because the release holds no app"
 else
   [[ $FOUND == *"newer version: 0."* ]] || fail "no newer version found"
   sleep 3; picture 7-update

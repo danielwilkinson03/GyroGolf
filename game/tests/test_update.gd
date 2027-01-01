@@ -1,11 +1,11 @@
 extends TestCase
 ## Finding a newer version of the game. No internet needed: the release text is written here.
 
-const URL := "https://github.com/owner/repo/releases/download/latest/gyrogolf-latest.apk"
+const URL := "https://github.com/owner/repo/releases/download/latest/GyroGolf.apk"
 
 
-func _release(title := "GyroGolf latest (build 90)", file := "gyrogolf-latest.apk", url := URL) -> String:
-	return JSON.stringify({ name = title, assets = [{ name = "1-menu.png", browser_download_url = "x" }, { name = file, browser_download_url = url }] })
+func _release(notes := "Build 90 of 0a1b2c3, signed with the release key.", file := "GyroGolf.apk", url := URL) -> String:
+	return JSON.stringify({ name = "GyroGolf", body = notes, assets = [{ name = "1-menu.png", browser_download_url = "x" }, { name = file, browser_download_url = url }] })
 
 
 func test_only_a_higher_build_is_an_update() -> void:
@@ -15,13 +15,17 @@ func test_only_a_higher_build_is_an_update() -> void:
 
 
 func test_the_old_game_is_never_offered() -> void:
-	check(Updater.read(_release("GyroGolf (latest build 14)", "gyrogolf.apk"), 1) == {}, "old title and file")
-	check(Updater.read(_release("GyroGolf latest (build 14)", "gyrogolf.apk"), 1) == {}, "old file")
+	check(Updater.read(_release("GyroGolf (latest build 14)", "gyrogolf.apk"), 1) == {}, "old notes and file")
+
+
+func test_the_file_may_be_renamed() -> void:
+	var url := URL.replace("GyroGolf.apk", "gyrogolf-latest.apk")
+	check(Updater.read(_release("Build 90 of 0a1b2c3", "gyrogolf-latest.apk", url), 83) == { version = "0.90", url = url }, "the earlier file name")
 
 
 func test_strange_answers_are_ignored() -> void:
-	for text: String in ["", "<html>", "[]", "{}", "null", '{"name": 5, "assets": 5}', '{"name": "x (build 90)", "assets": [5, {}]}',
-			_release("GyroGolf (build 99999999999999999999)"), _release("build soon")]:
+	for text: String in ["", "<html>", "[]", "{}", "null", '{"body": 5, "assets": 5}', '{"body": "Build 90 of x", "assets": [5, {}]}',
+			_release("Build 99999999999999999999 of x"), _release("Build soon")]:
 		check(Updater.read(text, 1) == {}, "accepted " + text)
 
 
@@ -30,14 +34,14 @@ func test_only_github_downloads_are_opened() -> void:
 	for url: String in ["http://github.com/a/b.apk", "https://github.com.evil.example/a.apk", "https://github.com@evil.example/a.apk",
 			"https://example.com/a.apk", "https://github.com/a/b.html", "intent://a.apk", "https://github.com/a.apk\nx", ""]:
 		check(not Updater.is_download(url), "accepted " + url)
-		check(Updater.read(_release("GyroGolf latest (build 90)", "gyrogolf-latest.apk", url), 1) == {}, "offered " + url)
+		check(Updater.read(_release("Build 90 of 0a1b2c3", "GyroGolf.apk", url), 1) == {}, "offered " + url)
 
 
-## The game only finds updates if releases keep the title and file name it looks for.
+## The game only finds updates if releases keep the description and file name it looks for.
 func test_the_build_names_releases_the_way_the_game_reads_them() -> void:
 	var workflow := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../.github/workflows/app.yml"))
-	check(workflow.contains('TITLE="GyroGolf $TAG (build ${{ github.run_number }})"'), "release title changed")
-	check(workflow.contains('"gyrogolf-$TAG.apk"'), "file name changed")
+	check(workflow.contains('NOTES="Build ${{ github.run_number }} of '), "the start of the description changed")
+	check(workflow.contains("FILE=GyroGolf.apk"), "file name changed")
 	check(workflow.contains("VERSION_CODE: ${{ github.run_number }}"), "build number changed")
 
 

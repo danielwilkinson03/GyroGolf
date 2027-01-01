@@ -58,10 +58,10 @@ func _on_link(text: String) -> void:
 			_film()
 		"stance":
 			_stand()
-		"update-latest", "update-pr-2":
+		"update":
 			_app.ui.command.emit(&"leave_round", {})
 			_app.updater.set_wanted(false) # its own search must not undo this one
-			_app.updater._set_newer((await _app.updater.look(1, text.get_slice("check=update-", 1))).found)
+			_app.updater._set_newer((await _app.updater.look(1)).found)
 		"get-update":
 			_app.ui.command.emit(&"get_update", {})
 		"cast":

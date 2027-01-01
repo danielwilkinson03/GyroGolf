@@ -152,18 +152,24 @@ jobs:
           if [ "$TAG" = latest ] && [ "$(cat app/signing.txt)" = "throwaway key" ]; then
             echo "::error::Not published: the signing secrets are missing."; exit 1
           fi
-          mv app/gyrogolf-arm64.apk "gyrogolf-$TAG.apk"
+          # Players see only the game. A pull request's download also shows the pictures of its run.
+          if [ "$TAG" = latest ]; then
+            TITLE=GyroGolf FILE=GyroGolf.apk PICTURES=() FLAGS=(--latest)
+          else
+            TITLE="GyroGolf $TAG (build ${{ github.run_number }})" FILE="gyrogolf-$TAG.apk" PICTURES=(emulator/*.png) FLAGS=(--prerelease)
+          fi
+          mv app/gyrogolf-arm64.apk "$FILE"
+          # Installed games read the build number from the start of this text.
           NOTES="Build ${{ github.run_number }} of ${SHA::7}, signed with the $(cat app/signing.txt). Opened and played a hole on an emulator first."
           if [ "$(cat app/signing.txt)" = "throwaway key" ]; then
             NOTES="$NOTES Uninstall the previous test build before installing this one."
           fi
-          FLAGS=(--prerelease); [ "$TAG" = latest ] && FLAGS=(--latest)
-          TITLE="GyroGolf $TAG (build ${{ github.run_number }})"
           # The release keeps its address, and the old app stays up until the new one replaces it.
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TITLE" --notes "" "${FLAGS[@]}"
-          gh release upload "$TAG" "gyrogolf-$TAG.apk" emulator/*.png --clobber
-          gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" "${FLAGS[@]}"
-          # Remove files from the old game.
+          gh release upload "$TAG" "$FILE" "${PICTURES[@]}" --clobber
+          # Remove files that earlier builds left.
           for old in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
-            [ "$old" = "gyrogolf-$TAG.apk" ] || [ -f "emulator/$old" ] || gh release delete-asset "$TAG" "$old" --yes
+            [[ " $FILE ${PICTURES[*]#emulator/} " == *" $old "* ]] || gh release delete-asset "$TAG" "$old" --yes
           done
+          # Last, because this is what tells installed games about the new version.
+          gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" "${FLAGS[@]}"
